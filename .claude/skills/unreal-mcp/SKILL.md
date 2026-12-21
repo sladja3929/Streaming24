@@ -30,7 +30,7 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
 -MCP 툴 검색 모드(bEnableToolSearch)라 클라이언트에는 list_toolsets·describe_toolsets·describe_tools·call_tool 4개만 보인다
 -에디터가 slow task 중이면(첫 실행 셰이더 컴파일, 실행 중인 execute_python 등) 툴 호출이 "Not run: ... slow task"로 거부된다. 변경 없이 거부되므로 끝난 뒤 다시 호출한다. execute_python 실행 중에 다른 MCP 호출을 병렬로 보내지 않는다
 -툴세트·인자 확인은 list_toolsets·describe_toolsets 대신 `ProjectToolsetAdminTools.describe_tools_compact`로 한다 (5.8 describe_toolset 1회 평균 1.2만 자, 최대 5만 자로 세션 토큰의 가장 큰 단일 원인이었음)
-  -toolset_name='' → 툴세트 이름·툴 개수 목록 / toolset_name만 → 툴별 한 줄 시그니처(`*` 필수 인자) / tool_names="a,b" 추가 → 해당 툴의 전체 설명·스키마만
+  -toolset_name·tool_names 둘 다 필수다(안 넘기면 스키마 오류). toolset_name='', tool_names='' → 툴세트 이름·툴 개수 목록 / toolset_name + tool_names='' → 툴별 한 줄 시그니처(`*` 필수 인자) / tool_names="a,b" 추가 → 해당 툴의 전체 설명·스키마만
   -엔진 툴세트(editor_toolset.*, EditorAppToolset 등)도 조회된다. 시그니처로 부족한 툴만 tool_names로 상세 조회한다
   -같은 세션에서 이미 조회한 툴세트·툴은 다시 조회하지 않고 앞선 결과를 쓴다 (컨텍스트 압축 뒤 내용이 사라졌을 때만 다시 조회)
   -없는 툴세트·툴 이름은 오류(ValueError)로 후보 목록을 돌려준다

@@ -9,7 +9,8 @@ public class Streaming24EditorTarget : TargetRules
 	{
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.V8;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
 
-		ExtraModuleNames.AddRange( new string[] { "Streaming24" } );
+		ExtraModuleNames.AddRange( new string[] { "Streaming24", "Streaming24Editor" } );
 	}
 }

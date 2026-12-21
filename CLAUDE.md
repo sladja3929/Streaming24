@@ -17,9 +17,8 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 - `ArtSource/`: 아트 원본(.blend)과 내보낸 FBX·텍스처. UE `Content/`에 바로 넣지 않고 임포트한다.
 - `collab/`: 소통용 파일(plan/result, 작업 정리 md, 스크린샷, log/txt)과 개인 문서. git에 올리지 않는다. 사용자가 이미지·로그를 언급하면 여기서 먼저 찾고, 사용자용 정리 문서도 여기에 만든다.
 - `.claude/skills/`: 프로젝트 스킬 / `.claude/agents/`: reviewer·developer / `.claude/hooks/`: 컨벤션 검사 훅
-- `.claude/templates/ue-project/`: .uproject 생성 시 적용할 MCP 환경 템플릿(플러그인 목록, MCP 자동 시작 ini, ap_toolset, 에디터 C++ 라이브러리). 적용 절차는 그 폴더 README.md
-- UE 프로젝트: 저장소 루트의 `Streaming24.uproject` (UE 5.9). 모듈은 게임 런타임 모듈 `Streaming24` 하나
-- 템플릿은 아직 적용하지 않았다 (5.8 기준이라 사용자가 원본 프로젝트를 5.9로 올린 뒤 직접 수정 예정). 그 전까지 unreal-mcp·ap_toolset은 연결되지 않은 상태로 본다
+- UE 프로젝트: 저장소 루트의 `Streaming24.uproject` (UE 5.9). 모듈: `Streaming24`(게임 런타임), `Streaming24Editor`(에디터 전용, MCP 툴셋용 스크립트 라이브러리 UStreaming24*Library)
+- MCP 환경: ActionPractice 5.9 설정 기준 (`.uproject` 툴세트 플러그인, `Config/DefaultEditorPerProjectUserSettings.ini` 자동 시작, `Content/Python/ap_toolset` 프로젝트 툴세트)
 
 ## 빌드
 - 빌드는 반드시 아래 한 가지 형태로만 실행한다 (git bash 기준, 경로/인자 변형 금지 — 권한 프롬프트 난립 방지)
@@ -47,7 +46,7 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 
 ## MCP 에셋 편집 주의사항
 - unreal-mcp 툴로 에셋·BP·레벨을 편집하거나 에디터·PIE를 다루기 전에 `unreal-mcp` 스킬(공통 규칙과 함정 원본)을 읽는다
-- BP 기본값(CDO·컴포넌트 템플릿)은 ap_toolset BlueprintDefaultsTools.set_blueprint_defaults로만 수정한다. ObjectTools.set_properties·reset_properties를 BP CDO·컴포넌트·배치 인스턴스에 쓰지 않는다 (이유·복구 절차는 스킬 "BP 기본값" 항목)
+- BP 기본값(CDO·컴포넌트 템플릿)은 ap_toolset BlueprintDefaultsTools.set_blueprint_defaults로만 수정한다. ObjectToolset.SetProperties·ResetProperties를 BP CDO·컴포넌트·배치 인스턴스에 쓰지 않는다 (이유·복구 절차는 스킬 "BP 기본값" 항목)
 
 ## 코드 컨벤션
 (Source/ 하위 .h/.cpp는 PostToolUse 훅이 주석 공백 자동 수정, Allman·제어문 빈 줄 위반 보고)

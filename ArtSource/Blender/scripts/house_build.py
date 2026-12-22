@@ -29,8 +29,8 @@ PREVIEW = f"{ROOT}/collab/House"
 ZF = 0.30            # finished floor
 ZC = ZF + 2.50       # ceiling
 ZW = 2.95            # exterior wall top (buried in the roof slab)
-MX, MY = 11.0, 6.2   # main block
-WX0, WX1, WY1 = 0.8, 6.8, 9.9   # north wing: bedroom + extra work room
+MX, MY = 11.0, 6.8   # main block
+WX0, WX1, WY1 = 0.8, 6.8, 11.0   # north wing: bedroom + extra work room
 WXC = (WX0 + WX1) / 2
 PITCH = 7.0 / 12.0
 ZR = 3.08            # roof top surface height above the wall line
@@ -232,18 +232,18 @@ WALLS = [
         (4.4, 5.2, ZF + 1.15, ZF + 2.1, "win", dict(cols=2)),       # kitchen
         (FD[0], FD[1], ZF, ZF + 2.12, "front"),
         (7.5, 9.0, ZF + 0.65, ZF + 2.1, "win", dict(cols=3))]),
-    dict(n="E", ax="y", p0=MX - 0.2, p1=MX, a0=0.2, a1=MY - 0.2, ext="pos", ops=[(1.9, 3.9, ZF + 0.9, ZF + 2.1, "win", dict(cols=3))]),
+    dict(n="E", ax="y", p0=MX - 0.2, p1=MX, a0=0.2, a1=MY - 0.2, ext="pos", ops=[(2.45, 4.45, ZF + 0.9, ZF + 2.1, "win", dict(cols=3))]),
     dict(n="N1", ax="x", p0=MY - 0.2, p1=MY, a0=0.0, a1=WX0, ext="pos", caps="-u", ops=[]),
     dict(n="N2", ax="x", p0=MY - 0.2, p1=MY, a0=WX0, a1=WX1, ext=None, ops=[
         (2.8, 3.66, ZF, ZF + 2.08, "door"), (4.0, 4.86, ZF, ZF + 2.08, "door")]),
     dict(n="N3", ax="x", p0=MY - 0.2, p1=MY, a0=WX1, a1=MX, ext="pos", caps="+u", ops=[(SL[0], SL[1], ZF, ZF + 2.12, "slider")]),
     dict(n="W", ax="y", p0=0.0, p1=0.2, a0=0.2, a1=MY - 0.2, ext="neg", ops=[
-        hung(1.2, 2.3), (4.4, 5.0, ZF + 1.4, ZF + 2.1, "win", dict(cols=1))]),
+        hung(1.2, 2.3), (4.7, 5.3, ZF + 1.4, ZF + 2.1, "win", dict(cols=1))]),
     # exterior - north wing
-    dict(n="WW", ax="y", p0=WX0, p1=WX0 + 0.2, a0=MY, a1=WY1 - 0.2, ext="neg", ops=[hung(7.3, 8.5)]),
+    dict(n="WW", ax="y", p0=WX0, p1=WX0 + 0.2, a0=MY, a1=WY1 - 0.2, ext="neg", ops=[hung(8.2, 9.4)]),
     dict(n="WN", ax="x", p0=WY1 - 0.2, p1=WY1, a0=WX0, a1=WX1, ext="pos", caps="-u+u", ops=[
         hung(1.8, 3.0), (4.5, 5.9, ZF + 0.9, ZF + 2.1, "win", dict(cols=3))]),
-    dict(n="WE", ax="y", p0=WX1 - 0.2, p1=WX1, a0=MY, a1=WY1 - 0.2, ext="pos", ops=[hung(7.6, 8.8)]),
+    dict(n="WE", ax="y", p0=WX1 - 0.2, p1=WX1, a0=MY, a1=WY1 - 0.2, ext="pos", ops=[hung(8.5, 9.7)]),
     # partitions (the hall has no wall towards the living room: it is an open 2.6 m wide alcove)
     dict(n="P2", ax="x", p0=3.3, p1=3.4, a0=0.2, a1=3.5, ext=None, z1=ZC, ops=[(2.5, 3.36, ZF, ZF + 2.08, "door")]),
     dict(n="P3", ax="y", p0=3.5, p1=3.6, a0=0.2, a1=3.4, ext=None, z1=ZC, caps="+u", capm="Wall", ops=[]),
@@ -528,7 +528,7 @@ def build_roof():
     zg = gutter(P, vx1, ye1, vx1, vy, (1, 0), ze)
     downspout(P, (vx1 + 0.05, yd), (WX1 + 0.06, yd), zg, (1, 0))
     # stove pipe (stove sits against the living room east wall)
-    px, py = 10.42, 5.57
+    px, py = 10.42, 6.17
     zroof = zn(px, py)
     fl = 0.24                                           # flashing plate lying on the slope
     P.face([(px - fl, py - fl, zn(0, py - fl) + 0.008), (px + fl, py - fl, zn(0, py - fl) + 0.008),
@@ -561,7 +561,7 @@ PYP = PY0 + 0.06
 PCX0, PCY0 = PX0 - 0.1, PY0 - 0.35  # porch roof outline (west edge, front edge)
 STEP = (5.52, 7.44)                 # front steps (x range), in the door bay
 DY1 = MY + 3.2                      # back deck north edge
-DSTEP_N, DSTEP_E = (8.0, 9.8), (7.2, 8.6)   # deck steps: north side (x range), east side (y range)
+DSTEP_N, DSTEP_E = (8.0, 9.8), (7.8, 9.2)   # deck steps: north side (x range), east side (y range)
 
 
 def railing(P, a, b, zf):
@@ -687,10 +687,10 @@ LAYOUT = [
     ("PC_Desk", (9.2, 0.25, ZF), (10.75, 0.95, ZF + 0.75), "pc"),
     ("PC_Monitor", (9.65, 0.3, ZF + 0.75), (10.3, 0.38, ZF + 1.15), "pc"),
     ("PC_Chair", (9.7, 1.1, ZF), (10.2, 1.6, ZF + 0.45), "furn"),
-    ("Aquarium_Stand", (10.3, 2.1, ZF), (10.75, 3.7, ZF + 0.75), "channel"),
-    ("Aquarium_Tank", (10.33, 2.13, ZF + 0.75), (10.72, 3.67, ZF + 1.25), "water"),
-    ("Sofa", (7.6, 2.0, ZF), (8.45, 3.8, ZF + 0.8), "furn"),
-    ("Stove", (10.15, 5.3, ZF), (10.7, 5.85, ZF + 0.75), "furn"),
+    ("Aquarium_Stand", (10.3, 2.65, ZF), (10.75, 4.25, ZF + 0.75), "channel"),
+    ("Aquarium_Tank", (10.33, 2.68, ZF + 0.75), (10.72, 4.22, ZF + 1.25), "water"),
+    ("Sofa", (7.6, 2.55, ZF), (8.45, 4.35, ZF + 0.8), "furn"),
+    ("Stove", (10.15, 5.9, ZF), (10.7, 6.45, ZF + 0.75), "furn"),
     ("Kitchen_Counter", (3.65, 0.25, ZF), (5.6, 0.85, ZF + 0.9), "furn"),
     ("Kitchen_Counter_W", (3.65, 0.85, ZF), (4.25, 3.1, ZF + 0.9), "furn"),
     # record study: wide desk under the south window, armchair to listen from, bookshelf
@@ -699,15 +699,15 @@ LAYOUT = [
     ("Study_Armchair", (0.35, 2.3, ZF), (1.15, 3.1, ZF + 0.8), "seat"),
     ("Bookshelf", (3.15, 0.3, ZF), (3.5, 2.3, ZF + 1.9), "furn"),
     # north wing
-    ("Bed", (1.15, 7.65, ZF), (2.65, 9.65, ZF + 0.5), "furn"),
-    ("Extra_Workbench", (4.3, 9.0, ZF), (6.2, 9.65, ZF + 0.75), "channel"),
+    ("Bed", (1.15, 8.75, ZF), (2.65, 10.75, ZF + 0.5), "furn"),
+    ("Extra_Workbench", (4.3, 10.1, ZF), (6.2, 10.75, ZF + 0.75), "channel"),
     # yards: each outdoor channel has a seat to watch it from
-    ("Campfire", (8.3, 12.4, 0), (9.5, 13.6, 0.3), "channel"),
-    ("Campfire_Bench", (8.0, 10.9, 0), (9.8, 11.4, 0.45), "seat"),
+    ("Campfire", (8.3, 13.0, 0), (9.5, 14.2, 0.3), "channel"),
+    ("Campfire_Bench", (8.0, 11.5, 0), (9.8, 12.0, 0.45), "seat"),
     ("BirdFeeder_Pole", (12.45, -4.55, 0), (12.55, -4.45, 1.6), "channel"),
     ("BirdFeeder_Tray", (12.2, -4.8, 1.6), (12.8, -4.2, 1.9), "channel"),
     ("Bird_Bench", (9.6, -5.3, 0), (10.1, -3.7, 0.45), "seat"),
-    ("Telescope", (13.2, 8.0, 0), (13.8, 8.6, 1.5), "channel"),
+    ("Telescope", (13.2, 8.6, 0), (13.8, 9.2, 1.5), "channel"),
 ]
 
 
@@ -801,8 +801,8 @@ def build_preview_scene():
     sun.rotation_euler = (math.radians(52), 0, math.radians(-38))
     k.coll("_preview").objects.link(sun)
     for name, loc, e in (("Living", (8.6, 3.0, 2.6), 260), ("Kitchen", (5.6, 2.6, 2.6), 200), ("Study", (1.85, 1.9, 2.6), 110),
-                         ("Hall", (3.0, 4.7, 2.6), 70), ("Bed", (2.4, 7.9, 2.6), 110), ("Extra", (5.25, 7.9, 2.6), 110),
-                         ("Bath", (1.2, 4.7, 2.6), 60)):
+                         ("Hall", (3.0, 5.0, 2.6), 70), ("Bed", (2.4, 8.8, 2.6), 110), ("Extra", (5.25, 8.8, 2.6), 110),
+                         ("Bath", (1.2, 5.0, 2.6), 60)):
         ld = bpy.data.lights.new(f"_Lamp_{name}", "POINT")
         ld.energy, ld.color, ld.shadow_soft_size = e, (1.0, 0.86, 0.68), 0.12
         o = bpy.data.objects.new(f"_Lamp_{name}", ld)
@@ -841,16 +841,16 @@ def render(name, loc, target, lens=32, ortho=None, clip_start=0.05, res=(1280, 7
 VIEWS = {
     "front": dict(loc=(17.5, -13.5, 3.6), target=(5.8, 2.5, 1.8)),
     "front_west": dict(loc=(-8.5, -10.5, 2.4), target=(5.0, 3.0, 1.9)),
-    "back": dict(loc=(18.5, 19.5, 4.5), target=(6.0, 6.0, 1.6)),
-    "back_west": dict(loc=(-7.5, 17.5, 3.2), target=(4.5, 6.0, 1.7)),
+    "back": dict(loc=(18.5, 20.5, 4.5), target=(6.0, 6.6, 1.6)),
+    "back_west": dict(loc=(-7.5, 18.5, 3.2), target=(4.5, 6.6, 1.7)),
     "porch": dict(loc=(10.7, -4.6, 1.75), target=(7.4, 0.0, 1.45), lens=24),
-    "living": dict(loc=(4.8, 5.4, 1.9), target=(10.2, 2.6, 1.2), lens=16, layout=True),
+    "living": dict(loc=(4.8, 6.0, 1.9), target=(10.2, 2.6, 1.2), lens=16, layout=True),
     "living_back": dict(loc=(10.4, 5.6, 1.9), target=(4.5, 1.8, 1.4), lens=16),
     "hall": dict(loc=(6.4, 4.7, 1.7), target=(2.3, 4.7, 1.35), lens=18),
     "study": dict(loc=(2.9, 3.1, 1.9), target=(1.3, 0.4, 1.15), lens=15, layout=True),
-    "bedroom": dict(loc=(3.6, 6.4, 1.9), target=(1.6, 9.3, 1.2), lens=15),
-    "extra": dict(loc=(4.1, 6.4, 1.9), target=(6.0, 9.3, 1.2), lens=15),
-    "plan": dict(loc=(6.0, 4.0, 22.0), target=(6.0, 4.0, 0.0), ortho=24.0, clip_start=22.0 - (ZF + 1.9), res=(1100, 1100), layout=True),
+    "bedroom": dict(loc=(3.6, 7.0, 1.9), target=(1.6, 10.4, 1.2), lens=15),
+    "extra": dict(loc=(4.1, 7.0, 1.9), target=(6.0, 10.4, 1.2), lens=15),
+    "plan": dict(loc=(6.0, 4.6, 22.0), target=(6.0, 4.6, 0.0), ortho=25.0, clip_start=22.0 - (ZF + 1.9), res=(1100, 1100), layout=True),
 }
 
 
@@ -858,9 +858,9 @@ VIEWS = {
 KO = {"PC_Desk": "PC", "Extra_Workbench": "추가 작업", "Bed": "침대", "Record_Desk": "레코드 책상", "Aquarium_Stand": "어항",
       "Stove": "난로", "Sofa": "소파", "Kitchen_Counter": "주방", "Campfire": "모닥불", "BirdFeeder_Tray": "새 모이",
       "Telescope": "망원경", "Study_Armchair": "의자", "Bookshelf": "책장", "Campfire_Bench": "벤치", "Bird_Bench": "벤치"}
-ROOMS = [("거실 · 주방", "7.2 x 5.8 m", 6.9, 3.4), ("레코드 서재", "3.3 x 3.1 m", 1.9, 2.0), ("욕실", "2.0 x 2.6 m", 1.2, 4.9),
-         ("통로", "폭 2.6 m", 3.2, 4.9), ("침실", "2.8 x 3.5 m", 2.4, 7.1), ("추가 작업실", "2.7 x 3.5 m", 5.25, 7.9),
-         ("포치", "", 8.4, -1.0), ("뒷데크", "4.2 x 3.2 m", 8.9, 7.9)]
+ROOMS = [("거실 · 주방", "7.2 x 6.4 m", 6.3, 4.0), ("레코드 서재", "3.3 x 3.1 m", 1.9, 2.0), ("욕실", "2.0 x 3.2 m", 1.2, 5.2),
+         ("통로", "폭 3.2 m", 3.2, 5.2), ("침실", "2.8 x 4.0 m", 2.4, 7.8), ("추가 작업실", "2.7 x 4.0 m", 5.25, 8.6),
+         ("포치", "", 8.4, -1.0), ("뒷데크", "4.2 x 3.2 m", 8.9, 8.5)]
 
 
 def svg_plan(path):

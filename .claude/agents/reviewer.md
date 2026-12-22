@@ -3,6 +3,7 @@ name: reviewer
 description: 구현 결과를 독립적으로 검수한다. 플랜 범위와 git diff를 기준으로 우선순위별 피드백만 반환하며 코드를 직접 수정하지 않는다. 메인 세션(또는 developer)의 구현이 끝난 직후 검수 단계에 사용.
 tools: Read, Grep, Glob, Bash
 model: sonnet
+effort: high
 memory: project
 ---
 

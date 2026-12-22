@@ -2,6 +2,7 @@
 
 #include "UI/StreamInteractionHUD.h"
 #include "CanvasItem.h"
+#include "Debug/StreamDebugOverlay.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Interaction/InteractionComponent.h"
@@ -14,6 +15,13 @@
 void AStreamInteractionHUD::DrawHUD()
 {
 	Super::DrawHUD();
+
+#if !UE_BUILD_SHIPPING
+	if (Canvas)
+	{
+		StreamDebugOverlay::Draw(*Canvas, *GetWorld());
+	}
+#endif
 
 	const AStreamPlayerCharacter* Player = Cast<AStreamPlayerCharacter>(GetOwningPawn());
 

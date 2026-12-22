@@ -1,0 +1,98 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Clock/DayPhase.h"
+#include "Engine/DataAsset.h"
+#include "StreamTuningData.generated.h"
+
+//구간 하나의 조명 값
+USTRUCT(BlueprintType)
+struct FDayPhaseLook
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
+	FLinearColor LightColor = FLinearColor::White;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0"))
+	float LightIntensity = 6.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0"))
+	float SkyLightIntensity = 1.f;
+};
+
+//전역 튜닝 수치. 사용하는 쪽이 매번 읽으므로 PIE 중 수정이 바로 반영됨
+UCLASS(BlueprintType)
+class STREAMING24_API UStreamTuningData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	//게임 1시간에 해당하는 현실 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time", meta = (ClampMin = "0.1", Units = "s"))
+	float RealSecondsPerGameHour = 60.f;
+
+	//새 게임의 1일차 시작 시각
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time", meta = (ClampMin = "0", ClampMax = "23", Units = "Hours"))
+	int32 NewGameStartHour = 8;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time")
+	FDayPhaseSchedule PhaseSchedule;
+
+	//한 번 잘 때의 수면 길이
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "1", ClampMax = "24", Units = "Hours"))
+	float SleepHours = 8.f;
+
+	//이 시간을 넘겨 깨어 있으면 그 자리에서 잠듦
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "1", Units = "Hours"))
+	float MaxAwakeHours = 16.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	double NewGameMoney = 0.0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "0", ClampMax = "12", Units = "Hours"))
+	float SunriseHour = 5.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "12", ClampMax = "24", Units = "Hours"))
+	float SunsetHour = 20.5f;
+
+	//해가 뜨는 방위 (월드 Yaw)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (Units = "deg"))
+	float SunriseAzimuth = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "5", ClampMax = "90", Units = "deg"))
+	float MaxSunElevation = 60.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "15", ClampMax = "90", Units = "deg"))
+	float MaxMoonElevation = 45.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	FDayPhaseLook MorningLook = { FLinearColor(1.f, 0.82f, 0.62f), 5.f, 1.f };
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	FDayPhaseLook DayLook = { FLinearColor(1.f, 0.97f, 0.92f), 8.f, 1.f };
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	FDayPhaseLook EveningLook = { FLinearColor(1.f, 0.55f, 0.3f), 5.f, 0.9f };
+
+	//밤 조명은 달빛
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	FDayPhaseLook NightLook = { FLinearColor(0.45f, 0.6f, 1.f), 0.25f, 0.8f };
+#pragma endregion
+
+#pragma region "Public Functions"
+	//프로젝트 설정에 지정된 에셋. 지정이 없으면 클래스 기본값
+	static const UStreamTuningData* Get();
+
+	const FDayPhaseLook& GetLook(EDayPhase Phase) const;
+
+	FDayPhaseLook GetBlendedLook(const FDayPhaseWeights& Weights) const;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+#pragma endregion
+};

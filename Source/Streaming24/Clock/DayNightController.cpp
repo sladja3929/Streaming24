@@ -3,9 +3,11 @@
 #include "Clock/DayNightController.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Data/StreamTuningData.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 
@@ -92,4 +94,9 @@ void ADayNightController::ApplyTime()
 	Sun->GetComponent()->SetLightColor(LightLook.LightColor);
 	Sun->GetComponent()->SetIntensity(LightLook.LightIntensity * Fade);
 	SkyLight->GetLightComponent()->SetIntensity(Look.SkyLightIntensity);
+
+	if (Fog)
+	{
+		Fog->GetComponent()->SetFogDensity(Look.FogDensity);
+	}
 }

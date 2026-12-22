@@ -50,7 +50,7 @@ const FDayPhaseLook& UStreamTuningData::GetLook(EDayPhase Phase) const
 
 FDayPhaseLook UStreamTuningData::GetBlendedLook(const FDayPhaseWeights& Weights) const
 {
-	FDayPhaseLook Result{ FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f, 0.f };
+	FDayPhaseLook Result{ FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f, 0.f, 0.f };
 
 	for (int32 Index = 0; Index < static_cast<int32>(EDayPhase::Count); ++Index)
 	{
@@ -59,6 +59,7 @@ FDayPhaseLook UStreamTuningData::GetBlendedLook(const FDayPhaseWeights& Weights)
 		Result.LightColor += Look.LightColor * Weights[Phase];
 		Result.LightIntensity += Look.LightIntensity * Weights[Phase];
 		Result.SkyLightIntensity += Look.SkyLightIntensity * Weights[Phase];
+		Result.FogDensity += Look.FogDensity * Weights[Phase];
 	}
 
 	return Result;

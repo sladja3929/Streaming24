@@ -7,7 +7,7 @@
 #include "Engine/DataAsset.h"
 #include "StreamTuningData.generated.h"
 
-//구간 하나의 조명 값
+//구간 하나의 조명·안개 값
 USTRUCT(BlueprintType)
 struct FDayPhaseLook
 {
@@ -21,6 +21,10 @@ struct FDayPhaseLook
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0"))
 	float SkyLightIntensity = 1.f;
+
+	//안개 색은 Sky Atmosphere를 자동으로 따라가므로 밀도만 지정
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0"))
+	float FogDensity = 0.04f;
 };
 
 //전역 튜닝 수치. 사용하는 쪽이 매번 읽으므로 PIE 중 수정이 바로 반영됨
@@ -70,17 +74,17 @@ public:
 	float MaxMoonElevation = 45.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
-	FDayPhaseLook MorningLook = { FLinearColor(1.f, 0.82f, 0.62f), 5.f, 1.f };
+	FDayPhaseLook MorningLook = { FLinearColor(1.f, 0.82f, 0.62f), 5.f, 1.f, 0.2f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
-	FDayPhaseLook DayLook = { FLinearColor(1.f, 0.97f, 0.92f), 8.f, 1.f };
+	FDayPhaseLook DayLook = { FLinearColor(1.f, 0.97f, 0.92f), 8.f, 1.f, 0.04f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
-	FDayPhaseLook EveningLook = { FLinearColor(1.f, 0.55f, 0.3f), 5.f, 0.9f };
+	FDayPhaseLook EveningLook = { FLinearColor(1.f, 0.55f, 0.3f), 5.f, 0.9f, 0.08f };
 
 	//밤 조명은 달빛
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
-	FDayPhaseLook NightLook = { FLinearColor(0.45f, 0.6f, 1.f), 0.25f, 0.8f };
+	FDayPhaseLook NightLook = { FLinearColor(0.45f, 0.6f, 1.f), 0.25f, 0.8f, 0.05f };
 #pragma endregion
 
 #pragma region "Public Functions"

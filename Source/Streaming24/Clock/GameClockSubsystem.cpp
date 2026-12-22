@@ -34,7 +34,7 @@ void UGameClockSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
-	//긴 멈춤이나 극단적인 배속에서도 한 프레임이 하루를 넘기지 않도록 제한
+	//극단적인 배속에서도 한 프레임이 하루를 넘기지 않도록 제한. 긴 멈춤은 엔진이 DeltaTime을 0.4초로 제한 (MaxUndilatedFrameTime)
 	const float SecondsPerMinute = FMath::Max(Tuning->RealSecondsPerGameHour, 0.1f) / GameTime::MinutesPerHour;
 	const float Progress = FMath::Min(StepProgress + DeltaTime * TimeScale / SecondsPerMinute, static_cast<float>(GameTime::MinutesPerDay));
 	const int32 Steps = FMath::FloorToInt32(Progress);

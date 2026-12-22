@@ -1,4 +1,4 @@
-"""Streaming24 house - procedural build (single-storey L-shaped cottage, about 57 m2).
+"""Streaming24 house - procedural build (single-storey L-shaped cottage, about 90 m2).
 
 Run headless (textures first: house_textures.py):
     blender -b --python ArtSource/Blender/scripts/house_build.py -- [--render] [--export]
@@ -29,11 +29,14 @@ PREVIEW = f"{ROOT}/collab/House"
 ZF = 0.30            # finished floor
 ZC = ZF + 2.50       # ceiling
 ZW = 2.95            # exterior wall top (buried in the roof slab)
-MX, MY = 8.4, 5.4    # main block
-WX0, WX1, WY1 = 0.9, 4.5, 8.6   # bedroom wing (north of the main block)
+MX, MY = 11.0, 6.2   # main block
+WX0, WX1, WY1 = 0.8, 6.8, 9.9   # north wing: bedroom + extra work room
 WXC = (WX0 + WX1) / 2
 PITCH = 7.0 / 12.0
 ZR = 3.08            # roof top surface height above the wall line
+GZ_MAIN = ZR + PITCH * MY / 2 - 0.10            # gable apex heights (just inside the roof slab)
+GZ_WING = ZR + PITCH * (WX1 - WX0) / 2 - 0.10
+FD, SL = (6.0, 6.96), (7.4, 9.2)                # front door and back sliding door openings (x range)
 OH, RK, RTH = 0.45, 0.35, 0.17   # eave overhang, rake overhang, roof slab depth
 PPITCH = 2.5 / 12.0  # porch roof
 
@@ -225,24 +228,27 @@ def hung(u0, u1, sill=0.9, cols=2):
 WALLS = [
     # exterior - main block
     dict(n="S", ax="x", p0=0.0, p1=0.2, a0=0.0, a1=MX, ext="neg", caps="-u+u", ops=[
-        hung(1.2, 2.4),
-        (3.85, 4.65, ZF + 1.15, ZF + 2.1, "win", dict(cols=2)),
-        (5.0, 5.96, ZF, ZF + 2.12, "front"),
-        (6.4, 7.9, ZF + 0.65, ZF + 2.1, "win", dict(cols=3))]),
-    dict(n="E", ax="y", p0=8.2, p1=8.4, a0=0.2, a1=5.2, ext="pos", ops=[hung(1.3, 2.5)]),
-    dict(n="N1", ax="x", p0=5.2, p1=5.4, a0=0.0, a1=WX0, ext="pos", caps="-u", ops=[]),
-    dict(n="N2", ax="x", p0=5.2, p1=5.4, a0=WX0, a1=WX1, ext=None, ops=[(2.4, 3.26, ZF, ZF + 2.08, "door")]),
-    dict(n="N3", ax="x", p0=5.2, p1=5.4, a0=WX1, a1=MX, ext="pos", caps="+u", ops=[(5.1, 6.9, ZF, ZF + 2.12, "slider")]),
-    dict(n="W", ax="y", p0=0.0, p1=0.2, a0=0.2, a1=5.2, ext="neg", ops=[
-        hung(0.9, 1.9), (3.7, 4.3, ZF + 1.4, ZF + 2.1, "win", dict(cols=1))]),
-    # exterior - bedroom wing
-    dict(n="WW", ax="y", p0=WX0, p1=WX0 + 0.2, a0=5.4, a1=8.4, ext="neg", ops=[]),
-    dict(n="WN", ax="x", p0=8.4, p1=WY1, a0=WX0, a1=WX1, ext="pos", caps="-u+u", ops=[hung(2.1, 3.3)]),
-    dict(n="WE", ax="y", p0=WX1 - 0.2, p1=WX1, a0=5.4, a1=8.4, ext="pos", ops=[hung(6.4, 7.4)]),
-    # partitions
-    dict(n="P1", ax="y", p0=3.5, p1=3.6, a0=0.2, a1=5.2, ext=None, z1=ZC, ops=[(3.4, 4.5, ZF, ZF + 2.1, "cased")]),
-    dict(n="P2", ax="x", p0=2.7, p1=2.8, a0=0.2, a1=3.5, ext=None, z1=ZC, ops=[(2.5, 3.36, ZF, ZF + 2.08, "door")]),
-    dict(n="P3", ax="y", p0=1.9, p1=2.0, a0=2.8, a1=5.2, ext=None, z1=ZC, ops=[(3.2, 4.06, ZF, ZF + 2.08, "door")]),
+        (0.95, 2.65, ZF + 0.9, ZF + 2.1, "win", dict(cols=3)),      # record desk window
+        (4.4, 5.2, ZF + 1.15, ZF + 2.1, "win", dict(cols=2)),       # kitchen
+        (FD[0], FD[1], ZF, ZF + 2.12, "front"),
+        (7.5, 9.0, ZF + 0.65, ZF + 2.1, "win", dict(cols=3))]),
+    dict(n="E", ax="y", p0=MX - 0.2, p1=MX, a0=0.2, a1=MY - 0.2, ext="pos", ops=[(1.9, 3.9, ZF + 0.9, ZF + 2.1, "win", dict(cols=3))]),
+    dict(n="N1", ax="x", p0=MY - 0.2, p1=MY, a0=0.0, a1=WX0, ext="pos", caps="-u", ops=[]),
+    dict(n="N2", ax="x", p0=MY - 0.2, p1=MY, a0=WX0, a1=WX1, ext=None, ops=[
+        (2.8, 3.66, ZF, ZF + 2.08, "door"), (4.0, 4.86, ZF, ZF + 2.08, "door")]),
+    dict(n="N3", ax="x", p0=MY - 0.2, p1=MY, a0=WX1, a1=MX, ext="pos", caps="+u", ops=[(SL[0], SL[1], ZF, ZF + 2.12, "slider")]),
+    dict(n="W", ax="y", p0=0.0, p1=0.2, a0=0.2, a1=MY - 0.2, ext="neg", ops=[
+        hung(1.2, 2.3), (4.4, 5.0, ZF + 1.4, ZF + 2.1, "win", dict(cols=1))]),
+    # exterior - north wing
+    dict(n="WW", ax="y", p0=WX0, p1=WX0 + 0.2, a0=MY, a1=WY1 - 0.2, ext="neg", ops=[hung(7.3, 8.5)]),
+    dict(n="WN", ax="x", p0=WY1 - 0.2, p1=WY1, a0=WX0, a1=WX1, ext="pos", caps="-u+u", ops=[
+        hung(1.8, 3.0), (4.5, 5.9, ZF + 0.9, ZF + 2.1, "win", dict(cols=3))]),
+    dict(n="WE", ax="y", p0=WX1 - 0.2, p1=WX1, a0=MY, a1=WY1 - 0.2, ext="pos", ops=[hung(7.6, 8.8)]),
+    # partitions (the hall has no wall towards the living room: it is an open 2.6 m wide alcove)
+    dict(n="P2", ax="x", p0=3.3, p1=3.4, a0=0.2, a1=3.5, ext=None, z1=ZC, ops=[(2.5, 3.36, ZF, ZF + 2.08, "door")]),
+    dict(n="P3", ax="y", p0=3.5, p1=3.6, a0=0.2, a1=3.4, ext=None, z1=ZC, caps="+u", capm="Wall", ops=[]),
+    dict(n="P4", ax="y", p0=2.2, p1=2.3, a0=3.4, a1=MY - 0.2, ext=None, z1=ZC, ops=[(3.8, 4.66, ZF, ZF + 2.08, "door")]),
+    dict(n="P5", ax="y", p0=3.8, p1=3.9, a0=MY, a1=WY1 - 0.2, ext=None, z1=ZC, ops=[]),
 ]
 
 
@@ -272,11 +278,11 @@ def wall(P, w):
             ua, ub, za, zb = us[i], us[i + 1], zs[j], zs[j + 1]
             quad([pt(ua, p0, za), pt(ub, p0, za), pt(ub, p0, zb), pt(ua, p0, zb)], m_neg)
             quad([pt(ub, p1, za), pt(ua, p1, za), pt(ua, p1, zb), pt(ub, p1, zb)], m_pos)
-    caps = w.get("caps", "")
+    caps, cm = w.get("caps", ""), w.get("capm", "Siding")
     if "-u" in caps:
-        quad([pt(a0, p1, z0), pt(a0, p0, z0), pt(a0, p0, z1), pt(a0, p1, z1)], "Siding")
+        quad([pt(a0, p1, z0), pt(a0, p0, z0), pt(a0, p0, z1), pt(a0, p1, z1)], cm)
     if "+u" in caps:
-        quad([pt(a1, p0, z0), pt(a1, p1, z0), pt(a1, p1, z1), pt(a1, p0, z1)], "Siding")
+        quad([pt(a1, p0, z0), pt(a1, p1, z0), pt(a1, p1, z1), pt(a1, p0, z1)], cm)
     # baseboards on interior sides
     runs, cur = [], None
     for i in range(len(us) - 1):
@@ -395,11 +401,13 @@ def build_walls():
             else:
                 door_frame(P, fr, T, u0, u1, zb, zt, ext=(kind == "front"))
     # gable ends
-    P.face([(MX, 0, ZW), (MX, MY, ZW), (MX, MY / 2, 4.55)], "Siding", facing=(1, 0, 0))
-    P.face([(0, 0, ZW), (0, MY, ZW), (0, MY / 2, 4.55)], "Siding", facing=(-1, 0, 0))
-    P.face([(WX0, WY1, ZW), (WX1, WY1, ZW), (WXC, WY1, 4.03)], "Siding", facing=(0, 1, 0))
-    for fr, c, z, w_, h_ in ((Fr("y", 8.2, 8.4, "pos"), MY / 2, 3.52, 0.36, 0.46), (Fr("y", 0.0, 0.2, "neg"), MY / 2, 3.52, 0.36, 0.46),
-                             (Fr("x", 8.4, WY1, "pos"), WXC, 3.2, 0.3, 0.36)):
+    P.face([(MX, 0, ZW), (MX, MY, ZW), (MX, MY / 2, GZ_MAIN)], "Siding", facing=(1, 0, 0))
+    P.face([(0, 0, ZW), (0, MY, ZW), (0, MY / 2, GZ_MAIN)], "Siding", facing=(-1, 0, 0))
+    P.face([(WX0, WY1, ZW), (WX1, WY1, ZW), (WXC, WY1, GZ_WING)], "Siding", facing=(0, 1, 0))
+    P.box((3.5, 3.4, ZF), (3.6, 3.412, ZF + 0.09), "Trim", uv="len")     # baseboard on the free end of P3
+    zv = GZ_MAIN - 1.03
+    for fr, c, z, w_, h_ in ((Fr("y", MX - 0.2, MX, "pos"), MY / 2, zv, 0.36, 0.46), (Fr("y", 0.0, 0.2, "neg"), MY / 2, zv, 0.36, 0.46),
+                             (Fr("x", WY1 - 0.2, WY1, "pos"), WXC, GZ_WING - 1.03, 0.36, 0.46)):
         fr.box(P, c - w_ / 2 - 0.04, c + w_ / 2 + 0.04, -0.012, 0, z - 0.04, z + h_ + 0.04, mat="Metal")
         fr.box(P, c - w_ / 2 - 0.04, c - w_ / 2, -0.028, 0, z - 0.04, z + h_ + 0.04)
         fr.box(P, c + w_ / 2, c + w_ / 2 + 0.04, -0.028, 0, z - 0.04, z + h_ + 0.04)
@@ -410,7 +418,7 @@ def build_walls():
             zz = z + (i + 0.5) * h_ / n
             fr.box(P, c - w_ / 2, c + w_ / 2, -0.024, 0, zz - 0.02, zz + 0.012)
     # wall lanterns beside the front door and the back sliding door
-    for fr, u in ((Fr("x", 0.0, 0.2, "neg"), 6.18), (Fr("x", 5.2, 5.4, "pos"), 7.12)):
+    for fr, u in ((Fr("x", 0.0, 0.2, "neg"), FD[1] + 0.22), (Fr("x", MY - 0.2, MY, "pos"), SL[1] + 0.22)):
         z = ZF + 1.78
         fr.box(P, u - 0.05, u + 0.05, -0.015, 0, z - 0.02, z + 0.16, mat="Metal")
         fr.box(P, u - 0.02, u + 0.02, -0.09, -0.015, z + 0.10, z + 0.13, mat="Metal")
@@ -423,7 +431,8 @@ def build_walls():
     # skirt board (outline edges with door gaps)
     th, z0, z1 = 0.022, 0.25, 0.40
     for (xa, ya, xb, yb, nx, ny, gaps) in (
-            (0, 0, MX, 0, 0, -1, [(4.9, 6.06)]), (MX, 0, MX, MY, 1, 0, []), (WX1, MY, MX, MY, 0, 1, [(5.0, 7.0)]),
+            (0, 0, MX, 0, 0, -1, [(FD[0] - 0.1, FD[1] + 0.1)]), (MX, 0, MX, MY, 1, 0, []),
+            (WX1, MY, MX, MY, 0, 1, [(SL[0] - 0.1, SL[1] + 0.1)]),
             (WX1, MY, WX1, WY1, 1, 0, []), (WX0, WY1, WX1, WY1, 0, 1, []), (WX0, MY, WX0, WY1, -1, 0, []),
             (0, MY, WX0, MY, 0, 1, []), (0, 0, 0, MY, -1, 0, [])):
         horiz = ny != 0
@@ -445,10 +454,10 @@ def build_walls():
 # ------------------------------------------------------------------ floors
 def build_floor():
     P = Part("SM_House_Floor")
-    # bathroom tile is cut out of the wood floor (seams sit under partitions P2 / P3)
-    bx, by = 1.95, 2.75
-    for x0, y0, x1, y1, mat in ((0.1, 0.1, bx, by, "Floor"), (bx, 0.1, MX - 0.1, by, "Floor"), (bx, by, MX - 0.1, 5.3, "Floor"),
-                                (0.1, by, bx, 5.3, "Tile"), (WX0 + 0.1, 5.3, WX1 - 0.1, 8.5, "Floor")):
+    # bathroom tile is cut out of the wood floor (seams sit under partitions P2 / P4)
+    bx, by, yn = 2.25, 3.35, MY - 0.1
+    for x0, y0, x1, y1, mat in ((0.1, 0.1, MX - 0.1, by, "Floor"), (bx, by, MX - 0.1, yn, "Floor"),
+                                (0.1, by, bx, yn, "Tile"), (WX0 + 0.1, yn, WX1 - 0.1, WY1 - 0.1, "Floor")):
         P.face([(x0, y0, ZF), (x1, y0, ZF), (x1, y1, ZF), (x0, y1, ZF)], mat)
     return P
 
@@ -509,43 +518,50 @@ def build_roof():
            "Roof", facing=(0, 0, 1))
     # gutters + downspouts
     ze = zs(0, ye0)
-    zg = gutter(P, x0, ye0, 4.3, ye0, (0, -1), ze)
+    zg = gutter(P, x0, ye0, PCX0, ye0, (0, -1), ze)
     downspout(P, (0.2, ye0 - 0.05), (0.2, -0.06), zg, (0, -1))
     zg = gutter(P, vx1, ye1, x1, ye1, (0, 1), ze)
-    downspout(P, (8.22, ye1 + 0.05), (8.22, MY + 0.06), zg, (0, 1), zb=0.28)
+    downspout(P, (MX - 0.18, ye1 + 0.05), (MX - 0.18, MY + 0.06), zg, (0, 1), zb=0.28)
+    yd = WY1 - 0.18
     zg = gutter(P, vx0, ye1, vx0, vy, (-1, 0), ze)
-    downspout(P, (vx0 - 0.05, 8.42), (WX0 - 0.06, 8.42), zg, (-1, 0))
+    downspout(P, (vx0 - 0.05, yd), (WX0 - 0.06, yd), zg, (-1, 0))
     zg = gutter(P, vx1, ye1, vx1, vy, (1, 0), ze)
-    downspout(P, (vx1 + 0.05, 8.42), (WX1 + 0.06, 8.42), zg, (1, 0))
+    downspout(P, (vx1 + 0.05, yd), (WX1 + 0.06, yd), zg, (1, 0))
     # stove pipe (stove sits against the living room east wall)
-    px, py = 7.85, 3.6
+    px, py = 10.42, 5.57
     zroof = zn(px, py)
     fl = 0.24                                           # flashing plate lying on the slope
     P.face([(px - fl, py - fl, zn(0, py - fl) + 0.008), (px + fl, py - fl, zn(0, py - fl) + 0.008),
             (px + fl, py + fl, zn(0, py + fl) + 0.008), (px - fl, py + fl, zn(0, py + fl) + 0.008)], "Metal", facing=(0, 0, 1))
     cyl(P, (px, py, zroof - 0.09), (px, py, zroof + 0.14), 0.135, 0.095, 12, "Metal")
-    cyl(P, (px, py, zroof - 0.05), (px, py, 5.02), 0.085, 0.085, 12, "Metal")
-    cyl(P, (px, py, 4.50), (px, py, 4.53), 0.11, 0.11, 12, "Metal", cap0=True, cap1=True)
-    cyl(P, (px, py, 5.02), (px, py, 5.06), 0.085, 0.14, 12, "Metal", cap0=True)
-    cyl(P, (px, py, 5.06), (px, py, 5.14), 0.14, 0.03, 12, "Metal", cap1=True)
+    zt = zroof + 0.89
+    cyl(P, (px, py, zroof - 0.05), (px, py, zt), 0.085, 0.085, 12, "Metal")
+    cyl(P, (px, py, zroof + 0.37), (px, py, zroof + 0.40), 0.11, 0.11, 12, "Metal", cap0=True, cap1=True)
+    cyl(P, (px, py, zt), (px, py, zt + 0.04), 0.085, 0.14, 12, "Metal", cap0=True)
+    cyl(P, (px, py, zt + 0.04), (px, py, zt + 0.12), 0.14, 0.03, 12, "Metal", cap1=True)
     return P
 
 
 def build_ceiling():
     """Interior ceilings + exposed beams over the living room (own mesh so the roof can be hidden separately)."""
     P = Part("SM_House_Ceiling")
-    for bx in (4.75, 5.9, 7.05):
-        P.box((bx - 0.06, 0.2, ZC - 0.15), (bx + 0.06, 5.2, ZC), "Floor", uv="len", skip=("+z", "-y", "+y"))
-    P.face([(0.1, 0.1, ZC), (0.1, 5.3, ZC), (MX - 0.1, 5.3, ZC), (MX - 0.1, 0.1, ZC)], "Wall", facing=(0, 0, -1))
-    P.face([(WX0 + 0.1, 5.3, ZC), (WX0 + 0.1, 8.5, ZC), (WX1 - 0.1, 8.5, ZC), (WX1 - 0.1, 5.3, ZC)], "Wall", facing=(0, 0, -1))
+    yn = MY - 0.1
+    for bx in (5.0, 6.45, 7.9, 9.35):
+        P.box((bx - 0.06, 0.2, ZC - 0.15), (bx + 0.06, MY - 0.2, ZC), "Floor", uv="len", skip=("+z", "-y", "+y"))
+    P.face([(0.1, 0.1, ZC), (0.1, yn, ZC), (MX - 0.1, yn, ZC), (MX - 0.1, 0.1, ZC)], "Wall", facing=(0, 0, -1))
+    P.face([(WX0 + 0.1, yn, ZC), (WX0 + 0.1, WY1 - 0.1, ZC), (WX1 - 0.1, WY1 - 0.1, ZC), (WX1 - 0.1, yn, ZC)], "Wall", facing=(0, 0, -1))
     return P
 
 
 # ------------------------------------------------------------------ porch / deck
 PZ = 0.28                          # porch and deck floor height
-PX0, PX1, PY0 = 4.4, 8.6, -1.6
-POSTS = (4.46, 6.5, 8.54)
-PYP = -1.54
+PX0, PX1, PY0 = 5.4, MX + 0.2, -2.0
+POSTS = (5.46, 7.5, 9.3, MX + 0.14)
+PYP = PY0 + 0.06
+PCX0, PCY0 = PX0 - 0.1, PY0 - 0.35  # porch roof outline (west edge, front edge)
+STEP = (5.52, 7.44)                 # front steps (x range), in the door bay
+DY1 = MY + 3.2                      # back deck north edge
+DSTEP_N, DSTEP_E = (8.0, 9.8), (7.2, 8.6)   # deck steps: north side (x range), east side (y range)
 
 
 def railing(P, a, b, zf):
@@ -564,17 +580,17 @@ def build_porch():
     P = Part("SM_House_Porch")
     rot = ("Deck", "rot")
     P.box((PX0, PY0, 0), (PX1, 0, PZ), "Deck", skip=("-z", "+y"), mats={"+z": rot})
-    P.box((4.52, PY0 - 0.32, 0), (6.44, PY0, PZ / 2), "Deck", skip=("-z", "+y"), mats={"+z": rot})
+    P.box((STEP[0], PY0 - 0.32, 0), (STEP[1], PY0, PZ / 2), "Deck", skip=("-z", "+y"), mats={"+z": rot})
     zb0, zb1 = 2.42, 2.62
     for x in POSTS:
         P.box((x - 0.06, PYP - 0.06, PZ), (x + 0.06, PYP + 0.06, zb0), "Trim", uv="len", skip=("-z", "+z"))
         P.box((x - 0.085, PYP - 0.085, PZ), (x + 0.085, PYP + 0.085, PZ + 0.09), "Trim", uv="len", skip=("-z",))
         P.box((x - 0.085, PYP - 0.085, zb0 - 0.07), (x + 0.085, PYP + 0.085, zb0), "Trim", uv="len", skip=("+z",))
-    P.box((POSTS[0] - 0.08, PYP - 0.08, zb0), (POSTS[2] + 0.08, PYP + 0.08, zb1), "Trim", uv="len", skip=("+z",))
-    for x in (POSTS[0], POSTS[2]):
+    P.box((POSTS[0] - 0.08, PYP - 0.08, zb0), (POSTS[-1] + 0.08, PYP + 0.08, zb1), "Trim", uv="len", skip=("+z",))
+    for x in (POSTS[0], POSTS[-1]):
         P.box((x - 0.06, PYP + 0.08, zb0), (x + 0.06, 0, zb1), "Trim", uv="len", skip=("+z", "+y", "-y"))
     # ceiling, roof, fascia, cheeks
-    cx0, cx1, cy0, cy1 = 4.3, MX + RK, -1.95, 0.45
+    cx0, cx1, cy0, cy1 = PCX0, MX + RK, PCY0, 0.45
     P.face([(cx0, cy0, zb1), (cx0, 0, zb1), (cx1, 0, zb1), (cx1, cy0, zb1)], ("Trim"), uv="rot", facing=(0, 0, -1))
     ztop = ZR + PITCH * cy1 + 0.03
 
@@ -588,18 +604,19 @@ def build_porch():
     P.face([(cx0 + 0.005, y, z) for y, z in prof], "Siding", facing=(-1, 0, 0))
     P.face([(MX, 0.001, zb1 - 0.02), (cx1, 0.001, zb1 - 0.02), (cx1, 0.001, 3.1), (MX, 0.001, 3.1)], "Trim", facing=(0, 1, 0))
     zg = gutter(P, cx0, cy0, cx1, cy0, (0, -1), zp(0, cy0))
-    downspout(P, (8.52, cy0 - 0.05), (8.54, PYP - 0.09), zg, (0, -1))
-    # railings: east bay of the front + east end (west side and the door bay stay open)
-    railing(P, (POSTS[1] + 0.06, PYP), (POSTS[2] - 0.06, PYP), PZ)
-    railing(P, (POSTS[2], PYP + 0.06), (POSTS[2], -0.022), PZ)
+    downspout(P, (MX + 0.12, cy0 - 0.05), (POSTS[-1], PYP - 0.09), zg, (0, -1))
+    # railings: bays east of the door bay + east end (west side and the door bay stay open)
+    for a, b in zip(POSTS[1:], POSTS[2:]):
+        railing(P, (a + 0.06, PYP), (b - 0.06, PYP), PZ)
+    railing(P, (POSTS[-1], PYP + 0.06), (POSTS[-1], -0.022), PZ)
     return P
 
 
 def build_deck():
     P = Part("SM_House_Deck")
-    P.box((WX1, MY, 0), (MX, 8.2, PZ), "Deck", skip=("-z", "-y", "-x"))
-    P.box((5.6, 8.2, 0), (7.4, 8.52, PZ / 2), "Deck", skip=("-z", "-y"))
-    P.box((MX, 6.0, 0), (MX + 0.32, 7.4, PZ / 2), "Deck", skip=("-z", "-x"), mats={"+z": ("Deck", "rot")})
+    P.box((WX1, MY, 0), (MX, DY1, PZ), "Deck", skip=("-z", "-y", "-x"))
+    P.box((DSTEP_N[0], DY1, 0), (DSTEP_N[1], DY1 + 0.32, PZ / 2), "Deck", skip=("-z", "-y"))
+    P.box((MX, DSTEP_E[0], 0), (MX + 0.32, DSTEP_E[1], PZ / 2), "Deck", skip=("-z", "-x"), mats={"+z": ("Deck", "rot")})
     return P
 
 
@@ -656,31 +673,41 @@ def leaf_slider(name="SM_House_Door_Slider", W=0.90, H=2.065):
 
 # label, asset, hinge position (x, y, z), closed yaw in degrees (leaf runs along local +X), swing sign (+1 = CCW opens)
 DOORS = [
-    ("Front", "SM_House_Door_Front", (5.025, 0.10, ZF + 0.015), 0.0, 1),
-    ("Study", "SM_House_Door_Interior", (3.335, 2.75, ZF + 0.008), 180.0, 1),
-    ("Bath", "SM_House_Door_Interior", (1.95, 4.035, ZF + 0.008), -90.0, -1),
-    ("Bedroom", "SM_House_Door_Interior", (2.425, 5.30, ZF + 0.008), 0.0, 1),
-    ("Slider", "SM_House_Door_Slider", (5.13, 5.2875, ZF + 0.02), 0.0, 0),
+    ("Front", "SM_House_Door_Front", (FD[0] + 0.025, 0.10, ZF + 0.015), 0.0, 1),
+    ("Study", "SM_House_Door_Interior", (3.335, 3.35, ZF + 0.008), 180.0, 1),
+    ("Bath", "SM_House_Door_Interior", (2.25, 4.635, ZF + 0.008), -90.0, -1),
+    ("Bedroom", "SM_House_Door_Interior", (3.635, MY - 0.10, ZF + 0.008), 180.0, -1),
+    ("Extra", "SM_House_Door_Interior", (4.025, MY - 0.10, ZF + 0.008), 0.0, 1),
+    ("Slider", "SM_House_Door_Slider", (SL[0] + 0.03, MY - 0.1125, ZF + 0.02), 0.0, 0),
 ]
 
 # layout placeholders (not exported): name, lo, hi, kind
 LAYOUT = [
-    ("PC_Desk", (2.8, 0.3, ZF), (3.5, 1.7, ZF + 0.75), "pc"),
-    ("PC_Monitor", (3.3, 0.7, ZF + 0.75), (3.38, 1.3, ZF + 1.15), "pc"),
-    ("PC_Chair", (2.15, 0.75, ZF), (2.65, 1.25, ZF + 0.45), "furn"),
-    ("Extra_Workbench", (0.2, 0.75, ZF), (0.85, 2.05, ZF + 0.75), "channel"),
-    ("Bed", (1.1, 6.4, ZF), (2.5, 8.4, ZF + 0.5), "furn"),
-    ("Turntable_Console", (7.75, 1.3, ZF), (8.2, 2.7, ZF + 0.62), "channel"),
-    ("Turntable", (7.78, 1.75, ZF + 0.62), (8.17, 2.25, ZF + 0.74), "channel"),
-    ("Aquarium_Stand", (7.05, 4.75, ZF), (8.15, 5.2, ZF + 0.75), "channel"),
-    ("Aquarium_Tank", (7.08, 4.78, ZF + 0.75), (8.12, 5.17, ZF + 1.25), "water"),
-    ("Stove", (7.6, 3.3, ZF), (8.1, 3.9, ZF + 0.75), "furn"),
-    ("Sofa", (6.3, 0.25, ZF), (7.6, 1.1, ZF + 0.8), "furn"),
-    ("Kitchen_Counter", (3.6, 0.25, ZF), (4.2, 3.1, ZF + 0.9), "furn"),
-    ("Campfire", (6.0, 10.9, 0), (7.2, 12.1, 0.3), "channel"),
-    ("BirdFeeder_Pole", (9.95, -4.55, 0), (10.05, -4.45, 1.6), "channel"),
-    ("BirdFeeder_Tray", (9.7, -4.8, 1.6), (10.3, -4.2, 1.9), "channel"),
-    ("Telescope", (10.6, 6.6, 0), (11.2, 7.2, 1.5), "channel"),
+    # living room: PC, aquarium with the sofa facing it, stove, kitchen
+    ("PC_Desk", (9.2, 0.25, ZF), (10.75, 0.95, ZF + 0.75), "pc"),
+    ("PC_Monitor", (9.65, 0.3, ZF + 0.75), (10.3, 0.38, ZF + 1.15), "pc"),
+    ("PC_Chair", (9.7, 1.1, ZF), (10.2, 1.6, ZF + 0.45), "furn"),
+    ("Aquarium_Stand", (10.3, 2.1, ZF), (10.75, 3.7, ZF + 0.75), "channel"),
+    ("Aquarium_Tank", (10.33, 2.13, ZF + 0.75), (10.72, 3.67, ZF + 1.25), "water"),
+    ("Sofa", (7.6, 2.0, ZF), (8.45, 3.8, ZF + 0.8), "furn"),
+    ("Stove", (10.15, 5.3, ZF), (10.7, 5.85, ZF + 0.75), "furn"),
+    ("Kitchen_Counter", (3.65, 0.25, ZF), (5.6, 0.85, ZF + 0.9), "furn"),
+    ("Kitchen_Counter_W", (3.65, 0.85, ZF), (4.25, 3.1, ZF + 0.9), "furn"),
+    # record study: wide desk under the south window, armchair to listen from, bookshelf
+    ("Record_Desk", (0.7, 0.25, ZF), (2.9, 1.0, ZF + 0.75), "channel"),
+    ("Turntable", (1.55, 0.4, ZF + 0.75), (2.05, 0.85, ZF + 0.87), "channel"),
+    ("Study_Armchair", (0.35, 2.3, ZF), (1.15, 3.1, ZF + 0.8), "seat"),
+    ("Bookshelf", (3.15, 0.3, ZF), (3.5, 2.3, ZF + 1.9), "furn"),
+    # north wing
+    ("Bed", (1.15, 7.65, ZF), (2.65, 9.65, ZF + 0.5), "furn"),
+    ("Extra_Workbench", (4.3, 9.0, ZF), (6.2, 9.65, ZF + 0.75), "channel"),
+    # yards: each outdoor channel has a seat to watch it from
+    ("Campfire", (8.3, 12.4, 0), (9.5, 13.6, 0.3), "channel"),
+    ("Campfire_Bench", (8.0, 10.9, 0), (9.8, 11.4, 0.45), "seat"),
+    ("BirdFeeder_Pole", (12.45, -4.55, 0), (12.55, -4.45, 1.6), "channel"),
+    ("BirdFeeder_Tray", (12.2, -4.8, 1.6), (12.8, -4.2, 1.9), "channel"),
+    ("Bird_Bench", (9.6, -5.3, 0), (10.1, -3.7, 0.45), "seat"),
+    ("Telescope", (13.2, 8.0, 0), (13.8, 8.6, 1.5), "channel"),
 ]
 
 
@@ -758,7 +785,8 @@ def simple_box(name, lo, hi, mat, collection):
 
 def build_preview_scene():
     kinds = {"pc": flat_mat("_M_L_PC", (0.15, 0.35, 0.8)), "channel": flat_mat("_M_L_Channel", (0.9, 0.45, 0.1)),
-             "furn": flat_mat("_M_L_Furn", (0.55, 0.55, 0.58)), "water": flat_mat("_M_L_Water", (0.2, 0.6, 0.8), 0.6)}
+             "furn": flat_mat("_M_L_Furn", (0.55, 0.55, 0.58)), "water": flat_mat("_M_L_Water", (0.2, 0.6, 0.8), 0.6),
+             "seat": flat_mat("_M_L_Seat", (0.35, 0.65, 0.4))}
     for name, lo, hi, kind in LAYOUT:
         simple_box(f"_L_{name}", lo, hi, kinds[kind], "_layout")
     g = simple_box("_ground", (-40, -40, -0.05), (50, 50, -0.002), flat_mat("_M_Ground", (0.16, 0.22, 0.09), rough=0.95), "_preview")
@@ -772,8 +800,9 @@ def build_preview_scene():
     sun.data.energy, sun.data.angle = 4.0, math.radians(1.5)
     sun.rotation_euler = (math.radians(52), 0, math.radians(-38))
     k.coll("_preview").objects.link(sun)
-    for name, loc, e in (("Living", (5.9, 2.7, 2.6), 260), ("Study", (1.8, 1.4, 2.6), 120), ("Hall", (2.75, 4.0, 2.6), 60),
-                         ("Bed", (2.7, 6.9, 2.6), 120), ("Bath", (1.0, 4.0, 2.6), 60)):
+    for name, loc, e in (("Living", (8.6, 3.0, 2.6), 260), ("Kitchen", (5.6, 2.6, 2.6), 200), ("Study", (1.85, 1.9, 2.6), 110),
+                         ("Hall", (3.0, 4.7, 2.6), 70), ("Bed", (2.4, 7.9, 2.6), 110), ("Extra", (5.25, 7.9, 2.6), 110),
+                         ("Bath", (1.2, 4.7, 2.6), 60)):
         ld = bpy.data.lights.new(f"_Lamp_{name}", "POINT")
         ld.energy, ld.color, ld.shadow_soft_size = e, (1.0, 0.86, 0.68), 0.12
         o = bpy.data.objects.new(f"_Lamp_{name}", ld)
@@ -810,29 +839,32 @@ def render(name, loc, target, lens=32, ortho=None, clip_start=0.05, res=(1280, 7
 
 
 VIEWS = {
-    "front": dict(loc=(13.5, -11.0, 3.2), target=(4.6, 2.0, 1.7)),
-    "front_west": dict(loc=(-7.5, -9.0, 2.2), target=(4.0, 2.5, 1.8)),
-    "back": dict(loc=(15.0, 15.5, 4.0), target=(4.6, 5.0, 1.5)),
-    "back_west": dict(loc=(-6.5, 14.5, 3.0), target=(3.5, 5.0, 1.6)),
-    "porch": dict(loc=(7.9, -3.6, 1.75), target=(5.6, 0.0, 1.45), lens=24),
-    "living": dict(loc=(4.1, 0.75, 1.9), target=(7.4, 4.6, 1.35), lens=16),
-    "living_back": dict(loc=(7.9, 4.8, 1.9), target=(4.3, 1.0, 1.4), lens=16),
-    "study": dict(loc=(0.55, 2.45, 1.9), target=(3.0, 0.6, 1.3), lens=15),
-    "bedroom": dict(loc=(4.05, 5.65, 1.9), target=(1.6, 8.0, 1.2), lens=15),
-    "plan": dict(loc=(4.5, 3.4, 20.0), target=(4.5, 3.4, 0.0), ortho=19.0, clip_start=20.0 - (ZF + 1.9), res=(1100, 1100), layout=True),
+    "front": dict(loc=(17.5, -13.5, 3.6), target=(5.8, 2.5, 1.8)),
+    "front_west": dict(loc=(-8.5, -10.5, 2.4), target=(5.0, 3.0, 1.9)),
+    "back": dict(loc=(18.5, 19.5, 4.5), target=(6.0, 6.0, 1.6)),
+    "back_west": dict(loc=(-7.5, 17.5, 3.2), target=(4.5, 6.0, 1.7)),
+    "porch": dict(loc=(10.7, -4.6, 1.75), target=(7.4, 0.0, 1.45), lens=24),
+    "living": dict(loc=(4.8, 5.4, 1.9), target=(10.2, 2.6, 1.2), lens=16, layout=True),
+    "living_back": dict(loc=(10.4, 5.6, 1.9), target=(4.5, 1.8, 1.4), lens=16),
+    "hall": dict(loc=(6.4, 4.7, 1.7), target=(2.3, 4.7, 1.35), lens=18),
+    "study": dict(loc=(2.9, 3.1, 1.9), target=(1.3, 0.4, 1.15), lens=15, layout=True),
+    "bedroom": dict(loc=(3.6, 6.4, 1.9), target=(1.6, 9.3, 1.2), lens=15),
+    "extra": dict(loc=(4.1, 6.4, 1.9), target=(6.0, 9.3, 1.2), lens=15),
+    "plan": dict(loc=(6.0, 4.0, 22.0), target=(6.0, 4.0, 0.0), ortho=24.0, clip_start=22.0 - (ZF + 1.9), res=(1100, 1100), layout=True),
 }
 
 
 # ------------------------------------------------------------------ plan drawing
-KO = {"PC_Desk": "PC", "Extra_Workbench": "추가 작업", "Bed": "침대", "Turntable_Console": "레코드", "Aquarium_Stand": "어항",
+KO = {"PC_Desk": "PC", "Extra_Workbench": "추가 작업", "Bed": "침대", "Record_Desk": "레코드 책상", "Aquarium_Stand": "어항",
       "Stove": "난로", "Sofa": "소파", "Kitchen_Counter": "주방", "Campfire": "모닥불", "BirdFeeder_Tray": "새 모이",
-      "Telescope": "망원경"}
-ROOMS = [("거실 · 스튜디오", "4.6 x 5.0 m", 5.9, 2.9), ("작업실", "3.3 x 2.5 m", 1.75, 2.35), ("욕실", "", 1.05, 4.3),
-         ("복도", "", 2.75, 4.75), ("침실", "3.2 x 3.0 m", 3.3, 6.6), ("포치", "", 5.5, -0.8), ("뒷데크", "3.9 x 2.8 m", 6.45, 6.8)]
+      "Telescope": "망원경", "Study_Armchair": "의자", "Bookshelf": "책장", "Campfire_Bench": "벤치", "Bird_Bench": "벤치"}
+ROOMS = [("거실 · 주방", "7.2 x 5.8 m", 6.9, 3.4), ("레코드 서재", "3.3 x 3.1 m", 1.9, 2.0), ("욕실", "2.0 x 2.6 m", 1.2, 4.9),
+         ("통로", "폭 2.6 m", 3.2, 4.9), ("침실", "2.8 x 3.5 m", 2.4, 7.1), ("추가 작업실", "2.7 x 3.5 m", 5.25, 7.9),
+         ("포치", "", 8.4, -1.0), ("뒷데크", "4.2 x 3.2 m", 8.9, 7.9)]
 
 
 def svg_plan(path):
-    S, X0, X1, Y0, Y1 = 50.0, -2.5, 12.5, -6.0, 13.5
+    S, X0, X1, Y0, Y1 = 44.0, -2.5, 15.5, -7.0, 15.5
     out = []
 
     def X(x):
@@ -852,14 +884,15 @@ def svg_plan(path):
     out.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {X(X1):.0f} {Y(Y0):.0f}" font-family="sans-serif">')
     rect(X0, Y0, X1, Y1, "#d5ddc6")
     dash = 'stroke-dasharray="6 4" stroke-width="1"'
-    for a in ((-RK, -OH, MX + RK, MY + OH), (WX0 - OH, MY + OH, WX1 + OH, WY1 + RK), (4.3, -1.95, MX + RK, -OH)):
+    for a in ((-RK, -OH, MX + RK, MY + OH), (WX0 - OH, MY + OH, WX1 + OH, WY1 + RK), (PCX0, PCY0, MX + RK, -OH)):
         rect(*a, "none", "#8a8f80", dash)
-    for a in ((WX1, MY, MX, 8.2), (5.6, 8.2, 7.4, 8.52), (MX, 6.0, MX + 0.32, 7.4), (PX0, PY0, PX1, 0), (4.52, PY0 - 0.32, 6.44, PY0)):
+    for a in ((WX1, MY, MX, DY1), (DSTEP_N[0], DY1, DSTEP_N[1], DY1 + 0.32), (MX, DSTEP_E[0], MX + 0.32, DSTEP_E[1]),
+              (PX0, PY0, PX1, 0), (STEP[0], PY0 - 0.32, STEP[1], PY0)):
         rect(*a, "#b89470", "#7a5c3e")
-    rect(0.2, 0.2, MX - 0.2, 5.2, "#f4e8d3")
-    rect(WX0 + 0.2, 5.2, WX1 - 0.2, 8.4, "#f4e8d3")
-    rect(0.2, 2.8, 1.9, 5.2, "#dde6ea")
-    kind_fill = {"pc": "#7fa8e6", "channel": "#f2a558", "furn": "#cfcfd4", "water": "#8fd0ea"}
+    rect(0.2, 0.2, MX - 0.2, MY - 0.2, "#f4e8d3")
+    rect(WX0 + 0.2, MY - 0.2, WX1 - 0.2, WY1 - 0.2, "#f4e8d3")
+    rect(0.2, 3.4, 2.2, MY - 0.2, "#dde6ea")
+    kind_fill = {"pc": "#7fa8e6", "channel": "#f2a558", "furn": "#cfcfd4", "water": "#8fd0ea", "seat": "#9ccf9f"}
     for name, lo, hi, kind in LAYOUT:
         rect(lo[0], lo[1], hi[0], hi[1], kind_fill[kind], "#666", 'stroke-width="0.8"')
     cut = ZF + 1.5
@@ -892,16 +925,16 @@ def svg_plan(path):
         text(x, y, name, 14, "#222", "bold")
         if size:
             text(x, y - 0.32, size, 11, "#555")
-    text(MX / 2, -5.3, "앞마당 (남쪽, 진입로)", 14, "#4a5a3a", "bold")
-    text(5.5, 12.9, "뒷마당 (북쪽, 숲)", 14, "#4a5a3a", "bold")
-    text(MX / 2, -2.6, f"{MX:.1f} m", 12, "#555")
+    text(4.0, -6.3, "앞마당 (남쪽, 진입로)", 14, "#4a5a3a", "bold")
+    text(4.5, 14.7, "뒷마당 (북쪽, 숲)", 14, "#4a5a3a", "bold")
+    text(2.5, -1.0, f"{MX:.1f} m", 12, "#555")
     text(-1.2, MY / 2, f"{MY:.1f} m", 12, "#555")
-    text(-0.6, 7.0, f"{WY1 - MY:.1f} m", 12, "#555")
-    out.append(f'<path d="M {X(11.5):.1f} {Y(11.2):.1f} L {X(11.5):.1f} {Y(12.6):.1f} M {X(11.3):.1f} {Y(12.25):.1f} L {X(11.5):.1f} {Y(12.6):.1f} '
-               f'L {X(11.7):.1f} {Y(12.25):.1f}" stroke="#333" stroke-width="2" fill="none"/>')
-    text(11.5, 10.85, "N", 14, "#333", "bold")
-    rect(10.0, -5.5, 12.0, -5.42, "#333")
-    text(11.0, -5.3, "2 m", 11, "#333")
+    text(-0.3, (MY + WY1) / 2, f"{WY1 - MY:.1f} m", 12, "#555")
+    out.append(f'<path d="M {X(14.5):.1f} {Y(13.0):.1f} L {X(14.5):.1f} {Y(14.4):.1f} M {X(14.3):.1f} {Y(14.05):.1f} L {X(14.5):.1f} {Y(14.4):.1f} '
+               f'L {X(14.7):.1f} {Y(14.05):.1f}" stroke="#333" stroke-width="2" fill="none"/>')
+    text(14.5, 12.65, "N", 14, "#333", "bold")
+    rect(12.8, -6.5, 14.8, -6.42, "#333")
+    text(13.8, -6.3, "2 m", 11, "#333")
     out.append("</svg>")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(out))
@@ -951,7 +984,7 @@ def ucx_box(name, lo, hi, collection=ASSET):
     return o
 
 
-DOORLIKE = ("front", "door", "slider", "cased")
+DOORLIKE = ("front", "door", "slider")
 
 
 def build_collision():
@@ -982,14 +1015,15 @@ def build_collision():
     add("SM_House_Floor", (0, 0, 0), (MX, MY, ZF))
     add("SM_House_Floor", (WX0, MY, 0), (WX1, WY1, ZF))
     add("SM_House_Porch", (PX0, PY0, 0), (PX1, 0, PZ))
-    add("SM_House_Porch", (4.52, PY0 - 0.32, 0), (6.44, PY0, PZ / 2))
+    add("SM_House_Porch", (STEP[0], PY0 - 0.32, 0), (STEP[1], PY0, PZ / 2))
     for x in POSTS:
         add("SM_House_Porch", (x - 0.06, PYP - 0.06, PZ), (x + 0.06, PYP + 0.06, 2.42))
-    add("SM_House_Porch", (POSTS[1], PYP - 0.035, PZ), (POSTS[2], PYP + 0.035, PZ + 0.92))
-    add("SM_House_Porch", (POSTS[2] - 0.035, PYP, PZ), (POSTS[2] + 0.035, 0, PZ + 0.92))
-    add("SM_House_Deck", (WX1, MY, 0), (MX, 8.2, PZ))
-    add("SM_House_Deck", (5.6, 8.2, 0), (7.4, 8.52, PZ / 2))
-    add("SM_House_Deck", (MX, 6.0, 0), (MX + 0.32, 7.4, PZ / 2))
+    for a, b in zip(POSTS[1:], POSTS[2:]):
+        add("SM_House_Porch", (a, PYP - 0.035, PZ), (b, PYP + 0.035, PZ + 0.92))
+    add("SM_House_Porch", (POSTS[-1] - 0.035, PYP, PZ), (POSTS[-1] + 0.035, 0, PZ + 0.92))
+    add("SM_House_Deck", (WX1, MY, 0), (MX, DY1, PZ))
+    add("SM_House_Deck", (DSTEP_N[0], DY1, 0), (DSTEP_N[1], DY1 + 0.32, PZ / 2))
+    add("SM_House_Deck", (MX, DSTEP_E[0], 0), (MX + 0.32, DSTEP_E[1], PZ / 2))
     print(f"stat collision: {', '.join(f'{m} x{n}' for m, n in count.items())}")
     return out
 

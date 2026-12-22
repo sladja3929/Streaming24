@@ -1,0 +1,3 @@
+- [집 모델 검수 점검점](house-build-review-checks.md) — 정리 md의 옛 치수·문짝 좌표, 연통-난로 좌표 분리
+- [ue5kit 에셋 검수 함정](ue5kit-asset-review-checks.md) — cull의 큰 면·매달린 물체 밑면 오삭제, UCX 이름 불일치
+- [레벨 배치 검수 점검점](level-placement-review-checks.md) — 디스크 액터 값 직접 확인(미저장 이동), 가구 속에 묻힌 상호작용 대상

@@ -7,13 +7,15 @@
 산출물: ArtSource/Export/<Name>/SM_<Name>.fbx + T_<Name>_BC/_N/_ORM.png, ArtSource/Blender/<Name>.blend,
 미리보기 collab/House/furniture/<Name>.png
 """
-import bpy, bmesh, math, os, sys
+import bpy, bmesh, json, math, os, sys
 from mathutils import Vector, Matrix
 
 sys.path.insert(0, "D:/unreal/Streaming24/.claude/skills/blender-asset/scripts")
 import ue5kit as k
 
 PREVIEW_DIR = "D:/unreal/Streaming24/collab/House/furniture"
+COLLISION_JSON = "D:/unreal/Streaming24/ArtSource/Export/Furniture_collision.json"
+NOCOL = set()                                            #콜리전을 만들지 않는 에셋 (전등)
 AX = {"Z": Matrix.Identity(4), "X": Matrix.Rotation(math.radians(90), 4, "Y"),
       "Y": Matrix.Rotation(math.radians(-90), 4, "X")}
 
@@ -129,6 +131,11 @@ def panel(name, w, h, t, inset, depth, mat, mat_in=None, bev=0.0015):
             f.material_index = 1
     o = new_obj(name, bm)
     k.assign(o, *([mat, mat_in] if mat_in else [mat]))
+
+    if mat_in and inset > 0:                             #슬롯을 다시 채우면 면의 재질 번호가 0으로 돌아가므로 여기서 지정
+        flat_faces = [p for p in o.data.polygons if p.normal.y < -0.999]
+        max(flat_faces, key=lambda p: p.center.y).material_index = 1
+
     if bev:
         k.bevel(o, bev, 2)
     return o
@@ -495,7 +502,13 @@ def make(name, do_bake=True):
     fn, view = BUILDERS[name]
     reset()
     k.setup_scene()
-    parts, ucx_boxes = fn()
+    res = fn()
+    parts, ucx_boxes = res[0], res[1]
+    glow = list(res[2]) if len(res) > 2 else []          #굽지 않고 별도 슬롯으로 붙이는 발광 파트
+
+    for g in glow:
+        g.hide_render = True
+
     obj = k.join(parts, name)
     k.link(obj, name)
     ws = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
@@ -505,17 +518,35 @@ def make(name, do_bake=True):
     print(f"BOUNDS {name}: min {tuple(round(v, 4) for v in mn)} max {tuple(round(v, 4) for v in mx)} "
           f"pivot {tuple(round(v, 4) for v in off)}")
     k.finalize(obj)
-    k.cull(obj)
+    k.cull(obj, ground=name not in NOCOL)             #매달린 전등은 밑면이 보이므로 바닥면 유지
     k.stats([name], budget="prop")
 
     if do_bake:
         k.bake(obj, cat="prop")
 
-    if ucx_boxes:
-        for i, (lo, hi) in enumerate(ucx_boxes):
-            ucx(name, i, Vector(lo) - off, Vector(hi) - off)
+    if glow:
+        for g in glow:
+            g.hide_render = False
+            g.data.transform(T(-off))
+
+        obj = k.join([obj] + glow, name)
+
+    if name in NOCOL:
+        boxes = []
+    elif ucx_boxes:
+        boxes = [(Vector(lo) - off, Vector(hi) - off) for lo, hi in ucx_boxes]
+
+        for i, (lo, hi) in enumerate(boxes):
+            ucx(name, i, lo, hi)
     else:
         k.collision_box(obj)
+        boxes = [(mn - off, mx - off)]
+
+    #UE에서 단순 콜리전을 직접 넣을 때 쓰는 값 (피벗 기준 m)
+    data = json.load(open(COLLISION_JSON)) if os.path.exists(COLLISION_JSON) else {}
+    data[name] = {"size": [round(v, 4) for v in (mx - mn)],
+                  "boxes": [[[round(v, 4) for v in lo], [round(v, 4) for v in hi]] for lo, hi in boxes]}
+    json.dump(data, open(COLLISION_JSON, "w"), indent=1, sort_keys=True)
 
     if do_bake:
         k.export(name)

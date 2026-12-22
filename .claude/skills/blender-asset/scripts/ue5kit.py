@@ -146,7 +146,7 @@ def join(objs, name):
     return objs[0]
 
 
-def cull(obj, dist=0.002, ground=True):
+def cull(obj, dist=0.002, ground=True, step=0.002):
     """Delete faces nobody sees: faces pressed against another surface (ray along normal hits
     within dist) and, if ground, downward faces on the floor (z~min). Saves texture space."""
     import bmesh
@@ -186,7 +186,34 @@ def cull(obj, dist=0.002, ground=True):
         if ground and n.z < -0.99 and abs(c.z - zmin) < 1e-4:
             kill.append(f); continue
         pts = [c] + [c.lerp(v.co, 0.9) for v in f.verts]   # all samples must be covered
-        if all(covered(p, n, part[f.index]) for p in pts):
+        me = part[f.index]
+
+        if not all(covered(p, n, me) for p in pts):
+            continue
+
+        # dense pass: a big face stays if any gap wider than `step` shows it (door/drawer seams)
+        vs = [v.co for v in f.verts]
+        hidden = True
+
+        for i in range(len(vs)):
+            a, b = vs[i], vs[(i + 1) % len(vs)]
+            m = max(1, math.ceil(max((a - c).length, (b - c).length, (b - a).length) / step))
+
+            for s in range(m + 1):
+                for t in range(m + 1 - s):
+                    p = c + (a - c) * (s / m) + (b - c) * (t / m)
+
+                    if not covered(c.lerp(p, 0.999), n, me):
+                        hidden = False
+                        break
+
+                if not hidden:
+                    break
+
+            if not hidden:
+                break
+
+        if hidden:
             kill.append(f)
     bmesh.ops.delete(bm, geom=kill, context="FACES")
     bm.to_mesh(obj.data); bm.free()
@@ -716,12 +743,15 @@ def export(asset, objs=None, save_blend=True):
     folder = f"{EXPORT_DIR}/{asset}"
     os.makedirs(folder, exist_ok=True)
     path = f"{folder}/SM_{asset}.fbx"
-    bpy.ops.export_scene.fbx(
-        filepath=path, use_selection=True, object_types={"MESH"},
-        apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
-        use_mesh_modifiers=True, mesh_smooth_type="FACE", use_tspace=True,
-        add_leaf_bones=False, bake_anim=False, axis_forward="-Y", axis_up="Z", path_mode="STRIP",
-    )
+    # UE pairs UCX_<MeshNodeName>_NN with the mesh node, so render meshes go out as SM_<name>
+    renamed = [(o, o.name) for o in objs if not o.name.startswith(("UCX_", "SM_"))]
+    for o, n in renamed:
+        o.name = "SM_" + n
+    try:
+        _export_fbx(path)
+    finally:
+        for o, n in renamed:
+            o.name = n
     if save_blend:
         target = f"{BLEND_DIR}/{asset}.blend"
         if os.path.normpath(bpy.data.filepath) != os.path.normpath(target):
@@ -730,6 +760,15 @@ def export(asset, objs=None, save_blend=True):
             bpy.ops.wm.save_mainfile()
     print(f"exported {path} | objs {[o.name for o in objs]}")
     return path
+
+
+def _export_fbx(path):
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={"MESH"},
+        apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
+        use_mesh_modifiers=True, mesh_smooth_type="FACE", use_tspace=True,
+        add_leaf_bones=False, bake_anim=False, axis_forward="-Y", axis_up="Z", path_mode="STRIP",
+    )
 
 
 # =================================================================== preview

@@ -4,6 +4,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Broadcast/BroadcastSimSubsystem.h"
+#include "Broadcast/ClipEvents.h"
 #include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Engine/World.h"
@@ -214,6 +215,57 @@ namespace StreamDebugCommands
 		Ar.Log(Station->Refill(0, static_cast<float>(Percent / 100.0)) ? TEXT("보충 완료") : TEXT("보충할 수 없음"));
 	}
 
+	static void ForceClipEvent(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>(World, Ar);
+
+		if (!Simulation)
+		{
+			return;
+		}
+
+		if (Args.IsEmpty() || Args.Num() > 2)
+		{
+			Ar.Log(TEXT("사용법: Stream.ClipEvent <채널 ID> [이벤트 ID]"));
+			return;
+		}
+
+		const bool bStarted = Simulation->ForceClipEvent(FName(*Args[0]), Args.Num() == 2 ? FName(*Args[1]) : NAME_None);
+		Ar.Log(bStarted ? TEXT("클립 이벤트 시작") : TEXT("개설된 채널이나 정의된 이벤트를 찾지 못함"));
+	}
+
+	static void SaveClip(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>(World, Ar);
+
+		if (!Simulation)
+		{
+			return;
+		}
+
+		if (Args.Num() != 1)
+		{
+			Ar.Log(TEXT("사용법: Stream.Clip <채널 ID>"));
+			return;
+		}
+
+		switch (Simulation->SaveClip(FName(*Args[0])))
+		{
+		case EClipResult::Saved:
+			Ar.Log(TEXT("클립 저장"));
+			break;
+		case EClipResult::AlreadySaved:
+			Ar.Log(TEXT("이미 저장한 이벤트"));
+			break;
+		case EClipResult::Offline:
+			Ar.Log(TEXT("방송이 꺼져 있음"));
+			break;
+		default:
+			Ar.Log(TEXT("진행 중인 이벤트 없음"));
+			break;
+		}
+	}
+
 	static void Buy(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		UShopSubsystem* Shop = FindSubsystem<UShopSubsystem>(World, Ar);
@@ -268,6 +320,8 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SeasonCommand(TEXT("Stream.Season"), TEXT("계절 강제: <Spring|Summer|Autumn|Winter|Auto>"), FCommandDelegate::CreateStatic(&ForceSeason));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RefillCommand(TEXT("Stream.Refill"), TEXT("첫 게이지 보충: <채널 ID> [퍼센트]"), FCommandDelegate::CreateStatic(&Refill));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipEventCommand(TEXT("Stream.ClipEvent"), TEXT("클립 이벤트 강제 발생: <채널 ID> [이벤트 ID]"), FCommandDelegate::CreateStatic(&ForceClipEvent));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipCommand(TEXT("Stream.Clip"), TEXT("진행 중인 이벤트를 클립으로 저장: <채널 ID>"), FCommandDelegate::CreateStatic(&SaveClip));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice BuyCommand(TEXT("Stream.Buy"), TEXT("상점 항목 구매: <항목 ID>"), FCommandDelegate::CreateStatic(&Buy));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SaveCommand(TEXT("Stream.Save"), TEXT("진행 저장"), FCommandDelegate::CreateStatic(&Save));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice LoadCommand(TEXT("Stream.Load"), TEXT("진행 로드"), FCommandDelegate::CreateStatic(&Load));

@@ -23,6 +23,8 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
+
+	float GetFieldOfView() const { return FieldOfView; }
 #pragma endregion
 
 protected:
@@ -39,6 +41,10 @@ protected:
 	//끄면 시청자가 0이 되므로 실수로 누르지 않게 꾹 누름
 	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "0", Units = "s"))
 	float TurnOffHoldTime = 0.5f;
+
+	//방송 화면의 가로 시야각
+	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "5", ClampMax = "170", Units = "deg"))
+	float FieldOfView = 90.f;
 #pragma endregion
 
 private:

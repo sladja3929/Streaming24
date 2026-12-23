@@ -3,6 +3,7 @@
 #include "Channel/ChannelStation.h"
 #include "Broadcast/BroadcastSimSubsystem.h"
 #include "Broadcast/BroadcastSimulation.h"
+#include "Broadcast/ClipEvents.h"
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelMaterialItem.h"
 #include "Channel/ChannelBehavior.h"
@@ -56,6 +57,55 @@ void AChannelStation::RefreshOpened()
 	const bool bOpened = IsOpened();
 	SetActorHiddenInGame(!bOpened);
 	SetActorEnableCollision(bOpened);
+}
+
+void AChannelStation::RefreshClipEvent()
+{
+	const FChannelState* State = FindState();
+	const FActiveClipEvent Active = State ? State->ActiveClipEvent : FActiveClipEvent();
+
+	if (Active.EventId == ShownClipEventId && Active.EndMinutes == ShownClipEndMinutes)
+	{
+		return;
+	}
+
+	DestroyClipActor();
+	ShownClipEventId = Active.EventId;
+	ShownClipEndMinutes = Active.EndMinutes;
+	const FClipEventDefinition* Event = State ? ClipEvents::FindEvent(*Definition, Active.EventId) : nullptr;
+
+	if (!Event)
+	{
+		return;
+	}
+
+	DEBUG_LOG(TEXT("%s 클립 이벤트 시작: %s"), *Definition->ChannelId.ToString(), *Event->EventId.ToString());
+
+	if (Event->ActorClass)
+	{
+		FActorSpawnParameters Params;
+		Params.Owner = this;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ClipActor = GetWorld()->SpawnActor<AActor>(Event->ActorClass, Event->SpawnTransform * GetActorTransform(), Params);
+	}
+}
+
+void AChannelStation::RestartClipEvent()
+{
+	DestroyClipActor();
+	ShownClipEventId = NAME_None;
+	ShownClipEndMinutes = 0;
+	RefreshClipEvent();
+}
+
+void AChannelStation::DestroyClipActor()
+{
+	if (AActor* Actor = ClipActor.Get())
+	{
+		Actor->Destroy();
+	}
+
+	ClipActor.Reset();
 }
 
 bool AChannelStation::IsBroadcasting() const
@@ -208,6 +258,8 @@ FChannelState* AChannelStation::FindState() const
 
 void AChannelStation::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	DestroyClipActor();
+
 	if (bRegistered)
 	{
 		Simulation->UnregisterStation(this);

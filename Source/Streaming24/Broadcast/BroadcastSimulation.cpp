@@ -17,16 +17,15 @@
 
 namespace
 {
-	//반감기 동안 남은 차이가 절반이 되는 1분 유지 비율
-	double GetKeepRatioPerMinute(double HalfLifeMinutes)
-	{
-		return FMath::Pow(0.5, 1.0 / FMath::Max(HalfLifeMinutes, 1.0));
-	}
-
 	double Converge(double Current, double Target, double HalfLifeMinutes)
 	{
-		return Target + (Current - Target) * GetKeepRatioPerMinute(HalfLifeMinutes);
+		return Target + (Current - Target) * BroadcastSimulation::GetKeepRatioPerMinute(HalfLifeMinutes);
 	}
+}
+
+double BroadcastSimulation::GetKeepRatioPerMinute(double HalfLifeMinutes)
+{
+	return FMath::Pow(0.5, 1.0 / FMath::Max(HalfLifeMinutes, 1.0));
 }
 
 float BroadcastSimulation::CalculateQuality(const FChannelContext& Context, const FChannelState& State)
@@ -42,6 +41,12 @@ float BroadcastSimulation::CalculateQuality(const FChannelContext& Context, cons
 	return Quality;
 }
 
+double BroadcastSimulation::CalculateChannelInflow(const FChannelContext& Context, const FChannelState& State)
+{
+	const UChannelDefinition& Definition = Context.Definition;
+	return FMath::Max(Definition.BaseInflow + Context.Modifiers.BaseInflowBonus + State.Subscribers * Definition.SubscriberViewRatio, 0.0);
+}
+
 FViewerTarget BroadcastSimulation::CalculateViewerTarget(const FChannelContext& Context, const FChannelState& State)
 {
 	const UChannelDefinition& Definition = Context.Definition;
@@ -49,8 +54,7 @@ FViewerTarget BroadcastSimulation::CalculateViewerTarget(const FChannelContext& 
 	Target.Quality = CalculateQuality(Context, State);
 	Target.Multiplier = Definition.PhaseMultipliers.Blend(Context.PhaseWeights) * Definition.WeatherMultipliers.Get(Context.Weather)
 		* Definition.GetBehavior().GetViewerMultiplier(Context, State) * Context.Modifiers.ViewerMultiplier;
-	const double Inflow = Definition.BaseInflow + Context.Modifiers.BaseInflowBonus + State.Subscribers * Definition.SubscriberViewRatio;
-	Target.Viewers = FMath::Max(Inflow, 0.0) * Target.Multiplier * Target.Quality;
+	Target.Viewers = (CalculateChannelInflow(Context, State) + State.ClipInflow) * Target.Multiplier * Target.Quality;
 	return Target;
 }
 

@@ -20,6 +20,11 @@ struct FChannelContext
 	FDayPhaseWeights PhaseWeights;
 	EStreamWeather Weather = EStreamWeather::Clear;
 	FChannelModifiers Modifiers;
+	EStreamSeason Season = EStreamSeason::Spring;
+	EDayPhase Phase = EDayPhase::Day;
+
+	//1일차 0시부터 누적한 게임 분
+	int32 TotalMinutes = 0;
 };
 
 //채널별 규칙. 공통 코드는 이 인터페이스만 알고, 기본 구현은 게이지가 일정하게 줄고 비면 꺼지는 단순 규칙
@@ -46,5 +51,8 @@ public:
 
 	//시간대·기후 표 외에 상황에 따라 목표 시청자에 곱하는 배율
 	virtual float GetViewerMultiplier(const FChannelContext& Context, const FChannelState& State) const;
+
+	//클립 이벤트 조건에 적힌 선택지(튼 장르, 진열한 장식 등)가 지금 적용 중인지 여부. 기본은 항상 false
+	virtual bool HasChoice(const FChannelContext& Context, const FChannelState& State, FName Choice) const;
 #pragma endregion
 };

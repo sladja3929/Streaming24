@@ -3,6 +3,7 @@
 #include "Data/ChannelDefinition.h"
 #include "Channel/ChannelBehavior.h"
 #include "Data/ChannelMaterialDefinition.h"
+#include "Data/StreamTuningData.h"
 #include "Misc/DataValidation.h"
 #include "Progress/ChannelState.h"
 
@@ -116,6 +117,35 @@ EDataValidationResult UChannelDefinition::IsDataValid(FDataValidationContext& Co
 			Context.AddError(FText::FromString(TEXT("재료의 GaugeIndex에 해당하는 게이지가 없음")));
 			Result = EDataValidationResult::Invalid;
 		}
+	}
+
+	TSet<FName> EventIds;
+
+	for (const FClipEventDefinition& Event : ClipEvents)
+	{
+		bool bDuplicated = false;
+		EventIds.Add(Event.EventId, &bDuplicated);
+
+		if (Event.EventId.IsNone() || bDuplicated)
+		{
+			Context.AddError(FText::FromString(TEXT("ClipEvents의 EventId가 비어 있거나 겹침")));
+			Result = EDataValidationResult::Invalid;
+		}
+
+		if (Event.Weight <= 0.f)
+		{
+			Context.AddWarning(FText::FromString(FString::Printf(TEXT("클립 이벤트 %s의 Weight가 0이라 뽑히지 않음"), *Event.EventId.ToString())));
+		}
+
+		if (!Event.ActorClass)
+		{
+			Context.AddWarning(FText::FromString(FString::Printf(TEXT("클립 이벤트 %s에 연출 액터가 없어 화면에 아무것도 나타나지 않음"), *Event.EventId.ToString())));
+		}
+	}
+
+	if (!ClipEvents.IsEmpty() && ClipEventsPerDay * UStreamTuningData::Get()->Clip.MinGapHours > 24.f)
+	{
+		Context.AddWarning(FText::FromString(TEXT("ClipEventsPerDay가 튜닝 데이터의 최소 간격으로 낼 수 있는 횟수보다 많음")));
 	}
 
 	return Result;

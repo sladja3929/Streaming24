@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Clock/DayPhase.h"
+#include "Data/ClipEventDefinition.h"
 #include "Engine/DataAsset.h"
 #include "Weather/StreamWeather.h"
 #include "StreamTuningData.generated.h"
@@ -26,6 +27,20 @@ struct FDayPhaseLook
 	//안개 색은 Sky Atmosphere를 자동으로 따라가므로 밀도만 지정
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0"))
 	float FogDensity = 0.04f;
+};
+
+//방송 화면(PIP) 캡처 비용. 그래픽 단계별 축소는 Stream.BroadcastView.* 콘솔 변수가 여기에 곱함
+USTRUCT(BlueprintType)
+struct FBroadcastViewTuning
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View")
+	FIntPoint Resolution = FIntPoint(640, 360);
+
+	//화면을 새로 찍는 간격. 게임 시계 배속과 무관하고, 게임을 일시정지하면 함께 멈춤
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.03", Units = "s"))
+	float CaptureInterval = 0.1f;
 };
 
 //전역 튜닝 수치. 사용하는 쪽이 매번 읽으므로 PIE 중 수정이 바로 반영됨
@@ -121,6 +136,12 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather")
 	FWeatherTuning Weather;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip")
+	FClipTuning Clip;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "BroadcastView")
+	FBroadcastViewTuning BroadcastView;
 #pragma endregion
 
 #pragma region "Public Functions"

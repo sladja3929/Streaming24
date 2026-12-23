@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Clock/DayPhase.h"
 #include "Curves/CurveFloat.h"
+#include "Data/ClipEventDefinition.h"
 #include "Engine/DataAsset.h"
 #include "Weather/StreamWeather.h"
 #include "ChannelDefinition.generated.h"
@@ -87,7 +88,7 @@ struct STREAMING24_API FChannelGaugeDefinition
 	float GetQuality(float Ratio) const;
 };
 
-//채널 유형 하나의 정적 데이터. 이벤트·업그레이드 등은 이후 단계에서 추가
+//채널 유형 하나의 정적 데이터. 업그레이드 등은 이후 단계에서 추가
 UCLASS(BlueprintType)
 class STREAMING24_API UChannelDefinition : public UPrimaryDataAsset
 {
@@ -135,6 +136,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Viewers")
 	FWeatherMultipliers WeatherMultipliers;
+
+	//방송 화면에 잠깐 나타나 클립으로 저장할 수 있는 이벤트. 비어 있으면 이 채널에는 이벤트가 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip", meta = (TitleProperty = "EventId"))
+	TArray<FClipEventDefinition> ClipEvents;
+
+	//조건이 맞는 이벤트가 항상 있을 때의 하루 평균 횟수. 최소 간격은 튜닝 데이터에서 지정
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip", meta = (ClampMin = "0"))
+	float ClipEventsPerDay = 1.5f;
 #pragma endregion
 
 #pragma region "Public Functions"

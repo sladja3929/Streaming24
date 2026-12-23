@@ -1,0 +1,14 @@
+---
+name: scene-capture-review-checks
+description: 방송 화면(PIP) 장면 캡처와 시드 추첨·연출 액터 변경 검수 때 확인할 엔진 동작과 함정
+metadata:
+  type: project
+---
+
+- 저빈도 캡처에 `bAlwaysPersistRenderingState`를 켜면 자동 노출은 캡처한 프레임의 DeltaTime만큼만 적응한다(UE 5.9 `PostProcessEyeAdaptation.cpp`의 `DeltaWorldTime`, 카메라 컷이면 즉시 적응). 캡처 간격이 길수록 밝기가 늦게 따라온다. 단, 지금은 `DefaultEngine.ini`에서 `r.DefaultFeature.AutoExposure=False`라 문제가 아니며, 레벨 볼륨에서 자동 노출을 켤 때만 해당
+- 그림자 표시 플래그를 끈 낮음 단계는 엔진 `ShadowQuality@0`의 `r.ShadowQuality=0`과 일치하므로 본 화면과의 불일치로 지적하지 않는다
+- 해시 추첨에서 용도 구분값(Salt)을 시각과 XOR하면 두 Salt의 XOR 차이만큼 떨어진 시각끼리 같은 난수가 나온다. Salt를 별도 섞기 단계로 넣었는지 본다
+- 분 스텝 루프 안에서 데이터로 지정한 액터를 생성하면 BP BeginPlay가 동기 실행된다. `Channels`·`Stations` 배열의 참조를 그 뒤에 쓰는지 본다
+
+**Why:** 2026-12-23 PIP·클립(2-6) 검수에서 확인.
+**How to apply:** `BroadcastViewSubsystem`, `ClipEvents`, `BroadcastSimSubsystem::HandleMinuteStep`을 바꾸는 검수(수면 2-7 포함) 때. 관련: [[sim-step-review-checks]], [[scalability-review-checks]]

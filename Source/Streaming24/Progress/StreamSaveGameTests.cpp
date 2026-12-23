@@ -3,6 +3,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Progress/StreamSaveGame.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -14,6 +17,25 @@
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	//클립 필드가 생기기 전의 저장 데이터를 흉내 냄
+	struct FPreClipArchive : public FObjectAndNameAsStringProxyArchive
+	{
+		explicit FPreClipArchive(FArchive& Inner)
+			: FObjectAndNameAsStringProxyArchive(Inner, false)
+		{
+		}
+
+		virtual bool ShouldSkipProperty(const FProperty* Property) const override
+		{
+			const FName Name = Property->GetFName();
+			return Name == GET_MEMBER_NAME_CHECKED(FChannelState, ActiveClipEvent) || Name == GET_MEMBER_NAME_CHECKED(FChannelState, NextClipEventMinutes)
+				|| Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipCounts) || Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipInflow);
+		}
+	};
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamSaveGameTest, "Streaming24.Progress.SaveRoundTrip", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
@@ -31,6 +53,10 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Subscribers = 321.0;
 	Channel.TotalRevenue = 55.5;
 	Channel.MaterialStock.Add(TEXT("Wood"), 4);
+	Channel.ActiveClipEvent = { TEXT("Event"), 12360, true };
+	Channel.NextClipEventMinutes = 12600;
+	Channel.ClipCounts.Add(TEXT("Event"), 3);
+	Channel.ClipInflow = 12.25;
 	Source->Purchases.Add(TEXT("Item"), 2);
 	Source->bGoalReached = true;
 	Source->WeatherSeed = -987654321;
@@ -55,9 +81,47 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("구독자"), LoadedChannel.Subscribers, 321.0);
 	TestEqual(TEXT("누적 수익"), LoadedChannel.TotalRevenue, 55.5);
 	TestEqual(TEXT("재고"), LoadedChannel.MaterialStock.FindRef(TEXT("Wood")), 4);
+	TestEqual(TEXT("진행 중 이벤트"), LoadedChannel.ActiveClipEvent.EventId, FName(TEXT("Event")));
+	TestEqual(TEXT("이벤트 종료 시각"), LoadedChannel.ActiveClipEvent.EndMinutes, 12360);
+	TestTrue(TEXT("클립 저장 여부"), LoadedChannel.ActiveClipEvent.bSaved);
+	TestEqual(TEXT("다음 이벤트 가능 시각"), LoadedChannel.NextClipEventMinutes, 12600);
+	TestEqual(TEXT("클립 수"), LoadedChannel.ClipCounts.FindRef(TEXT("Event")), 3);
+	TestEqual(TEXT("유입 보너스"), LoadedChannel.ClipInflow, 12.25);
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
 	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamSaveGamePreClipTest, "Streaming24.Progress.LoadBeforeClips", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FStreamSaveGamePreClipTest::RunTest(const FString& Parameters)
+{
+	FChannelState Source;
+	Source.ChannelId = TEXT("Test");
+	Source.Subscribers = 321.0;
+	//기록되지 않아야 하는 값
+	Source.ActiveClipEvent.EventId = TEXT("Event");
+	Source.NextClipEventMinutes = 100;
+	Source.ClipCounts.Add(TEXT("Event"), 3);
+	Source.ClipInflow = 5.0;
+
+	TArray<uint8> Bytes;
+	FMemoryWriter Writer(Bytes);
+	FPreClipArchive SaveArchive(Writer);
+	FChannelState::StaticStruct()->SerializeItem(SaveArchive, &Source, nullptr);
+
+	FChannelState Loaded;
+	FMemoryReader Reader(Bytes);
+	FObjectAndNameAsStringProxyArchive LoadArchive(Reader, false);
+	FChannelState::StaticStruct()->SerializeItem(LoadArchive, &Loaded, nullptr);
+
+	TestEqual(TEXT("채널 ID"), Loaded.ChannelId, FName(TEXT("Test")));
+	TestEqual(TEXT("구독자"), Loaded.Subscribers, 321.0);
+	TestFalse(TEXT("진행 중 이벤트 없음"), Loaded.ActiveClipEvent.IsActive());
+	TestEqual(TEXT("다음 이벤트 가능 시각"), Loaded.NextClipEventMinutes, 0);
+	TestTrue(TEXT("클립 없음"), Loaded.ClipCounts.IsEmpty());
+	TestEqual(TEXT("유입 보너스 없음"), Loaded.ClipInflow, 0.0);
 	return true;
 }
 

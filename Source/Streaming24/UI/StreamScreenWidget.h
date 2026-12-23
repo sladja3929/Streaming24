@@ -17,6 +17,9 @@ class STREAMING24_API UStreamScreenWidget : public UUserWidget
 public:
 #pragma region "Public Functions"
 	UStreamScreenWidget(const FObjectInitializer& ObjectInitializer);
+
+	//화면을 연 키로도 닫을 수 있게 닫기 키 추가
+	void AddCloseKeys(TConstArrayView<FKey> Keys);
 #pragma endregion
 
 protected:

@@ -9,6 +9,7 @@
 #include "BroadcastSimSubsystem.generated.h"
 
 class AChannelStation;
+enum class EClipResult : uint8;
 class UChannelDefinition;
 class UGameClockSubsystem;
 class UShopSubsystem;
@@ -33,11 +34,19 @@ public:
 	//없으면 nullptr
 	AChannelStation* FindStation(FName ChannelId) const;
 
+	TConstArrayView<TObjectPtr<AChannelStation>> GetStations() const { return Stations; }
+
 	//현재 시각·기후·업그레이드를 담은 계산 조건. Definition보다 오래 보관 금지
 	FChannelContext MakeContext(const UChannelDefinition& Definition) const;
 
 	//등록된 채널의 현재 목표 시청자
 	TOptional<FViewerTarget> GetViewerTarget(FName ChannelId) const;
+
+	//진행 중인 이벤트를 클립으로 저장. 개설하지 않은 채널은 NoEvent
+	EClipResult SaveClip(FName ChannelId);
+
+	//조건과 확률을 무시하고 이벤트 시작. EventId가 None이면 첫 이벤트. 디버그용
+	bool ForceClipEvent(FName ChannelId, FName EventId);
 #pragma endregion
 
 protected:
@@ -65,6 +74,10 @@ private:
 
 #pragma region "Private Functions"
 	void HandleMinuteStep(int32 TotalMinutes);
+
+	//데이터로 지정한 액터가 생성되므로 채널 상태 계산이 모두 끝난 뒤에 호출
+	void RefreshClipEvents();
+
 	void HandleProgressLoaded();
 	void HandleChannelOpened(FName ChannelId);
 #pragma endregion

@@ -7,10 +7,14 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "StreamProgressSubsystem.generated.h"
 
+class UChannelDefinition;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMoneyChanged, double, NewMoney);
 DECLARE_MULTICAST_DELEGATE(FOnProgressLoaded);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnChannelOpened, FName);
+DECLARE_MULTICAST_DELEGATE(FOnGoalReached);
 
-//저장 대상이 되는 진행 상태(돈, 채널별 상태)의 원본이자 저장·로드 진입점
+//저장 대상이 되는 진행 상태(돈, 채널별 상태, 구매 기록)의 원본이자 저장·로드 진입점
 UCLASS()
 class STREAMING24_API UStreamProgressSubsystem : public UWorldSubsystem
 {
@@ -23,6 +27,11 @@ public:
 
 	//로드로 상태 전체가 교체된 뒤 발행
 	FOnProgressLoaded OnProgressLoaded;
+
+	FOnChannelOpened OnChannelOpened;
+
+	//목표 수익에 처음 도달했을 때 한 번 발행
+	FOnGoalReached OnGoalReached;
 #pragma endregion
 
 #pragma region "Public Functions"
@@ -34,10 +43,31 @@ public:
 	//지출은 음수. 잔액은 0 아래로 내려가지 않음
 	void AddMoney(double Amount);
 
+	//개설한 채널만 들어 있음
 	const TArray<FChannelState>& GetChannels() const { return Channels; }
 
-	//참조는 다음 채널 추가나 로드 전까지만 유효
-	FChannelState& FindOrAddChannel(FName ChannelId);
+	//개설하지 않은 채널이면 nullptr. 포인터는 다음 채널 개설이나 로드 전까지만 유효
+	const FChannelState* FindChannel(FName ChannelId) const;
+	FChannelState* FindChannel(FName ChannelId);
+
+	//이미 개설했거나 ChannelId가 없으면 false 반환
+	bool OpenChannel(const UChannelDefinition& Definition);
+
+	//상점 항목별 구매 횟수
+	int32 GetPurchaseCount(FName ItemId) const { return Purchases.FindRef(ItemId); }
+
+	void AddPurchase(FName ItemId);
+
+	//모든 채널의 누적 수익
+	double GetTotalRevenue() const;
+
+	//기후 일정을 정하는 시드. 새 게임마다 무작위
+	int32 GetWeatherSeed() const { return WeatherSeed; }
+
+	bool IsGoalReached() const { return bGoalReached; }
+
+	//누적 수익이 목표에 닿았으면 달성으로 기록
+	void UpdateGoal(double TargetRevenue);
 
 	UFUNCTION(BlueprintCallable, Category = "Progress")
 	bool SaveProgress() const;
@@ -57,5 +87,11 @@ private:
 	double Money = 0.0;
 
 	TArray<FChannelState> Channels;
+
+	TMap<FName, int32> Purchases;
+
+	bool bGoalReached = false;
+
+	int32 WeatherSeed = 0;
 #pragma endregion
 };

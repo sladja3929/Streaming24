@@ -3,10 +3,14 @@
 #include "CoreMinimal.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Broadcast/BroadcastSimSubsystem.h"
+#include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "Shop/ShopItemDefinition.h"
+#include "Shop/ShopSubsystem.h"
 #include "Weather/WeatherSubsystem.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -149,6 +153,96 @@ namespace StreamDebugCommands
 		Ar.Log(TEXT("사용법: Stream.Weather <Clear|Cloudy|Rain|Snow|Fog|Auto>"));
 	}
 
+	static void ForceSeason(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UWeatherSubsystem* Weather = FindSubsystem<UWeatherSubsystem>(World, Ar);
+
+		if (!Weather)
+		{
+			return;
+		}
+
+		const FString Name = Args.Num() == 1 ? Args[0] : FString();
+
+		if (Name.Equals(TEXT("Auto"), ESearchCase::IgnoreCase))
+		{
+			Weather->SetForcedSeason({});
+			Ar.Log(TEXT("계절 강제 해제"));
+			return;
+		}
+
+		const UEnum* SeasonEnum = StaticEnum<EStreamSeason>();
+
+		//마지막 항목은 자동 생성되는 _MAX
+		for (int32 Index = 0; Index < SeasonEnum->NumEnums() - 1; ++Index)
+		{
+			if (SeasonEnum->GetNameStringByIndex(Index).Equals(Name, ESearchCase::IgnoreCase))
+			{
+				Weather->SetForcedSeason(static_cast<EStreamSeason>(SeasonEnum->GetValueByIndex(Index)));
+				Ar.Logf(TEXT("계절 강제: %s"), *SeasonEnum->GetNameStringByIndex(Index));
+				return;
+			}
+		}
+
+		Ar.Log(TEXT("사용법: Stream.Season <Spring|Summer|Autumn|Winter|Auto>"));
+	}
+
+	static void Refill(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>(World, Ar);
+		double Percent = 100.0;
+
+		if (!Simulation)
+		{
+			return;
+		}
+
+		if (Args.IsEmpty() || Args.Num() > 2 || (Args.Num() == 2 && !LexTryParseString(Percent, *Args[1])))
+		{
+			Ar.Log(TEXT("사용법: Stream.Refill <채널 ID> [퍼센트]"));
+			return;
+		}
+
+		AChannelStation* Station = Simulation->FindStation(FName(*Args[0]));
+
+		if (!Station)
+		{
+			Ar.Logf(TEXT("채널을 찾을 수 없음: %s"), *Args[0]);
+			return;
+		}
+
+		Ar.Log(Station->Refill(0, static_cast<float>(Percent / 100.0)) ? TEXT("보충 완료") : TEXT("보충할 수 없음"));
+	}
+
+	static void Buy(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UShopSubsystem* Shop = FindSubsystem<UShopSubsystem>(World, Ar);
+
+		if (!Shop)
+		{
+			return;
+		}
+
+		const UShopItemDefinition* Item = Args.Num() == 1 ? Shop->FindItem(FName(*Args[0])) : nullptr;
+
+		if (!Item)
+		{
+			Ar.Log(TEXT("사용법: Stream.Buy <항목 ID>"));
+
+			for (const UShopItemDefinition* Listed : Shop->GetItems())
+			{
+				if (Listed)
+				{
+					Ar.Logf(TEXT("  %s (%.0f)"), *Listed->ItemId.ToString(), Listed->Price);
+				}
+			}
+
+			return;
+		}
+
+		Ar.Log(Shop->Purchase(*Item) == EPurchaseResult::Available ? TEXT("구매 완료") : TEXT("구매할 수 없음"));
+	}
+
 	static void Save(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		if (const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>(World, Ar))
@@ -172,6 +266,9 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice PauseCommand(TEXT("Stream.PauseClock"), TEXT("시계 정지·재개"), FCommandDelegate::CreateStatic(&PauseClock));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice AddMoneyCommand(TEXT("Stream.AddMoney"), TEXT("돈 추가: <금액>"), FCommandDelegate::CreateStatic(&AddMoney));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SeasonCommand(TEXT("Stream.Season"), TEXT("계절 강제: <Spring|Summer|Autumn|Winter|Auto>"), FCommandDelegate::CreateStatic(&ForceSeason));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RefillCommand(TEXT("Stream.Refill"), TEXT("첫 게이지 보충: <채널 ID> [퍼센트]"), FCommandDelegate::CreateStatic(&Refill));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice BuyCommand(TEXT("Stream.Buy"), TEXT("상점 항목 구매: <항목 ID>"), FCommandDelegate::CreateStatic(&Buy));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SaveCommand(TEXT("Stream.Save"), TEXT("진행 저장"), FCommandDelegate::CreateStatic(&Save));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice LoadCommand(TEXT("Stream.Load"), TEXT("진행 로드"), FCommandDelegate::CreateStatic(&Load));
 }

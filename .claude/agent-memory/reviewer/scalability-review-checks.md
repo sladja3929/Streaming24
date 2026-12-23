@@ -1,0 +1,18 @@
+---
+name: scalability-review-checks
+description: 그래픽 단계·최적화 변경 검수 때 확인할 엔진 동작(밉 편향, 에디터에서 무시되는 값, 컬 거리 배율)
+metadata:
+  type: project
+---
+
+- `r.Streaming.MipBias`는 `r.Streaming.UsePerTextureBias`(기본 1)일 때 무조건 적용되는 편향이 아니라, 풀 예산을 넘었을 때 텍스처마다 줄일 수 있는 상한이다. "4K가 1K로 내려간다" 같은 문구는 틀리다
+- 에디터(`GIsEditor`)에서는 `GlobalMipBias`가 0으로 고정되고 `LimitPoolSizeToVRAM`도 꺼진다(`TextureStreamingHelpers.cpp` `Update`). PIE의 F9·perf_test로는 낮음 단계 텍스처를 검증할 수 없다
+- 컬 거리는 `r.ViewDistanceScale`(낮음 0.4)이 곱해진다. 배치 JSON의 거리 분포와 대조해 먼 수목선이 사라지지 않는지 본다
+- 성능 표가 최종 `DefaultScalability.ini` 값으로 잰 것인지 확인한다. 에디터를 켠 채 고친 ini는 재시작 전까지 반영되지 않는다
+- 그룹 구역에 넣은 cvar는 구역 이름과 무관하게 전역이다. `FoliageQuality`의 `r.Nanite=0`은 식생만이 아니라 집 외피(`SM_House_*`, Nanite·LOD 1개)까지 폴백 메시로 바꾼다. 어떤 메시가 Nanite인지는 uasset의 `NaniteEnabled`/`Triangles` 태그로 에디터 없이 확인한다
+- `r.Nanite.AllowMaskedMaterials=0`이면 컴포넌트의 Force Nanite For Masked는 무효다(`Nanite::IsMaskingAllowed`는 cvar && (월드 설정 || 강제)). 강제 옵션이 살아 있는 것은 World Settings의 Nanite Allow Masked Materials=false 방식뿐
+- "화면 차이 없음" 주장은 같은 시점 캡처 쌍을 잘라 확대해서 확인한다. 2026-12-23 4차에서 LOD 식생 캡처에만 검은(낮음에서는 회색) 삼각형 조각이 있었다(`perf5_*_forest` 1280폭 기준 (740,275), (160,290))
+- 에셋 설정을 되돌린 수정은 옛 값을 다시 넣는 멱등 스크립트가 남아 있는지 grep한다(4차: yard_edit_3.py가 나무를 Preserve Area로 되돌림). "잎만 있는 메시" 같은 주장은 uasset의 재질 슬롯 이름으로 확인한다(SM_Bush_*에도 Bark 슬롯이 있음)
+
+**Why:** 2026-12-23 환경 2차·4차 수정 검수에서 문서·주석이 실제 엔진 동작이나 캡처와 어긋났다.
+**How to apply:** `Config/DefaultScalability.ini`나 ArtGuide 최적화 절이 바뀐 검수 때. 관련: [[asset-diff-review-checks]]

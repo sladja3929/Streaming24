@@ -10,6 +10,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "Weather/WeatherSubsystem.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -67,8 +68,9 @@ void ADayNightController::Tick(float DeltaTime)
 void ADayNightController::ApplyTime()
 {
 	const UGameClockSubsystem* Clock = GetWorld()->GetSubsystem<UGameClockSubsystem>();
+	const UWeatherSubsystem* Weather = GetWorld()->GetSubsystem<UWeatherSubsystem>();
 
-	if (!Clock || !Sun || !SkyLight)
+	if (!Clock || !Weather || !Sun || !SkyLight)
 	{
 		return;
 	}
@@ -82,7 +84,9 @@ void ADayNightController::ApplyTime()
 	const float Arc = FMath::Clamp(ArcElapsed / ArcLength, 0.f, 1.f);
 
 	const FDayPhaseLook Look = Tuning.GetBlendedLook(Clock->GetPhaseWeights());
+	const FWeatherLook WeatherLook = Tuning.Weather.GetBlendedLook(Weather->GetWeatherWeights());
 	const FDayPhaseLook& LightLook = bSunUp ? Look : Tuning.NightLook;
+	const float LightScale = bSunUp ? WeatherLook.LightScale : FMath::Max(WeatherLook.LightScale, Tuning.Weather.MinMoonLightScale);
 	const float MaxElevation = bSunUp ? Tuning.MaxSunElevation : Tuning.MaxMoonElevation;
 	const float LowestElevation = bSunUp ? LowestSunElevation : LowestMoonElevation;
 	const float RiseFromLowest = FMath::Sin(Arc * UE_PI) * FMath::Max(MaxElevation - LowestElevation, 0.f);
@@ -92,11 +96,12 @@ void ADayNightController::ApplyTime()
 	//라이트는 천체의 반대 방향으로 비춤
 	Sun->SetActorRotation(FRotator(-Elevation, Tuning.SunriseAzimuth + Arc * 180.f + 180.f, 0.f));
 	Sun->GetComponent()->SetLightColor(LightLook.LightColor);
-	Sun->GetComponent()->SetIntensity(LightLook.LightIntensity * Fade);
-	SkyLight->GetLightComponent()->SetIntensity(Look.SkyLightIntensity);
+	Sun->GetComponent()->SetIntensity(LightLook.LightIntensity * LightScale * Fade);
+	SkyLight->GetLightComponent()->SetIntensity(Look.SkyLightIntensity * WeatherLook.SkyLightScale);
 
 	if (Fog)
 	{
-		Fog->GetComponent()->SetFogDensity(Look.FogDensity);
+		Fog->GetComponent()->SetFogDensity(Look.FogDensity + WeatherLook.AddedFogDensity);
+		Fog->GetComponent()->SetSkyAtmosphereAmbientContributionColorScale(WeatherLook.FogTint);
 	}
 }

@@ -1,0 +1,50 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Clock/DayPhase.h"
+#include "Data/ChannelModifiers.h"
+#include "UObject/Object.h"
+#include "Weather/StreamWeather.h"
+#include "ChannelBehavior.generated.h"
+
+class UChannelDefinition;
+class UChannelMaterialDefinition;
+struct FChannelState;
+
+//채널 계산에 필요한 외부 조건. 한 번의 계산 동안만 사용
+struct FChannelContext
+{
+	const UChannelDefinition& Definition;
+	FDayPhaseWeights PhaseWeights;
+	EStreamWeather Weather = EStreamWeather::Clear;
+	FChannelModifiers Modifiers;
+};
+
+//채널별 규칙. 공통 코드는 이 인터페이스만 알고, 기본 구현은 게이지가 일정하게 줄고 비면 꺼지는 단순 규칙
+//채널 정의 에셋 안의 객체를 그대로 쓰므로 진행 상태를 멤버로 두지 않음. 상태는 FChannelState에만 저장
+UCLASS(EditInlineNew, DefaultToInstanced)
+class STREAMING24_API UChannelBehavior : public UObject
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Functions"
+	//게임 1분만큼 게이지와 채널 고유 상태 갱신. 방송 상태와 관계없이 호출
+	virtual void AdvanceMinute(const FChannelContext& Context, FChannelState& State) const;
+
+	//메인이 꺼진 상태인지 여부. 방송을 켜 둔 채 true면 방송 사고
+	virtual bool IsMainOff(const FChannelContext& Context, const FChannelState& State) const;
+
+	//게이지 보충. 받아들일 수 없으면 상태를 바꾸지 않고 false 반환
+	virtual bool Refill(const FChannelContext& Context, FChannelState& State, int32 GaugeIndex, float Amount) const;
+
+	//재료 1개 사용. 받아들일 수 없으면 상태를 바꾸지 않고 false 반환. 기본은 재료에 적힌 게이지를 회복량만큼 보충
+	//가능 여부를 판정할 때도 상태 사본으로 매 프레임 호출되므로 State 변경 외의 동작(로그, 난수, 연출) 금지
+	virtual bool UseMaterial(const FChannelContext& Context, FChannelState& State, const UChannelMaterialDefinition& Material) const;
+
+	//시간대·기후 표 외에 상황에 따라 목표 시청자에 곱하는 배율
+	virtual float GetViewerMultiplier(const FChannelContext& Context, const FChannelState& State) const;
+#pragma endregion
+};

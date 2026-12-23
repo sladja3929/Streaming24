@@ -1,0 +1,175 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Broadcast/BroadcastSimulation.h"
+#include "Channel/ChannelBehavior.h"
+#include "Data/ChannelDefinition.h"
+#include "Data/ChannelMaterialDefinition.h"
+#include "Misc/AutomationTest.h"
+#include "Progress/StreamProgressSubsystem.h"
+#include "Shop/ShopItemDefinition.h"
+#include "Shop/ShopTransaction.h"
+
+#define ENABLE_DEBUG_LOG 1
+
+#if ENABLE_DEBUG_LOG
+	DEFINE_LOG_CATEGORY_STATIC(LogShopTests, Log, All);
+#define DEBUG_LOG(Format, ...) UE_LOG(LogShopTests, Warning, Format, ##__VA_ARGS__)
+#else
+#define DEBUG_LOG(Format, ...)
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr EAutomationTestFlags ShopTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
+
+	struct FShopFixture
+	{
+		//월드 없이 진행 상태 객체만 사용
+		UStreamProgressSubsystem* Progress = NewObject<UStreamProgressSubsystem>();
+		UChannelDefinition* Channel = NewObject<UChannelDefinition>();
+		UChannelMaterialDefinition* Material = NewObject<UChannelMaterialDefinition>();
+
+		FShopFixture()
+		{
+			Material->MaterialId = TEXT("Wood");
+			Material->InitialStock = 2;
+			Material->RefillAmount = 0.25f;
+			Channel->ChannelId = TEXT("Test");
+			Channel->Gauges.SetNum(1);
+			Channel->Gauges[0].DrainHours = 1.f;
+			Channel->Materials.Add(Material);
+		}
+
+		template <typename ItemType>
+		ItemType* MakeItem(FName ItemId, double Price) const
+		{
+			ItemType* Item = NewObject<ItemType>();
+			Item->ItemId = ItemId;
+			Item->Price = Price;
+			Item->Channel = Channel;
+			return Item;
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopPurchaseTest, "Streaming24.Shop.Purchase", ShopTestFlags)
+
+bool FShopPurchaseTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	const UChannelShopItem* Equipment = Fixture.MakeItem<UChannelShopItem>(TEXT("Equipment"), 100.0);
+	UMaterialShopItem* Wood = Fixture.MakeItem<UMaterialShopItem>(TEXT("WoodPack"), 30.0);
+	Wood->Material = Fixture.Material;
+	Wood->Quantity = 5;
+
+	Progress.AddMoney(90.0);
+	TestTrue(TEXT("개설 전에는 재료 구매 불가"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::NotUsable);
+	TestTrue(TEXT("돈 부족"), ShopTransaction::Purchase(*Equipment, Progress) == EPurchaseResult::NotEnoughMoney);
+	TestEqual(TEXT("실패하면 돈 유지"), Progress.GetMoney(), 90.0);
+	TestEqual(TEXT("실패하면 기록 없음"), Progress.GetPurchaseCount(TEXT("Equipment")), 0);
+
+	Progress.AddMoney(50.0);
+	TestTrue(TEXT("채널 개설"), ShopTransaction::Purchase(*Equipment, Progress) == EPurchaseResult::Available);
+	TestEqual(TEXT("차감"), Progress.GetMoney(), 40.0);
+	TestTrue(TEXT("한 번만 구매 가능"), ShopTransaction::Check(*Equipment, Progress) == EPurchaseResult::SoldOut);
+
+	const FChannelState* State = Progress.FindChannel(TEXT("Test"));
+
+	if (!TestNotNull(TEXT("개설된 상태"), State))
+	{
+		return false;
+	}
+
+	TestEqual(TEXT("초기 재고"), State->MaterialStock.FindRef(TEXT("Wood")), 2);
+	TestEqual(TEXT("초기 게이지"), State->Gauges, TArray<float>({ 1.f }));
+	TestTrue(TEXT("재료 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available);
+	TestEqual(TEXT("재고 추가"), Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 7);
+	UMaterialShopItem* Unknown = Fixture.MakeItem<UMaterialShopItem>(TEXT("Unknown"), 1.0);
+	Unknown->Material = NewObject<UChannelMaterialDefinition>();
+	TestTrue(TEXT("채널에서 쓰지 않는 재료는 구매 불가"), ShopTransaction::Purchase(*Unknown, Progress) == EPurchaseResult::NotUsable);
+	TestEqual(TEXT("효과 없는 항목에 돈을 쓰지 않음"), Progress.GetMoney(), 10.0);
+	TestTrue(TEXT("잔액 부족"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::NotEnoughMoney);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopModifierTest, "Streaming24.Shop.Modifiers", ShopTestFlags)
+
+bool FShopModifierTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Progress.OpenChannel(*Fixture.Channel);
+	Progress.AddMoney(1000.0);
+
+	UModifierShopItem* Upgrade = Fixture.MakeItem<UModifierShopItem>(TEXT("Upgrade"), 10.0);
+	Upgrade->MaxPurchases = 2;
+	Upgrade->Modifiers.DrainTimeMultiplier = 2.f;
+	Upgrade->Modifiers.BaseInflowBonus = 5.f;
+	Upgrade->Modifiers.ViewerMultiplier = 1.5f;
+	const TArray<TObjectPtr<UShopItemDefinition>> Items = { Upgrade, nullptr };
+
+	TestEqual(TEXT("사기 전에는 효과 없음"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test")).DrainTimeMultiplier, 1.f);
+	ShopTransaction::Purchase(*Upgrade, Progress);
+	ShopTransaction::Purchase(*Upgrade, Progress);
+	TestTrue(TEXT("최대 횟수"), ShopTransaction::Purchase(*Upgrade, Progress) == EPurchaseResult::SoldOut);
+
+	const FChannelModifiers Modifiers = ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test"));
+	TestEqual(TEXT("감소 시간 중첩"), Modifiers.DrainTimeMultiplier, 4.f);
+	TestEqual(TEXT("유입 중첩"), Modifiers.BaseInflowBonus, 10.f);
+	TestEqual(TEXT("다른 채널에는 효과 없음"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Other")).BaseInflowBonus, 0.f);
+
+	Upgrade->MaxPurchases = 1;
+	TestEqual(TEXT("한도를 줄이면 한도까지만 적용"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test")).DrainTimeMultiplier, 2.f);
+
+	Fixture.Channel->BaseInflow = 20.f;
+	FDayPhaseWeights Weights;
+	Weights[EDayPhase::Day] = 1.f;
+	const FChannelContext Context{ *Fixture.Channel, Weights, EStreamWeather::Clear, Modifiers };
+	FChannelState State = *Progress.FindChannel(TEXT("Test"));
+	TestEqual(TEXT("목표 시청자"), BroadcastSimulation::CalculateViewerTarget(Context, State).Viewers, 30.0 * 2.25, 0.001);
+
+	FChannelModifiers Penalty;
+	Penalty.BaseInflowBonus = -100.f;
+	const FChannelContext PenaltyContext{ *Fixture.Channel, Weights, EStreamWeather::Clear, Penalty };
+	TestEqual(TEXT("목표 시청자는 0 이상"), BroadcastSimulation::CalculateViewerTarget(PenaltyContext, State).Viewers, 0.0);
+
+	for (int32 Minute = 0; Minute < 60; ++Minute)
+	{
+		Fixture.Channel->GetBehavior().AdvanceMinute(Context, State);
+	}
+
+	TestEqual(TEXT("1시간 뒤 게이지"), State.Gauges[0], 0.75f, 0.001f);
+	TestTrue(TEXT("재료 사용"), Fixture.Channel->GetBehavior().UseMaterial(Context, State, *Fixture.Material));
+	TestEqual(TEXT("재료로 채운 게이지"), State.Gauges[0], 1.f, 0.001f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRevenueGoalTest, "Streaming24.Progress.RevenueGoal", ShopTestFlags)
+
+bool FRevenueGoalTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Progress.OpenChannel(*Fixture.Channel);
+	int32 Reached = 0;
+	Progress.OnGoalReached.AddLambda([&Reached] { ++Reached; });
+
+	//벌어들인 수익만 목표에 포함
+	Progress.AddMoney(1000.0);
+	Progress.UpdateGoal(100.0);
+	TestEqual(TEXT("도달 전"), Reached, 0);
+
+	Progress.FindChannel(TEXT("Test"))->TotalRevenue = 100.0;
+	Progress.UpdateGoal(0.0);
+	TestFalse(TEXT("목표 없음"), Progress.IsGoalReached());
+	Progress.UpdateGoal(100.0);
+	Progress.UpdateGoal(100.0);
+	TestTrue(TEXT("달성"), Progress.IsGoalReached());
+	TestEqual(TEXT("한 번만 알림"), Reached, 1);
+	return true;
+}
+
+#endif

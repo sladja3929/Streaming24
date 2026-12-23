@@ -1,0 +1,32 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "StreamPlayerController.generated.h"
+
+class UStreamScreenWidget;
+
+//한 번에 하나의 화면을 열고, 열려 있는 동안 입력을 게임 대신 화면으로 보냄. 게임 시간은 멈추지 않음
+UCLASS()
+class STREAMING24_API AStreamPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Functions"
+	//이미 열린 화면이 있으면 nullptr 반환
+	UStreamScreenWidget* OpenScreen(TSubclassOf<UStreamScreenWidget> ScreenClass);
+
+	void CloseScreen();
+
+	bool IsScreenOpen() const { return CurrentScreen != nullptr; }
+#pragma endregion
+
+private:
+#pragma region "Private Variables"
+	UPROPERTY(Transient)
+	TObjectPtr<UStreamScreenWidget> CurrentScreen;
+#pragma endregion
+};

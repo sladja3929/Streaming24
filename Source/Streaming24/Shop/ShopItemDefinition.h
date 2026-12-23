@@ -1,0 +1,131 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Data/ChannelModifiers.h"
+#include "Engine/DataAsset.h"
+#include "ShopItemDefinition.generated.h"
+
+class UChannelDefinition;
+class UChannelMaterialDefinition;
+class UStreamProgressSubsystem;
+
+//PC에서 파는 항목 하나. 산 뒤의 효과는 종류별 하위 클래스가 처리
+UCLASS(Abstract, BlueprintType)
+class STREAMING24_API UShopItemDefinition : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	//구매 기록을 저장하는 키. 출시 후 변경 금지
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
+	FName ItemId;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
+	FText DisplayName;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop", meta = (MultiLine = true))
+	FText Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop", meta = (ClampMin = "0"))
+	double Price = 10.0;
+
+	//살 수 있는 횟수. 0이면 제한 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop", meta = (ClampMin = "0"))
+	int32 MaxPurchases = 0;
+
+	//효과를 적용할 채널
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
+	TObjectPtr<UChannelDefinition> Channel;
+#pragma endregion
+
+#pragma region "Public Functions"
+	//더 살 수 없는 상태인지 여부. 기본은 구매 횟수가 MaxPurchases에 도달한 상태
+	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const;
+
+	//항목이 효과를 낼 수 있는 상태인지 여부. 기본은 채널이 개설된 상태
+	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const;
+
+	//구매 직후 한 번 적용하는 효과
+	virtual void Apply(UStreamProgressSubsystem& Progress) const {}
+
+	//보유하는 동안 채널에 계속 적용하는 보정. 없으면 nullptr
+	virtual const FChannelModifiers* GetModifiers() const { return nullptr; }
+
+	//목록에 표시할 현재 보유 상태. 표시할 것이 없으면 빈 텍스트
+	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+#pragma endregion
+};
+
+//채널 보관함에 재료를 채우는 항목
+UCLASS()
+class STREAMING24_API UMaterialShopItem : public UShopItemDefinition
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	//Channel의 Materials에 있는 재료여야 함
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Material")
+	TObjectPtr<UChannelMaterialDefinition> Material;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material", meta = (ClampMin = "1"))
+	int32 Quantity = 5;
+#pragma endregion
+
+#pragma region "Public Functions"
+	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const override;
+	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
+	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const override;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+#pragma endregion
+};
+
+//새 채널을 여는 초기 장비
+UCLASS()
+class STREAMING24_API UChannelShopItem : public UShopItemDefinition
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Functions"
+	UChannelShopItem();
+
+	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const override;
+	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const override;
+	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
+	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const override;
+#pragma endregion
+};
+
+//업그레이드와 꾸미기. 여러 번 살 수 있으면 산 횟수만큼 보정이 겹침
+UCLASS()
+class STREAMING24_API UModifierShopItem : public UShopItemDefinition
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
+	FChannelModifiers Modifiers;
+#pragma endregion
+
+#pragma region "Public Functions"
+	UModifierShopItem();
+
+	virtual const FChannelModifiers* GetModifiers() const override { return &Modifiers; }
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+#pragma endregion
+};

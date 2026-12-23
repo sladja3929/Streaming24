@@ -13,8 +13,21 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
 -실행 전 `tasklist`로 UnrealEditor.exe가 이미 떠 있는지 확인한다. 사용자가 연 에디터가 있으면 새로 띄우지 않고 MCP 연결만 쓴다
   -중복 인스턴스가 에셋 파일을 잡아 저장이 실패한다(Windows 오류 32). MCP 포트(8000)는 먼저 뜬 인스턴스가 가져가서 수정은 원래 에디터에 들어가고 저장만 막힌다
 -실행: `"C:/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe" "D:/unreal/Streaming24/Streaming24.uproject"`를 백그라운드로 띄우고 http://127.0.0.1:8000/mcp 응답을 기다린다
+  -창으로 띄운다. `-RenderOffScreen`(창 없는 실행)은 MCP·PIE·캡처가 모두 되지만 쓰지 않는다(사용자 결정). PIE 화면 크기가 달라 성능 수치를 비교할 수 없고, 떠 있는지 눈으로 알 수 없어 중복 실행하기 쉽다
+  -엔진에는 창을 뒤로 띄우거나 최소화로 시작하는 옵션이 없다. 최소화 상태에서는 화면을 그리지 않아 PIE 캡처·측정이 되지 않는다
+-에디터 하나(MCP 포트 8000)를 여러 Claude 세션이 함께 쓴다. 내가 띄우지 않은 PIE가 돌거나 에디터가 닫히면 사용자가 아니라 다른 세션일 수 있다
+  -`Saved/Logs/Streaming24.log`의 `LogModelContextProtocol: Dispatching tool` 줄(내가 보내지 않은 호출)과 세션 목록(`list_sessions` linked)으로 누가 쓰는지 확인한다
+  -레벨·에셋을 편집하기 전에 그 세션에 순서를 묻고(SendMessage), 넘겨받기 전에는 에디터를 띄우거나 편집하지 않는다. 다른 세션의 PIE·에디터는 끄지 않는다
 -빌드 후 에디터는 내가 MCP로 할 작업이 남았을 때만 실행한다 (CLAUDE.md #빌드)
--종료는 사용자에게 요청하는 것이 기본이다. 사용자가 세션 단위로 허락한 경우에만 정상 종료(`taskkill //IM UnrealEditor.exe`, /F 없이)를 요청한다. 저장 확인 창 등으로 멈추면 강제 종료하지 않고 사용자에게 알린다
+-종료는 ap_toolset `EditorSessionTools.request_editor_close(own_unsaved_packages, quit_now)`로 직접 한다 (사용자가 이 워크스페이스에서 허락함). 내 변경을 먼저 저장하고 호출한다
+  -PIE가 돌고 있거나, own_unsaved_packages에 적지 않은 미저장 패키지가 있으면 거부된다(allowed false). 이때는 끄지 않고 not_mine 목록을 보여 주며 사용자에게 요청한다
+  -own_unsaved_packages에는 이 세션이 직접 바꿨고 버릴 패키지만 적는다(캡처용 임시 액터를 둔 레벨 등). 사용자가 바꿨을 수 있는 패키지는 적지 않는다
+  -미저장 패키지가 하나도 없으면 호출 약 1.5초 뒤 에디터가 스스로 정상 종료한다(closing 'graceful'). 종료는 `tasklist`로 확인하고, 1분이 지나도 떠 있으면 강제 종료하지 않고 사용자에게 알린다
+  -버릴 내 변경만 남았으면 closing 'needs_force'가 온다. 정상 종료는 저장 확인 창에서 멈추므로 결과의 pid로 1분 안에 `taskkill //PID <pid> //F` 한다 (표식은 1분 뒤 무효. 지났으면 툴을 다시 호출)
+  -quit_now=False는 확인만 하고 표식을 남기지 않는다. 실제로 끌 때 True로 다시 호출한다
+  -한계: 툴은 미저장(dirty) 패키지만 본다. 머티리얼 에디터에서 Apply하지 않은 편집처럼 패키지를 dirty로 만들지 않는 작업은 잡지 못한다. 사용자가 에셋 에디터를 열어 둔 것을 알고 있으면 needs_force로 끄지 않고 먼저 묻는다
+  -툴이 허가 표식(Saved/ClaudeEditorClose.json: 시각·pid)을 남기고, PreToolUse 훅 `.claude/hooks/editor-close-guard.js`가 표식 없는 종료 명령(taskkill·Stop-Process·에디터를 띄운 작업의 TaskStop·MCP 스크립트의 quit_editor)을 막는다. 막히면 우회하지 않고 이 툴을 먼저 호출한다
+  -툴이 등록되지 않은 상태(에디터가 응답하지 않음 등)면 직접 끄지 않고 사용자에게 요청한다
 -Claude Code 세션이 에디터보다 먼저 시작됐으면 MCP 연결이 실패(ECONNREFUSED) 상태로 남을 수 있다. 사용자에게 재연결을 요청한다
 -MCP 서버 설정은 Config/DefaultEditorPerProjectUserSettings.ini의 `[/Script/ModelContextProtocol.ModelContextProtocolSettings]` 섹션이다 (5.9에서 ModelContextProtocolEngine에서 이름이 바뀜)
 -툴세트 플러그인은 .uproject에서 필요한 것만 켠다. AllToolsets는 Shell·FileSystem 같은 범용 툴까지 켜므로 false로 둔다. 새 툴세트가 필요하면 엔진 Plugins/Experimental/Toolsets에서 찾아 항목을 추가하고 에디터를 재시작한다

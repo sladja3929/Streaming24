@@ -1,0 +1,51 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "ChannelMaterialDefinition.generated.h"
+
+class AChannelMaterialItem;
+
+//채널 게이지를 채우는 재료 하나의 정적 데이터
+UCLASS(BlueprintType)
+class STREAMING24_API UChannelMaterialDefinition : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	//재고를 저장하는 키. 출시 후 변경 금지
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Material")
+	FName MaterialId;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Material")
+	FText DisplayName;
+
+	//보관함에서 꺼냈을 때 손에 드는 물체
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Material")
+	TSubclassOf<AChannelMaterialItem> ItemClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Refill", meta = (ClampMin = "0"))
+	int32 GaugeIndex = 0;
+
+	//1개를 썼을 때 채워지는 게이지 비율
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Refill", meta = (ClampMin = "0", ClampMax = "1"))
+	float RefillAmount = 0.35f;
+
+	//보충할 때 누르고 있어야 하는 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Refill", meta = (ClampMin = "0", Units = "s"))
+	float RefillHoldTime = 0.8f;
+
+	//채널을 처음 열었을 때 들어 있는 수량
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stock", meta = (ClampMin = "0"))
+	int32 InitialStock = 3;
+#pragma endregion
+
+#pragma region "Public Functions"
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
+#pragma endregion
+};

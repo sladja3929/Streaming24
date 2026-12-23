@@ -3,14 +3,17 @@
 #include "Debug/StreamDebugOverlay.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Broadcast/BroadcastSimSubsystem.h"
 #include "CanvasItem.h"
 #include "Clock/GameClockSubsystem.h"
+#include "Data/StreamTuningData.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "Weather/WeatherSubsystem.h"
+#include "Weather/WeatherVisuals.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -31,7 +34,7 @@ namespace
 		return StaticEnum<EnumType>()->GetDisplayNameTextByValue(static_cast<int64>(Value)).ToString();
 	}
 
-	FString DescribeChannel(const FChannelState& Channel)
+	FString DescribeChannel(const FChannelState& Channel, const UBroadcastSimSubsystem& Simulation)
 	{
 		FString Gauges;
 
@@ -40,8 +43,22 @@ namespace
 			Gauges += FString::Printf(TEXT(" %.0f%%"), Gauge * 100.f);
 		}
 
-		return FString::Printf(TEXT("%s [%s] 게이지%s | 시청자 %.0f | 구독자 %.0f | 시간당 %.1f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
-			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Channel.Viewers, Channel.Subscribers, Channel.RevenuePerHour);
+		FString Stock;
+
+		for (const TPair<FName, int32>& Material : Channel.MaterialStock)
+		{
+			Stock += FString::Printf(TEXT(" %s %d"), *Material.Key.ToString(), Material.Value);
+		}
+
+		FString Target;
+
+		if (const TOptional<FViewerTarget> ViewerTarget = Simulation.GetViewerTarget(Channel.ChannelId); ViewerTarget && Channel.BroadcastState == EBroadcastState::Live)
+		{
+			Target = FString::Printf(TEXT(" → %.1f (배율 %.2f, 품질 %.2f)"), ViewerTarget->Viewers, ViewerTarget->Multiplier, ViewerTarget->Quality);
+		}
+
+		return FString::Printf(TEXT("%s [%s] 게이지%s | 재고%s | 시청자 %.1f%s | 구독자 %.1f | 시간당 %.1f | 누적 %.0f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
+			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Stock.IsEmpty() ? TEXT(" 없음") : *Stock, Channel.Viewers, *Target, Channel.Subscribers, Channel.RevenuePerHour, Channel.TotalRevenue);
 	}
 }
 
@@ -50,19 +67,21 @@ void StreamDebugOverlay::Draw(UCanvas& Canvas, const UWorld& World)
 	const UGameClockSubsystem* Clock = World.GetSubsystem<UGameClockSubsystem>();
 	const UWeatherSubsystem* Weather = World.GetSubsystem<UWeatherSubsystem>();
 	const UStreamProgressSubsystem* Progress = World.GetSubsystem<UStreamProgressSubsystem>();
+	const UBroadcastSimSubsystem* Simulation = World.GetSubsystem<UBroadcastSimSubsystem>();
 
-	if (!CVarStreamDebugOverlay.GetValueOnGameThread() || !Clock || !Weather || !Progress)
+	if (!CVarStreamDebugOverlay.GetValueOnGameThread() || !Clock || !Weather || !Progress || !Simulation)
 	{
 		return;
 	}
 
 	TArray<FString> Lines;
 	Lines.Add(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()), Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" (정지)") : TEXT("")));
-	Lines.Add(FString::Printf(TEXT("기후 %s%s | 돈 %.0f"), *EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT(" (강제)") : TEXT(""), Progress->GetMoney()));
+	Lines.Add(FString::Printf(TEXT("%s%s %s%s (젖음 %.0f%%, 눈 %.0f%%%s) | 돈 %.0f | 누적 수익 %.0f / %.0f%s"), *EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT(" (강제)") : TEXT(""), *EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT(" (강제)") : TEXT(""),
+		Weather->GetSurface().Wetness * 100.f, Weather->GetSurface().SnowCover * 100.f, AWeatherVisuals::IsSurfaceOverridden() ? TEXT(", 화면만 강제") : TEXT(""), Progress->GetMoney(), Progress->GetTotalRevenue(), Clock->GetTuning().TargetRevenue, Progress->IsGoalReached() ? TEXT(" (달성)") : TEXT("")));
 
 	for (const FChannelState& Channel : Progress->GetChannels())
 	{
-		Lines.Add(DescribeChannel(Channel));
+		Lines.Add(DescribeChannel(Channel, *Simulation));
 	}
 
 	if (Progress->GetChannels().IsEmpty())

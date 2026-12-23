@@ -13,7 +13,7 @@ enum class EBroadcastState : uint8
 	Accident UMETA(DisplayName = "방송 사고")
 };
 
-//채널 하나의 진행 상태. 값의 계산은 2단계 방송 시뮬레이션이 담당
+//개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation이 담당
 USTRUCT(BlueprintType)
 struct FChannelState
 {
@@ -28,6 +28,10 @@ struct FChannelState
 	//게이지별 남은 비율(0~1). 게이지가 없는 채널은 비어 있음
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	TArray<float> Gauges;
+
+	//재료별 재고(MaterialId → 수량). 꺼내 놓고 아직 쓰지 않은 재료도 포함
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	TMap<FName, int32> MaterialStock;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double Viewers = 0.0;

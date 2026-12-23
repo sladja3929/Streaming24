@@ -2,6 +2,7 @@
 
 #include "Progress/StreamProgressSubsystem.h"
 #include "Clock/GameClockSubsystem.h"
+#include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -27,6 +28,7 @@ void UStreamProgressSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 
 	Money = UStreamTuningData::Get()->NewGameMoney;
+	WeatherSeed = FMath::Rand32();
 }
 
 bool UStreamProgressSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -40,16 +42,59 @@ void UStreamProgressSubsystem::AddMoney(double Amount)
 	OnMoneyChanged.Broadcast(Money);
 }
 
-FChannelState& UStreamProgressSubsystem::FindOrAddChannel(FName ChannelId)
+const FChannelState* UStreamProgressSubsystem::FindChannel(FName ChannelId) const
 {
-	if (FChannelState* Found = Channels.FindByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; }))
+	return Channels.FindByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
+}
+
+FChannelState* UStreamProgressSubsystem::FindChannel(FName ChannelId)
+{
+	return Channels.FindByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
+}
+
+bool UStreamProgressSubsystem::OpenChannel(const UChannelDefinition& Definition)
+{
+	if (Definition.ChannelId.IsNone() || FindChannel(Definition.ChannelId))
 	{
-		return *Found;
+		return false;
 	}
 
 	FChannelState& Added = Channels.AddDefaulted_GetRef();
-	Added.ChannelId = ChannelId;
-	return Added;
+	Added.ChannelId = Definition.ChannelId;
+	Definition.PrepareState(Added);
+
+	DEBUG_LOG(TEXT("채널 개설: %s"), *Definition.ChannelId.ToString());
+	OnChannelOpened.Broadcast(Definition.ChannelId);
+	return true;
+}
+
+void UStreamProgressSubsystem::AddPurchase(FName ItemId)
+{
+	++Purchases.FindOrAdd(ItemId);
+}
+
+double UStreamProgressSubsystem::GetTotalRevenue() const
+{
+	double Total = 0.0;
+
+	for (const FChannelState& Channel : Channels)
+	{
+		Total += Channel.TotalRevenue;
+	}
+
+	return Total;
+}
+
+void UStreamProgressSubsystem::UpdateGoal(double TargetRevenue)
+{
+	if (bGoalReached || TargetRevenue <= 0.0 || GetTotalRevenue() < TargetRevenue)
+	{
+		return;
+	}
+
+	bGoalReached = true;
+	DEBUG_LOG(TEXT("목표 수익 달성: %.0f"), TargetRevenue);
+	OnGoalReached.Broadcast();
 }
 
 bool UStreamProgressSubsystem::SaveProgress() const
@@ -60,6 +105,9 @@ bool UStreamProgressSubsystem::SaveProgress() const
 	SaveGame->TotalMinutes = Clock->GetTotalMinutes();
 	SaveGame->Money = Money;
 	SaveGame->Channels = Channels;
+	SaveGame->Purchases = Purchases;
+	SaveGame->bGoalReached = bGoalReached;
+	SaveGame->WeatherSeed = WeatherSeed;
 
 	const bool bSaved = UGameplayStatics::SaveGameToSlot(SaveGame, SaveSlotName, SaveUserIndex);
 	DEBUG_LOG(TEXT("저장 %s: %d일차 %02d:%02d, 돈 %.0f, 채널 %d개"), bSaved ? TEXT("완료") : TEXT("실패"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), Money, Channels.Num());
@@ -91,9 +139,13 @@ bool UStreamProgressSubsystem::LoadProgress()
 
 	Money = SaveGame->Money;
 	Channels = SaveGame->Channels;
+	Purchases = SaveGame->Purchases;
+	bGoalReached = SaveGame->bGoalReached;
+	WeatherSeed = SaveGame->WeatherSeed;
 
 	DEBUG_LOG(TEXT("로드 완료: %d일차 %02d:%02d, 돈 %.0f, 채널 %d개"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), Money, Channels.Num());
-	OnMoneyChanged.Broadcast(Money);
+	//돈 변경 알림을 받는 화면이 채널 상태까지 복원된 뒤 읽도록 나중에 발행
 	OnProgressLoaded.Broadcast();
+	OnMoneyChanged.Broadcast(Money);
 	return true;
 }

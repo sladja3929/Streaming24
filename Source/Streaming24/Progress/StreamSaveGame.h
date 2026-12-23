@@ -29,5 +29,16 @@ public:
 
 	UPROPERTY()
 	TArray<FChannelState> Channels;
+
+	//상점 항목별 구매 횟수 (ItemId → 횟수)
+	UPROPERTY()
+	TMap<FName, int32> Purchases;
+
+	UPROPERTY()
+	bool bGoalReached = false;
+
+	//기후 일정을 정하는 시드. 기록되지 않은 데이터는 0을 시드로 사용
+	UPROPERTY()
+	int32 WeatherSeed = 0;
 #pragma endregion
 };

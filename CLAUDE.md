@@ -16,7 +16,7 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 ## 폴더
 - `ArtSource/`: 아트 원본(.blend)과 내보낸 FBX·텍스처. UE `Content/`에 바로 넣지 않고 임포트한다.
 - `collab/`: 소통용 파일(plan/result, 작업 정리 md, 스크린샷, log/txt)과 개인 문서. git에 올리지 않는다. 사용자가 이미지·로그를 언급하면 여기서 먼저 찾고, 사용자용 정리 문서도 여기에 만든다.
-- `.claude/skills/`: 프로젝트 스킬 / `.claude/agents/`: reviewer·developer / `.claude/hooks/`: 컨벤션 검사 훅
+- `.claude/skills/`: 프로젝트 스킬 / `.claude/agents/`: reviewer·developer / `.claude/hooks/`: 컨벤션 검사 훅, 에디터 종료 확인 훅
 - UE 프로젝트: 저장소 루트의 `Streaming24.uproject` (UE 5.9). 모듈: `Streaming24`(게임 런타임), `Streaming24Editor`(에디터 전용, MCP 툴셋용 스크립트 라이브러리 UStreaming24*Library)
 - MCP 환경: ActionPractice 5.9 설정 기준 (`.uproject` 툴세트 플러그인, `Config/DefaultEditorPerProjectUserSettings.ini` 자동 시작, `Content/Python/ap_toolset` 프로젝트 툴세트)
 
@@ -24,9 +24,13 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 - 빌드는 반드시 아래 한 가지 형태로만 실행한다 (git bash 기준, 경로/인자 변형 금지 — 권한 프롬프트 난립 방지)
   `"C:/Epic Games/UE_5.9/Engine/Build/BatchFiles/Build.bat" Streaming24Editor Win64 Development "D:/unreal/Streaming24/Streaming24.uproject" -waitmutex`
 - cmd.exe 래퍼, 백슬래시 경로, UnrealBuildTool.exe 직접 호출 등 다른 형태로 조합하지 않는다
-- 에디터가 켜져 있으면 빌드 전에 사용자에게 종료를 요청한다 (미저장 작업 보호). 사용자가 닫았다고 하면 재확인 없이 바로 빌드
+- 에디터가 켜져 있으면 빌드 전에 ap_toolset `EditorSessionTools.request_editor_close`로 직접 끈다. 내 변경은 먼저 저장한다
+  - 툴이 거부하면(내가 만들지 않은 미저장 변경, 실행 중인 PIE) 끄지 않고, 돌려받은 패키지 목록을 보여 주며 사용자에게 저장·종료를 요청한다. 사용자가 닫았다고 하면 재확인 없이 바로 빌드
+  - `own_unsaved_packages`에는 이 세션이 직접 바꿨고 버려도 되는 패키지만 적는다. 누가 바꿨는지 확실하지 않으면 적지 않는다
+  - 이 툴을 거치지 않은 종료 명령(taskkill·Stop-Process·에디터 작업 TaskStop·스크립트의 quit_editor)은 `.claude/hooks/editor-close-guard.js`가 막는다. 막히면 우회하지 않는다
 - 함수 본문만 바뀐 경우 에디터가 켜져 있으면 MCP Live Coding으로 반영 가능. 이 경우 다음 에디터 종료 시 정식 빌드로 마무리 (새 UFUNCTION·헤더 변경은 정식 빌드 필수)
 - 빌드 후 에디터는 내가 MCP로 할 작업이 남아 있을 때만 직접 실행한다. 확인할 것이 없거나 사용자 작업(PIE 확인 등)만 남으면 켜지 않는다
+- 에디터는 창으로 띄운다. 창 없는 실행(`-RenderOffScreen`)은 쓰지 않는다 (PIE 화면 크기가 달라져 성능 수치를 비교할 수 없고, 떠 있는지 눈으로 알 수 없다)
 
 ## 작업 흐름 (구현 / 검수)
 - 구현은 메인 세션이 직접 하고, 완료 후 reviewer 서브에이전트로 검수한다
@@ -49,6 +53,20 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 - 이후 작업에 쓰는 확인 값(MCP로 읽은 프로퍼티 값 등)과 측정·로그 분석의 결론 수치
 - 열려 있는 상태: 실행 중인 에디터·Blender·PIE·백그라운드 작업, TEMP_ 백업 에셋, 커밋하지 않은 변경
 - 버릴 것: 도구 원문 출력(describe 결과, 로그·grep 원문), 이미 해결된 시행착오의 세부 과정
+
+## 최적화·그래픽 설정
+- 에셋·레벨·머티리얼·코드를 만들거나 바꿀 때 항상 그래픽 단계와 저사양을 함께 고려한다. 낮음 단계에서 저사양 PC도 원활히 돌아가야 한다
+- Nanite·LOD·그래픽 단계 값·식생·조명 비용을 바꾸거나 성능을 재거나 새 메시·식생·이펙트·레벨을 들이기 전에 `graphics-optimization` 스킬을 읽는다 (지금 걸려 있는 설정과 이유, 측정 도구, 화면 확인 절차, 겪은 함정)
+- 바꾸기 전 상태를 먼저 재고 찍은 뒤 바꾼다. 화면 비교는 네 단계 모두, 축소본이 아니라 원본 확대와 대상 바로 앞 근접 캡처로 한다
+- 잎(마스크 재질)이 든 식생은 Nanite로 그리지 않는다(`Main` 레벨 World Settings의 Nanite Allow Masked Materials 끔). 전역 `r.Nanite.AllowMaskedMaterials`는 건드리지 않는다
+- 기준과 수치는 `docs/ArtGuide.md` "최적화와 그래픽 설정"(LOD·Nanite, 인스턴싱, 컬 거리, 밀도 조절, 텍스처 스트리밍). 팩 에셋에 들어 있는 설정에 더해 직접 넣을 수 있는 것은 넣는다
+- 단계별 값은 `Config/DefaultScalability.ini`. 무거운 기능을 새로 넣으면 낮은 단계에서 끄거나 줄이는 값을 같은 작업에서 추가한다
+- 마켓 팩은 쓰는 에셋만 `Content/Environment/` 등 프로젝트 폴더로 옮기고 팩 폴더는 지운다
+
+## 디버그 패널 (F9)
+- 플레이 중 F9로 여닫는다. 구현은 `Source/Streaming24/Debug/StreamDebugPanel.cpp` (Shipping 빌드 제외)
+- 현재 항목: 시각 이동, 배속·정지, 기후 강제, 계절 강제, 구름량, 비·눈 강도, 젖음, 눈 덮임, 그래픽 단계, 상태 표시·FPS
+- 디버그로 조작할 값이 있는 시스템을 새로 만들면 같은 작업에서 패널에 줄을 추가한다 (`SStreamDebugPanel::Construct`)
 
 ## MCP 에셋 편집 주의사항
 - unreal-mcp 툴로 에셋·BP·레벨을 편집하거나 에디터·PIE를 다루기 전에 `unreal-mcp` 스킬(공통 규칙과 함정 원본)을 읽는다

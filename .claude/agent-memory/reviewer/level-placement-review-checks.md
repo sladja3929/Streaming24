@@ -13,3 +13,6 @@ metadata:
 git status에 M으로 잡혔는지 본다. 값은 uasset의 name table에서 RelativeLocation을 node로 읽으면 확인할 수 있다(에디터 불필요).
 상호작용 대상은 가구 콜리전 박스 안에 들어가면 `InteractionComponent` 트레이스가 막힌다.
 관련: [[ue5kit-asset-review-checks]], [[house-build-review-checks]]
+
+2026-12-23 울타리 검수에서는 `yard_terrain.py`의 "선에 걸리는 식생 정리" 단계가 같은 스크립트가 선 옆에 놓은 장식 돌까지 지웠다.
+생성 스크립트에 정리·필터 단계가 있으면 산출 JSON에 의도한 배치가 남아 있는지 좌표로 대조한다(`fence.json`의 `removed` 수가 단서).

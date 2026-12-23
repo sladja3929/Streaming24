@@ -1,0 +1,102 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ChannelStation.generated.h"
+
+class AChannelMaterialItem;
+class UBroadcastCameraComponent;
+class UBroadcastSimSubsystem;
+class UChannelDefinition;
+class UChannelMaterialDefinition;
+class UStreamProgressSubsystem;
+struct FChannelState;
+
+//월드에 놓인 채널 공간 1곳. 채널 상태를 바꾸는 입구이며, 상태 값은 UStreamProgressSubsystem에만 보관
+//채널별 외형과 정의는 BP에서 지정. 위치는 레벨 배치만으로 결정. 개설 전에는 숨겨지고 상호작용할 수 없음
+UCLASS()
+class STREAMING24_API AChannelStation : public AActor
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Functions"
+	AChannelStation();
+
+	const UChannelDefinition* GetDefinition() const { return Definition; }
+
+	//방송 시뮬레이션에 등록되었고 채널이 개설된 상태인지 여부
+	bool IsOpened() const;
+
+	//개설 여부에 맞춰 표시와 콜리전 전환. 개설·로드 뒤 시뮬레이션이 호출
+	void RefreshOpened();
+
+	//저장된 재고와 어긋나지 않도록 꺼내 둔 재료를 모두 제거
+	void DiscardTakenMaterials();
+
+	//방송 사고 중에도 카메라는 켜져 있으므로 true
+	UFUNCTION(BlueprintPure, Category = "Channel")
+	bool IsBroadcasting() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Channel")
+	void SetBroadcasting(bool bOn);
+
+	//Amount는 게이지 전체에 대한 비율. 채널 규칙이 받아들이지 않으면 false 반환
+	UFUNCTION(BlueprintCallable, Category = "Channel")
+	bool Refill(int32 GaugeIndex, float Amount);
+
+	//재고 중 보관함에 남아 있는 수량 (꺼내 놓은 재료 제외)
+	int32 GetAvailableStock(const UChannelMaterialDefinition& Material) const;
+
+	//남은 재고가 없으면 nullptr. 재고는 실제로 쓸 때 줄어듦
+	AChannelMaterialItem* TakeOutMaterial(const UChannelMaterialDefinition& Material, const FTransform& SpawnTransform);
+
+	//채널 규칙이 지금 이 재료를 받아들이는지 여부
+	bool CanUseMaterial(const UChannelMaterialDefinition& Material) const;
+
+	//업그레이드를 반영한 보충 시간
+	float GetRefillHoldTime(const UChannelMaterialDefinition& Material) const;
+
+	//재료를 채널에 쓰고 물체를 제거. 받아들이지 않으면 그대로 두고 false 반환
+	bool UseMaterialItem(AChannelMaterialItem& Item);
+#pragma endregion
+
+protected:
+#pragma region "Protected Variables"
+	//등록 뒤 바뀌면 안 되므로 배치된 인스턴스에서는 수정 불가
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
+	TObjectPtr<UChannelDefinition> Definition;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Channel")
+	TObjectPtr<USceneComponent> SceneRoot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Channel")
+	TObjectPtr<UBroadcastCameraComponent> BroadcastCamera;
+#pragma endregion
+
+#pragma region "Protected Functions"
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+#pragma endregion
+
+private:
+#pragma region "Private Variables"
+	UPROPERTY(Transient)
+	TObjectPtr<UBroadcastSimSubsystem> Simulation;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStreamProgressSubsystem> Progress;
+
+	//보관함에서 꺼내 아직 쓰지 않은 재료
+	TArray<TWeakObjectPtr<AChannelMaterialItem>> TakenItems;
+
+	bool bRegistered = false;
+#pragma endregion
+
+#pragma region "Private Functions"
+	//개설되지 않았으면 nullptr
+	FChannelState* FindState() const;
+#pragma endregion
+};

@@ -30,6 +30,10 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Gauges = { 0.75f, 0.2f };
 	Channel.Subscribers = 321.0;
 	Channel.TotalRevenue = 55.5;
+	Channel.MaterialStock.Add(TEXT("Wood"), 4);
+	Source->Purchases.Add(TEXT("Item"), 2);
+	Source->bGoalReached = true;
+	Source->WeatherSeed = -987654321;
 
 	//사용자의 저장 슬롯을 건드리지 않도록 메모리에서 왕복
 	TArray<uint8> Bytes;
@@ -50,6 +54,10 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("게이지"), LoadedChannel.Gauges, TArray<float>({ 0.75f, 0.2f }));
 	TestEqual(TEXT("구독자"), LoadedChannel.Subscribers, 321.0);
 	TestEqual(TEXT("누적 수익"), LoadedChannel.TotalRevenue, 55.5);
+	TestEqual(TEXT("재고"), LoadedChannel.MaterialStock.FindRef(TEXT("Wood")), 4);
+	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
+	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
+	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);
 	return true;
 }
 

@@ -1,0 +1,50 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Channel/BroadcastCameraComponent.h"
+#include "Channel/ChannelStation.h"
+#include "Engine/CollisionProfile.h"
+
+#define ENABLE_DEBUG_LOG 1
+
+#if ENABLE_DEBUG_LOG
+	DEFINE_LOG_CATEGORY_STATIC(LogBroadcastCameraComponent, Log, All);
+#define DEBUG_LOG(Format, ...) UE_LOG(LogBroadcastCameraComponent, Warning, Format, ##__VA_ARGS__)
+#else
+#define DEBUG_LOG(Format, ...)
+#endif
+
+UBroadcastCameraComponent::UBroadcastCameraComponent()
+{
+	SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
+}
+
+bool UBroadcastCameraComponent::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Station->IsOpened();
+}
+
+FText UBroadcastCameraComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Station->IsBroadcasting() ? TurnOffPrompt : TurnOnPrompt;
+}
+
+float UBroadcastCameraComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Station->IsBroadcasting() ? TurnOffHoldTime : TurnOnHoldTime;
+}
+
+void UBroadcastCameraComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
+{
+	if (AChannelStation* Station = GetStation())
+	{
+		Station->SetBroadcasting(!Station->IsBroadcasting());
+	}
+}
+
+AChannelStation* UBroadcastCameraComponent::GetStation() const
+{
+	return Cast<AChannelStation>(GetOwner());
+}

@@ -16,6 +16,12 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+namespace
+{
+	//조준만 막는 상호작용 영역 위에 물체가 놓이지 않도록, 실제 물체를 막는 채널로 놓을 자리 탐색
+	constexpr ECollisionChannel PutDownChannel = ECC_PhysicsBody;
+}
+
 UCarryComponent::UCarryComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -51,6 +57,7 @@ bool UCarryComponent::PickUp(AStreamCarryableItem* Item)
 	}
 
 	CarriedItem = Item;
+	Item->OnDestroyed.AddDynamic(this, &UCarryComponent::HandleCarriedItemDestroyed);
 	Item->SetActorEnableCollision(false);
 	Item->AttachToComponent(CarryAnchor, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false));
 	//피벗이 바닥에 있어도 메시 중심이 기준점에 오도록 보정
@@ -79,6 +86,7 @@ bool UCarryComponent::PutDown()
 
 	AStreamCarryableItem* Item = CarriedItem;
 	CarriedItem = nullptr;
+	Item->OnDestroyed.RemoveDynamic(this, &UCarryComponent::HandleCarriedItemDestroyed);
 	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	Item->SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
 	Item->SetActorEnableCollision(true);
@@ -86,6 +94,15 @@ bool UCarryComponent::PutDown()
 	DEBUG_LOG(TEXT("내려놓기: %s %s"), *GetNameSafe(Item), *Location.ToCompactString());
 	OnCarriedItemChanged.Broadcast(nullptr);
 	return true;
+}
+
+void UCarryComponent::HandleCarriedItemDestroyed(AActor* DestroyedActor)
+{
+	if (DestroyedActor == CarriedItem)
+	{
+		CarriedItem = nullptr;
+		OnCarriedItemChanged.Broadcast(nullptr);
+	}
 }
 
 bool UCarryComponent::FindPutDownTransform(FVector& OutLocation, FRotator& OutRotation) const
@@ -114,7 +131,7 @@ bool UCarryComponent::FindPutDownTransform(FVector& OutLocation, FRotator& OutRo
 	//바라보는 면이 평평하면 조준한 그 자리에 놓음
 	FHitResult AimHit;
 
-	if (GetWorld()->LineTraceSingleByChannel(AimHit, ViewLocation, ReachEnd, ECC_Visibility, Params) && IsWalkableSurface(AimHit.ImpactNormal))
+	if (GetWorld()->LineTraceSingleByChannel(AimHit, ViewLocation, ReachEnd, PutDownChannel, Params) && IsWalkableSurface(AimHit.ImpactNormal))
 	{
 		const FVector AboveAim = AimHit.ImpactPoint + FVector::UpVector * (Extent.Z + 5.f);
 
@@ -127,7 +144,7 @@ bool UCarryComponent::FindPutDownTransform(FVector& OutLocation, FRotator& OutRo
 
 	//벽이나 허공을 볼 때는 물체 크기로 앞을 훑어, 막히지 않은 구간에서 먼 쪽부터 놓을 자리 탐색
 	FHitResult ReachHit;
-	const bool bReachBlocked = GetWorld()->SweepSingleByChannel(ReachHit, ViewLocation, ReachEnd, ItemQuat, ECC_Visibility, FCollisionShape::MakeBox(Extent), Params);
+	const bool bReachBlocked = GetWorld()->SweepSingleByChannel(ReachHit, ViewLocation, ReachEnd, ItemQuat, PutDownChannel, FCollisionShape::MakeBox(Extent), Params);
 
 	if (bReachBlocked && ReachHit.bStartPenetrating)
 	{
@@ -158,7 +175,7 @@ bool UCarryComponent::FindRestCenter(const FVector& Start, const FQuat& Rotation
 	const FVector End = Start - FVector::UpVector * PutDownDropHeight;
 	FHitResult DropHit;
 
-	if (!GetWorld()->SweepSingleByChannel(DropHit, Start, End, Rotation, ECC_Visibility, FCollisionShape::MakeBox(Extent), Params) || DropHit.bStartPenetrating)
+	if (!GetWorld()->SweepSingleByChannel(DropHit, Start, End, Rotation, PutDownChannel, FCollisionShape::MakeBox(Extent), Params) || DropHit.bStartPenetrating)
 	{
 		return false;
 	}
@@ -173,7 +190,7 @@ bool UCarryComponent::FindRestCenter(const FVector& Start, const FQuat& Rotation
 	const FVector SupportEnd = DropHit.Location - FVector::UpVector * (Extent.Z + 2.f);
 	FHitResult SupportHit;
 
-	if (!GetWorld()->LineTraceSingleByChannel(SupportHit, DropHit.Location, SupportEnd, ECC_Visibility, Params))
+	if (!GetWorld()->LineTraceSingleByChannel(SupportHit, DropHit.Location, SupportEnd, PutDownChannel, Params))
 	{
 		return false;
 	}

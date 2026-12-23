@@ -76,6 +76,12 @@ EDataValidationResult UStreamTuningData::IsDataValid(FDataValidationContext& Con
 		Result = EDataValidationResult::Invalid;
 	}
 
+	if (Weather.BlockHours <= 0 || 24 % Weather.BlockHours != 0)
+	{
+		Context.AddError(FText::FromString(TEXT("기후를 정하는 간격은 24시간을 나누어떨어지게 해야 계절이 자정에 바뀜")));
+		Result = EDataValidationResult::Invalid;
+	}
+
 	return Result;
 }
 #endif

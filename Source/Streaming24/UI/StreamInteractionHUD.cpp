@@ -3,14 +3,34 @@
 #include "UI/StreamInteractionHUD.h"
 #include "CanvasItem.h"
 #include "Debug/StreamDebugOverlay.h"
+#include "Debug/StreamDebugPanel.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Interaction/InteractionComponent.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "Player/StreamPlayerController.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "StreamInteractionHUD"
+
+void AStreamInteractionHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>())
+	{
+		Progress->OnGoalReached.AddUObject(this, &AStreamInteractionHUD::HandleGoalReached);
+	}
+
+#if !UE_BUILD_SHIPPING
+	if (APlayerController* Controller = GetOwningPlayerController())
+	{
+		StreamDebugPanel::Register(*Controller);
+	}
+#endif
+}
 
 void AStreamInteractionHUD::DrawHUD()
 {
@@ -26,6 +46,18 @@ void AStreamInteractionHUD::DrawHUD()
 	const AStreamPlayerCharacter* Player = Cast<AStreamPlayerCharacter>(GetOwningPawn());
 
 	if (!Player || !Canvas)
+	{
+		return;
+	}
+
+	if (GetWorld()->GetTimeSeconds() < GoalMessageEndTime)
+	{
+		DrawPrompt(LOCTEXT("GoalReached", "목표 수익 달성!"), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.2f);
+	}
+
+	const AStreamPlayerController* Controller = Cast<AStreamPlayerController>(GetOwningPlayerController());
+
+	if (Controller && Controller->IsScreenOpen())
 	{
 		return;
 	}
@@ -73,6 +105,23 @@ void AStreamInteractionHUD::DrawPrompt(const FText& Text, float CenterX, float Y
 	Item.bCentreX = true;
 	Item.EnableShadow(FLinearColor::Black);
 	Canvas->DrawItem(Item);
+}
+
+void AStreamInteractionHUD::HandleGoalReached()
+{
+	GoalMessageEndTime = GetWorld()->GetTimeSeconds() + GoalMessageDuration;
+}
+
+void AStreamInteractionHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+#if !UE_BUILD_SHIPPING
+	if (const APlayerController* Controller = GetOwningPlayerController())
+	{
+		StreamDebugPanel::Unregister(*Controller);
+	}
+#endif
+
+	Super::EndPlay(EndPlayReason);
 }
 
 #undef LOCTEXT_NAMESPACE

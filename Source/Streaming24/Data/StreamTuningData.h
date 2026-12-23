@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Clock/DayPhase.h"
 #include "Engine/DataAsset.h"
+#include "Weather/StreamWeather.h"
 #include "StreamTuningData.generated.h"
 
 //구간 하나의 조명·안개 값
@@ -57,6 +58,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
 	double NewGameMoney = 0.0;
 
+	//시청자 1명이 게임 1시간 동안 내는 수익
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	float RevenuePerViewerHour = 1.f;
+
+	//모든 채널의 누적 수익이 이 값에 닿으면 목표 달성. 0이면 목표 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
+	double TargetRevenue = 5000.0;
+
+	//시청자가 목표보다 적을 때 차이가 절반으로 줄어드는 게임 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Minutes"))
+	float ViewerRiseHalfLifeMinutes = 45.f;
+
+	//시청자가 목표보다 많을 때 차이가 절반으로 줄어드는 게임 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Minutes"))
+	float ViewerFallHalfLifeMinutes = 60.f;
+
+	//방송 사고 중 시청자가 절반으로 줄어드는 게임 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Minutes"))
+	float AccidentViewerHalfLifeMinutes = 60.f;
+
+	//방송 사고 중 구독자가 절반으로 줄어드는 게임 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Hours"))
+	float AccidentSubscriberHalfLifeHours = 48.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "0", ClampMax = "12", Units = "Hours"))
 	float SunriseHour = 5.f;
 
@@ -85,6 +110,9 @@ public:
 	//밤 조명은 달빛
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
 	FDayPhaseLook NightLook = { FLinearColor(0.45f, 0.6f, 1.f), 0.25f, 0.8f, 0.05f };
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weather")
+	FWeatherTuning Weather;
 #pragma endregion
 
 #pragma region "Public Functions"

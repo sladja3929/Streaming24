@@ -8,7 +8,7 @@
 
 class AStreamCarryableItem;
 
-//내려놓으면 Item은 nullptr
+//내려놓거나 든 물체가 제거되면 Item은 nullptr
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCarriedItemChanged, AStreamCarryableItem*, Item);
 
 //물체를 한 번에 하나 들어 카메라 앞에 고정하고, 바라보는 표면에 내려놓음
@@ -71,6 +71,10 @@ private:
 #pragma endregion
 
 #pragma region "Private Functions"
+	//든 채로 소비되거나 제거된 물체의 참조 정리
+	UFUNCTION()
+	void HandleCarriedItemDestroyed(AActor* DestroyedActor);
+
 	bool FindPutDownTransform(FVector& OutLocation, FRotator& OutRotation) const;
 
 	//Start에서 물체를 수직으로 내려 안정적으로 놓이는 중심 위치 탐색

@@ -50,3 +50,8 @@ float UChannelBehavior::GetViewerMultiplier(const FChannelContext& Context, cons
 {
 	return 1.f;
 }
+
+bool UChannelBehavior::HasChoice(const FChannelContext& Context, const FChannelState& State, FName Choice) const
+{
+	return false;
+}

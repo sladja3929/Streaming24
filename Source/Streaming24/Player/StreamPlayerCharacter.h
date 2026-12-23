@@ -11,6 +11,7 @@ class UCarryComponent;
 class UInputAction;
 class UInputMappingContext;
 class UInteractionComponent;
+class UPipScreenWidget;
 struct FInputActionValue;
 
 //1인칭 플레이어. 입력을 이동·시점·상호작용·들기 컴포넌트로 전달
@@ -62,6 +63,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
+
+	//방송 화면을 여닫는 입력. 없으면 방송 화면만 쓸 수 없음
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> TogglePipAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UPipScreenWidget> PipScreenClass;
 #pragma endregion
 
 #pragma region "Protected Functions"
@@ -74,5 +82,6 @@ private:
 	void Look(const FInputActionValue& Value);
 	void InteractPressed();
 	void InteractReleased();
+	void OpenPip();
 #pragma endregion
 };

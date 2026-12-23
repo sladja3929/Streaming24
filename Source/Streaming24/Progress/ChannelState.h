@@ -13,7 +13,28 @@ enum class EBroadcastState : uint8
 	Accident UMETA(DisplayName = "방송 사고")
 };
 
-//개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation이 담당
+//방송 화면에 나타나 있는 클립 이벤트. 계산은 ClipEvents가 담당
+USTRUCT(BlueprintType)
+struct FActiveClipEvent
+{
+	GENERATED_BODY()
+
+	//없으면 None
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	FName EventId;
+
+	//끝나는 시각 (1일차 0시부터 누적한 게임 분)
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	int32 EndMinutes = 0;
+
+	//이번 이벤트를 클립으로 저장했는지 여부
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	bool bSaved = false;
+
+	bool IsActive() const { return !EventId.IsNone(); }
+};
+
+//개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation과 ClipEvents가 담당
 USTRUCT(BlueprintType)
 struct FChannelState
 {
@@ -45,4 +66,19 @@ struct FChannelState
 
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double TotalRevenue = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	FActiveClipEvent ActiveClipEvent;
+
+	//이 시각 전에는 다음 클립 이벤트가 시작되지 않음
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	int32 NextClipEventMinutes = 0;
+
+	//저장한 클립 수 (EventId → 횟수)
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	TMap<FName, int32> ClipCounts;
+
+	//클립이 늘린 유입. 시간이 지나며 0으로 줄어듦
+	UPROPERTY(BlueprintReadOnly, Category = "Clip")
+	double ClipInflow = 0.0;
 };

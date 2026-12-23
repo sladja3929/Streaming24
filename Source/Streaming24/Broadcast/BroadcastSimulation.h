@@ -24,6 +24,12 @@ namespace BroadcastSimulation
 	//게이지가 여럿이면 가장 낮은 품질, 없으면 1
 	STREAMING24_API float CalculateQuality(const FChannelContext& Context, const FChannelState& State);
 
+	//차이가 HalfLifeMinutes 동안 절반으로 줄어드는 1분 유지 비율
+	STREAMING24_API double GetKeepRatioPerMinute(double HalfLifeMinutes);
+
+	//클립 보너스를 뺀 채널 고유 유입. 기본 유입 + 업그레이드 + 구독자 시청
+	STREAMING24_API double CalculateChannelInflow(const FChannelContext& Context, const FChannelState& State);
+
 	//방송이 정상일 때 시청자가 수렴하는 값
 	STREAMING24_API FViewerTarget CalculateViewerTarget(const FChannelContext& Context, const FChannelState& State);
 

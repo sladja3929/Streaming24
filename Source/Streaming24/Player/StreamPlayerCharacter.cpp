@@ -12,6 +12,8 @@
 #include "InputMappingContext.h"
 #include "Interaction/InteractionComponent.h"
 #include "Player/CarryComponent.h"
+#include "Player/StreamPlayerController.h"
+#include "UI/PipScreenWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -86,6 +88,11 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 	EnhancedInput->BindAction(InteractAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::InteractPressed);
 	EnhancedInput->BindAction(InteractAction, ETriggerEvent::Completed, this, &AStreamPlayerCharacter::InteractReleased);
 	EnhancedInput->BindAction(InteractAction, ETriggerEvent::Canceled, this, &AStreamPlayerCharacter::InteractReleased);
+
+	if (TogglePipAction)
+	{
+		EnhancedInput->BindAction(TogglePipAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::OpenPip);
+	}
 }
 
 FVector AStreamPlayerCharacter::GetPawnViewLocation() const
@@ -122,4 +129,29 @@ void AStreamPlayerCharacter::InteractPressed()
 void AStreamPlayerCharacter::InteractReleased()
 {
 	InteractionComponent->EndInteract();
+}
+
+void AStreamPlayerCharacter::OpenPip()
+{
+	AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>();
+
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	if (!PipScreenClass)
+	{
+		DEBUG_LOG(TEXT("PipScreenClass가 지정되지 않음: %s"), *GetNameSafe(GetClass()));
+		return;
+	}
+
+	UStreamScreenWidget* Screen = PlayerController->OpenScreen(PipScreenClass);
+	const UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer());
+
+	//화면이 입력을 가져가므로 닫을 때는 화면이 같은 키를 직접 받음
+	if (Screen && Subsystem)
+	{
+		Screen->AddCloseKeys(Subsystem->QueryKeysMappedToAction(TogglePipAction));
+	}
 }

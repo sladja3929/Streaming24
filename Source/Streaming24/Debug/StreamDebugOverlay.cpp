@@ -57,8 +57,10 @@ namespace
 			Target = FString::Printf(TEXT(" → %.1f (배율 %.2f, 품질 %.2f)"), ViewerTarget->Viewers, ViewerTarget->Multiplier, ViewerTarget->Quality);
 		}
 
-		return FString::Printf(TEXT("%s [%s] 게이지%s | 재고%s | 시청자 %.1f%s | 구독자 %.1f | 시간당 %.1f | 누적 %.0f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
-			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Stock.IsEmpty() ? TEXT(" 없음") : *Stock, Channel.Viewers, *Target, Channel.Subscribers, Channel.RevenuePerHour, Channel.TotalRevenue);
+		const FString ClipEvent = Channel.ActiveClipEvent.IsActive() ? FString::Printf(TEXT("%s%s"), *Channel.ActiveClipEvent.EventId.ToString(), Channel.ActiveClipEvent.bSaved ? TEXT(" 저장됨") : TEXT("")) : FString(TEXT("없음"));
+
+		return FString::Printf(TEXT("%s [%s] 게이지%s | 재고%s | 시청자 %.1f%s | 구독자 %.1f | 시간당 %.1f | 누적 %.0f | 클립 이벤트 %s, 유입 보너스 %.1f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
+			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Stock.IsEmpty() ? TEXT(" 없음") : *Stock, Channel.Viewers, *Target, Channel.Subscribers, Channel.RevenuePerHour, Channel.TotalRevenue, *ClipEvent, Channel.ClipInflow);
 	}
 }
 

@@ -29,6 +29,14 @@ void UStreamScreenWidget::NativeOnInitialized()
 	}
 }
 
+void UStreamScreenWidget::AddCloseKeys(TConstArrayView<FKey> Keys)
+{
+	for (const FKey& Key : Keys)
+	{
+		CloseKeys.AddUnique(Key);
+	}
+}
+
 FReply UStreamScreenWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	if (CloseKeys.Contains(InKeyEvent.GetKey()))

@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Broadcast/BroadcastSimSubsystem.h"
+#include "Broadcast/ClipEvents.h"
 #include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Data/ChannelDefinition.h"
@@ -76,7 +77,7 @@ AChannelStation* UBroadcastSimSubsystem::FindStation(FName ChannelId) const
 
 FChannelContext UBroadcastSimSubsystem::MakeContext(const UChannelDefinition& Definition) const
 {
-	return FChannelContext{ Definition, Clock->GetPhaseWeights(), Weather->GetWeather(), Shop->GetModifiers(Definition.ChannelId) };
+	return FChannelContext{ Definition, Clock->GetPhaseWeights(), Weather->GetWeather(), Shop->GetModifiers(Definition.ChannelId), Weather->GetSeason(), Clock->GetPhase(), Clock->GetTotalMinutes() };
 }
 
 TOptional<FViewerTarget> UBroadcastSimSubsystem::GetViewerTarget(FName ChannelId) const
@@ -90,6 +91,49 @@ TOptional<FViewerTarget> UBroadcastSimSubsystem::GetViewerTarget(FName ChannelId
 	}
 
 	return BroadcastSimulation::CalculateViewerTarget(MakeContext(*Station->GetDefinition()), *State);
+}
+
+EClipResult UBroadcastSimSubsystem::SaveClip(FName ChannelId)
+{
+	const AChannelStation* Station = FindStation(ChannelId);
+	FChannelState* State = Station ? Progress->FindChannel(ChannelId) : nullptr;
+
+	if (!State)
+	{
+		return EClipResult::NoEvent;
+	}
+
+	const EClipResult Result = ClipEvents::Save(MakeContext(*Station->GetDefinition()), Clock->GetTuning().Clip, *State);
+
+	if (Result == EClipResult::Saved)
+	{
+		DEBUG_LOG(TEXT("%s 클립 저장: %s, 유입 보너스 %.1f"), *ChannelId.ToString(), *State->ActiveClipEvent.EventId.ToString(), State->ClipInflow);
+	}
+
+	return Result;
+}
+
+bool UBroadcastSimSubsystem::ForceClipEvent(FName ChannelId, FName EventId)
+{
+	AChannelStation* Station = FindStation(ChannelId);
+	FChannelState* State = Station ? Progress->FindChannel(ChannelId) : nullptr;
+
+	if (!State)
+	{
+		return false;
+	}
+
+	const UChannelDefinition& Definition = *Station->GetDefinition();
+	const FClipEventDefinition* Event = EventId.IsNone() && !Definition.ClipEvents.IsEmpty() ? &Definition.ClipEvents[0] : ClipEvents::FindEvent(Definition, EventId);
+
+	if (!Event || Event->EventId.IsNone())
+	{
+		return false;
+	}
+
+	ClipEvents::Start(*Event, Clock->GetTuning().Clip, Clock->GetTotalMinutes(), *State);
+	Station->RestartClipEvent();
+	return true;
 }
 
 void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
@@ -110,7 +154,9 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 		//PIE 중 게이지 구성을 바꿔도 상태와 어긋나지 않도록 매 스텝 확인
 		Definition.PrepareState(State);
 		const EBroadcastState Previous = State.BroadcastState;
-		Revenue += BroadcastSimulation::AdvanceMinute(MakeContext(Definition), Clock->GetTuning(), State);
+		const FChannelContext Context = MakeContext(Definition);
+		Revenue += BroadcastSimulation::AdvanceMinute(Context, Clock->GetTuning(), State);
+		ClipEvents::AdvanceMinute(Context, Clock->GetTuning().Clip, Progress->GetWeatherSeed(), State);
 
 		if (State.BroadcastState != Previous)
 		{
@@ -123,6 +169,22 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 		//돈 변경 알림을 받는 화면이 달성 여부까지 읽도록 먼저 확인
 		Progress->UpdateGoal(Clock->GetTuning().TargetRevenue);
 		Progress->AddMoney(Revenue);
+	}
+
+	RefreshClipEvents();
+}
+
+void UBroadcastSimSubsystem::RefreshClipEvents()
+{
+	//연출 액터의 BeginPlay가 채널을 개설하거나 스테이션을 바꿔도 안전하도록 복사본을 순회
+	const TArray<TObjectPtr<AChannelStation>> CurrentStations = Stations;
+
+	for (AChannelStation* Station : CurrentStations)
+	{
+		if (IsValid(Station))
+		{
+			Station->RefreshClipEvent();
+		}
 	}
 }
 
@@ -145,6 +207,8 @@ void UBroadcastSimSubsystem::HandleProgressLoaded()
 		Station->DiscardTakenMaterials();
 		Station->RefreshOpened();
 	}
+
+	RefreshClipEvents();
 }
 
 void UBroadcastSimSubsystem::HandleChannelOpened(FName ChannelId)

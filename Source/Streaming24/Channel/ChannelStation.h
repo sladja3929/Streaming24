@@ -36,6 +36,14 @@ public:
 	//저장된 재고와 어긋나지 않도록 꺼내 둔 재료를 모두 제거
 	void DiscardTakenMaterials();
 
+	//진행 중인 클립 이벤트에 맞춰 연출 액터 생성·제거. 이미 맞으면 아무것도 하지 않음
+	void RefreshClipEvent();
+
+	//같은 분에 같은 이벤트를 다시 시작해도 연출을 처음부터 보여 줌
+	void RestartClipEvent();
+
+	UBroadcastCameraComponent* GetBroadcastCamera() const { return BroadcastCamera; }
+
 	//방송 사고 중에도 카메라는 켜져 있으므로 true
 	UFUNCTION(BlueprintPure, Category = "Channel")
 	bool IsBroadcasting() const;
@@ -92,11 +100,21 @@ private:
 	//보관함에서 꺼내 아직 쓰지 않은 재료
 	TArray<TWeakObjectPtr<AChannelMaterialItem>> TakenItems;
 
+	//지금 화면에 나와 있는 이벤트. 같은 이벤트가 다시 시작된 경우는 끝나는 시각으로 구분
+	FName ShownClipEventId;
+
+	int32 ShownClipEndMinutes = 0;
+
+	//연출이 끝나 스스로 사라진 액터는 다시 만들지 않음
+	TWeakObjectPtr<AActor> ClipActor;
+
 	bool bRegistered = false;
 #pragma endregion
 
 #pragma region "Private Functions"
 	//개설되지 않았으면 nullptr
 	FChannelState* FindState() const;
+
+	void DestroyClipActor();
 #pragma endregion
 };

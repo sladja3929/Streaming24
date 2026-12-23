@@ -3,7 +3,10 @@
 #include "Debug/StreamDebugPanel.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Broadcast/BroadcastSimSubsystem.h"
+#include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
+#include "Data/ChannelDefinition.h"
 #include "Data/StreamSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -98,6 +101,7 @@ namespace
 		void SetTimeScale(float Scale) const;
 		void ForceWeather(TOptional<EStreamWeather> Weather) const;
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
+		void ForceClipEvent(FName ChannelId, FName EventId) const;
 		void SetQuality(int32 Level) const;
 
 		float GetSeasonValue(FName Parameter) const;
@@ -165,6 +169,26 @@ namespace
 			AddButton(SeasonButtons, SeasonEnum->GetDisplayNameTextByIndex(Index), [this, Season]() { ForceSeason(Season); });
 		}
 
+		//채널에 정의된 클립 이벤트마다 강제 발생 버튼 하나. 목록은 패널을 열 때 만듦
+		const TSharedRef<SWrapBox> ClipButtons = MakeButtonBox();
+		bool bHasClipEvent = false;
+
+		if (const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
+		{
+			for (const AChannelStation* Station : Simulation->GetStations())
+			{
+				const UChannelDefinition& Definition = *Station->GetDefinition();
+
+				for (const FClipEventDefinition& Event : Definition.ClipEvents)
+				{
+					const FText Label = FText::FromString(FString::Printf(TEXT("%s: %s"), *Definition.DisplayName.ToString(), *Event.EventId.ToString()));
+					AddButton(ClipButtons, Label, [this, ChannelId = Definition.ChannelId, EventId = Event.EventId]() { ForceClipEvent(ChannelId, EventId); });
+					bHasClipEvent = true;
+				}
+			}
+		}
+
+		const TSharedRef<SWidget> ClipContent = bHasClipEvent ? TSharedRef<SWidget>(ClipButtons) : SNew(STextBlock).Text(INVTEXT("정의된 이벤트 없음")).ColorAndOpacity(FLinearColor::White);
 		const TSharedRef<SWrapBox> QualityButtons = MakeButtonBox();
 		int32 QualityLevel = 0;
 
@@ -243,6 +267,7 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("비·눈"), MakeConsoleSlider(PrecipitationOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("젖음"), MakeConsoleSlider(WetnessOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName))]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("클립"), ClipContent)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("그래픽"), QualityButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("표시"), ViewButtons)]
 				]
@@ -438,6 +463,14 @@ namespace
 		if (UWeatherSubsystem* WeatherSubsystem = FindSubsystem<UWeatherSubsystem>())
 		{
 			WeatherSubsystem->SetForcedSeason(Season);
+		}
+	}
+
+	void SStreamDebugPanel::ForceClipEvent(FName ChannelId, FName EventId) const
+	{
+		if (UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
+		{
+			Simulation->ForceClipEvent(ChannelId, EventId);
 		}
 	}
 

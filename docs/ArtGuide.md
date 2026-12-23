@@ -61,6 +61,7 @@
 - FBX: Import Normals and Tangents, Combine Meshes 끔, Auto Generate Collision 끔 (`UCX_`가 있을 때).
 - `_N`: Normal Map 압축. 이미 DirectX 방향이라 Flip Green 끔.
 - `_ORM`: Masks 압축, sRGB 끔. 마스터 머티리얼 `M_PropMaster` 하나를 만들고 에셋마다 `MI_`로 연결한다.
+- 야외에 놓는 에셋의 BaseColor: `Main` 레벨의 풀·흙·나무는 sRGB 0.15~0.2로 어둡고 그만큼 노출이 올라가 있다. 넓은 면을 sRGB 0.6 이상으로 두면 햇빛에서 하얗게 뜬다. 어둡고 거친 면(지붕 등)이 햇빛에 밝게 뜨면 `MI_`의 `Specular`(기본 0.5)를 낮춘다.
 - Nanite: hero/prop은 켜도 되고 꺼도 됨. 건축·바위·Megascans와 방송 카메라가 가까이 찍는 불투명 소품은 켠다. 잎처럼 마스크 재질이 든 메시는 켜 두어도 Nanite로 그려지지 않는다(아래 "메시").
 
 ## 최적화와 그래픽 설정

@@ -159,16 +159,22 @@ def siding():
             joint[r * w:(r + 1) * w, [(u0 - 1) % n, u0, (u0 + 1) % n]] = 1.0
     grain = fbm(n, 1.4, 1, sx=30.0)
     fine = fbm(n, 0.8, 2, sx=60.0, lo=20)
-    h = blur(h + grain * 0.00016 + fine * 0.00010 - joint * 0.002, 0.6)
+    line, _ = wood_grain(n, 12, stretch=26.0, rings=12.0)
     streak = n01(fbm(n, 2.2, 3, sy=14.0))
     blotch = n01(fbm(n, 2.6, 4, hi=6))
-    rowvar = rng.normal(0.0, 0.018, rows)[row][:, None]
+    rowvar = rng.normal(0.0, 0.045, rows)[row][:, None]
     under = np.clip((t - 0.80) / 0.20, 0, 1)[:, None] * np.ones((1, n))
     butt = np.clip(1.0 - t / 0.10, 0, 1)[:, None] * np.ones((1, n))
-    lum = 1.0 + rowvar + (blotch - 0.5) * 0.07 - streak ** 2 * 0.045 - under * 0.12 + grain * 0.012 + butt * 0.03 - joint * 0.25
-    bc = rgb(0.50, 0.54, 0.41) * lum[..., None]
-    bc = mix(bc, rgb(0.36, 0.34, 0.28) * lum[..., None], (streak ** 3 * 0.14)[..., None])
-    rough = 0.62 + (blotch - 0.5) * 0.12 + streak * 0.12 + under * 0.10
+    low = np.clip(1.0 - t / 0.45, 0, 1)[:, None] * np.ones((1, n))      # exposed lower half of each course
+    # weathered stain: thinned patches (mostly on the exposed lower edge) show grey wood and its grain
+    worn = np.clip((n01(fbm(n, 1.7, 5, sx=7.0)) - 0.42) * 2.4, 0, 1) * (0.30 + 0.70 * low)
+    h = blur(h + grain * 0.00020 + fine * 0.00012 - line * 0.00018 * (0.3 + worn) - joint * 0.002, 0.6)
+    lum = (1.0 + rowvar + (blotch - 0.5) * 0.10 - streak ** 2 * 0.07 - under * 0.16 + grain * 0.02 + butt * 0.03
+           - line * 0.10 * (0.25 + worn) - joint * 0.30)
+    stain = mix(rgb(0.250, 0.268, 0.193), rgb(0.330, 0.335, 0.260), (blotch * 0.55)[..., None])   # muted moss green, sun-faded patches
+    bc = mix(stain, rgb(0.36, 0.33, 0.285), (worn * 0.55)[..., None]) * lum[..., None]
+    bc = mix(bc, rgb(0.25, 0.225, 0.19) * lum[..., None], (streak ** 3 * 0.26)[..., None])           # rain / dirt runs
+    rough = 0.70 + (blotch - 0.5) * 0.10 + streak * 0.10 + under * 0.08 + worn * 0.10
     return write("Siding", bc, h, rough, tile, ao_amt=0.25, ao_mul=1.0 - under * 0.35)
 
 
@@ -195,11 +201,16 @@ def roof():
     spark = np.clip((fbm(n, 0.0, 25, lo=120) - 1.7) * 1.2, 0, 1)
     under = np.clip((t - 0.86) / 0.14, 0, 1)
     butt = np.clip(1.0 - t / 0.07, 0, 1)
-    lum = 1.0 + tone + gran * 0.09 + blotch * 0.05 - streak ** 2 * 0.10 - slot * 0.45 - under * 0.22 + butt * 0.05 + spark * 0.35
-    bc = rgb(0.215, 0.200, 0.190) * lum[..., None]
-    moss = np.clip((fbm(n, 2.2, 26, hi=10) - 0.7) * 0.8, 0, 1) * (0.5 + 0.5 * under)
-    bc = mix(bc, rgb(0.23, 0.26, 0.17) * lum[..., None], (moss * 0.35)[..., None])
-    rough = 0.90 + gran * 0.02 - spark * 0.1
+    lum = 1.0 + tone * 1.3 + gran * 0.09 + blotch * 0.03 - streak ** 2 * 0.16 - slot * 0.45 - under * 0.22 + butt * 0.05 + spark * 0.18
+    bc = rgb(0.185, 0.168, 0.150) * lum[..., None]                      # weathered brown-grey shingles
+    # needle litter / dirt washed down the slope, then moss and lichen in the damp joints
+    litter = n01(fbm(n, 2.0, 27, sy=5.0, hi=40)) ** 2 * (0.4 + 0.6 * under)
+    bc = mix(bc, rgb(0.24, 0.19, 0.13) * lum[..., None], (litter * 0.22)[..., None])
+    moss = np.clip((fbm(n, 2.2, 26, hi=10) - 0.25) * 0.7, 0, 1) * (0.35 + 0.65 * np.maximum(under, slot))
+    bc = mix(bc, rgb(0.20, 0.235, 0.13) * lum[..., None], (moss * 0.30)[..., None])
+    lichen = blur(np.clip((fbm(n, 0.6, 28, lo=18, hi=70) - 2.0) * 2.0, 0, 1), 1.0)
+    bc = mix(bc, rgb(0.36, 0.37, 0.30), (lichen * 0.5)[..., None])
+    rough = 0.92 + gran * 0.02 - spark * 0.06
     return write("Roof", bc, h, rough, tile, ao_amt=0.35, ao_mul=1.0 - under * 0.30 - slot * 0.3)
 
 
@@ -246,8 +257,11 @@ def deck():
     h = blur(h, 0.6)
     bleach = n01(fbm(n, 2.3, 44, hi=6))
     lum = tone * (1.0 - 0.24 * line - 0.05 * fine - 0.5 * crack) * (1.0 - gap * 0.85) * (1.0 - screw * 0.6)
-    bc = mix(rgb(0.40, 0.29, 0.20), rgb(0.44, 0.41, 0.37), (bleach * 0.55)[..., None]) * lum[..., None]
-    rough = 0.78 + line * 0.06 + (bleach - 0.5) * 0.10 - screw * 0.3
+    # silvered outdoor boards (close to the yard fence poles) with a little brown left in the grain and dirt in the gaps
+    bc = mix(rgb(0.285, 0.230, 0.180), rgb(0.350, 0.330, 0.295), (0.35 + bleach * 0.55)[..., None]) * lum[..., None]
+    dirt = np.clip(edge * 0.6 + n01(fbm(n, 2.0, 45, hi=12)) ** 2 * 0.5, 0, 1)
+    bc = mix(bc, rgb(0.23, 0.20, 0.16) * lum[..., None], (dirt * 0.35)[..., None])
+    rough = 0.82 + line * 0.06 + (bleach - 0.5) * 0.10 - screw * 0.3
     return write("Deck", bc, h, rough, tile, ao_amt=0.45, ao_px=3.0, ao_ref=0.003)
 
 
@@ -262,16 +276,20 @@ def wall():
     return write("Wall", bc, h, rough, tile, ao_amt=0.1)
 
 
-def paint(name, color, seed, brush_amt=1.0, rough0=0.48, grain_amt=0.0):
+def paint(name, color, seed, brush_amt=1.0, rough0=0.48, grain_amt=0.0, age=0.0, wood=(0.40, 0.35, 0.29), chip_at=2.1):
+    """Painted wood. age > 0 adds dinginess, grain telegraphing and small chips down to grey wood."""
     n = 512
     tile = (1.0, 1.0)
     brush = fbm(n, 1.2, seed, sx=40.0, lo=5)
     low = fbm(n, 2.4, seed + 1, hi=5)
     line, _ = wood_grain(n, seed + 2, stretch=16.0, rings=9.0)
-    h = brush * 0.00008 * brush_amt - line * 0.00012 * grain_amt
-    lum = 1.0 + brush * 0.012 * brush_amt + low * 0.011 - line * 0.05 * grain_amt
+    dingy = n01(fbm(n, 2.0, seed + 3, hi=9))
+    chip = blur(np.clip((fbm(n, 0.9, seed + 4, sx=5.0, lo=6, hi=60) - chip_at) * 3.0, 0, 1), 0.7) * age
+    h = brush * 0.00008 * brush_amt - line * 0.00012 * (grain_amt + age * 0.5) - chip * 0.00035
+    lum = 1.0 + brush * 0.012 * brush_amt + low * 0.011 - line * 0.05 * (grain_amt + age * 0.5) - dingy ** 2 * 0.10 * age
     bc = rgb(*color) * lum[..., None]
-    rough = rough0 + brush * 0.03 + low * 0.05
+    bc = mix(bc, rgb(*wood) * (1.0 - line * 0.15)[..., None], chip[..., None])
+    rough = rough0 + brush * 0.03 + low * 0.05 + age * 0.10 + chip * 0.2
     return write(name, bc, h, rough, tile, ao_amt=0.1)
 
 
@@ -284,9 +302,13 @@ def concrete():
     pit = blur(np.clip((fbm(n, 0.2, 64, lo=30, hi=140) - 2.1) * 3.0, 0, 1), 0.8)
     stain = n01(fbm(n, 2.2, 65, sy=12.0))
     h = mid * 0.0006 + fine * 0.00015 - pit * 0.002
-    lum = 1.0 + big * 0.06 + mid * 0.035 + fine * 0.02 - pit * 0.35 - stain ** 2 * 0.08
-    bc = rgb(0.56, 0.55, 0.52) * lum[..., None]
-    rough = 0.88 + mid * 0.03
+    lum = 1.0 + big * 0.07 + mid * 0.04 + fine * 0.02 - pit * 0.35 - stain ** 2 * 0.14
+    bc = rgb(0.355, 0.340, 0.315) * lum[..., None]                       # old foundation: darker, soil splash and algae
+    soil = n01(fbm(n, 2.1, 66, hi=14))
+    bc = mix(bc, rgb(0.30, 0.245, 0.19) * lum[..., None], (soil ** 2 * 0.45)[..., None])
+    algae = np.clip((fbm(n, 2.3, 67, hi=9) - 0.5) * 0.8, 0, 1)
+    bc = mix(bc, rgb(0.27, 0.30, 0.20) * lum[..., None], (algae * 0.40)[..., None])
+    rough = 0.90 + mid * 0.03
     return write("Concrete", bc, h, rough, tile, ao_amt=0.4, ao_px=3.0, ao_ref=0.001)
 
 
@@ -341,8 +363,9 @@ def main():
     import sys
     tiles = [
         siding(), roof(), floor(), deck(), wall(),
-        paint("Trim", (0.90, 0.88, 0.83), 91),
-        paint("Door", (0.50, 0.20, 0.15), 95, brush_amt=1.6, rough0=0.42, grain_amt=1.0),
+        # trim is shared with interior baseboards and doors, so the aging stays mild (aged cream instead of fresh white)
+        paint("Trim", (0.575, 0.545, 0.470), 91, rough0=0.52, age=0.6, chip_at=2.75),
+        paint("Door", (0.365, 0.155, 0.125), 95, brush_amt=1.6, rough0=0.46, grain_amt=1.0, age=1.0, wood=(0.33, 0.21, 0.17), chip_at=2.6),
         concrete(), tile_floor(), metal(),
     ]
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

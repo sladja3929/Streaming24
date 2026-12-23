@@ -3,6 +3,7 @@
 #include "Player/StreamPlayerController.h"
 #include "Interaction/InteractionComponent.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "UI/PipHandheldWidget.h"
 #include "UI/StreamScreenWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -28,7 +29,9 @@ UStreamScreenWidget* AStreamPlayerController::OpenScreen(TSubclassOf<UStreamScre
 		return nullptr;
 	}
 
-	CurrentScreen->AddToPlayerScreen();
+	//가려지는 휴대 화면의 캡처를 멈춤
+	RefreshHandheld();
+	CurrentScreen->AddToPlayerScreen(1);
 
 	//화면이 열린 동안에는 키를 떼는 입력이 게임에 오지 않으므로 누르던 상태를 미리 정리
 	FlushPressedKeys();
@@ -57,6 +60,36 @@ void AStreamPlayerController::CloseScreen()
 	DEBUG_LOG(TEXT("화면 닫기: %s"), *GetNameSafe(CurrentScreen->GetClass()));
 	CurrentScreen->RemoveFromParent();
 	CurrentScreen = nullptr;
+	RefreshHandheld();
 	SetInputMode(FInputModeGameOnly());
 	SetShowMouseCursor(false);
+}
+
+void AStreamPlayerController::ToggleHandheld(TSubclassOf<UPipHandheldWidget> HandheldClass)
+{
+	if (CurrentScreen)
+	{
+		return;
+	}
+
+	if (!Handheld && HandheldClass)
+	{
+		Handheld = CreateWidget<UPipHandheldWidget>(this, HandheldClass);
+
+		if (Handheld)
+		{
+			Handheld->AddToPlayerScreen();
+		}
+	}
+
+	bHandheldOut = Handheld && !bHandheldOut;
+	RefreshHandheld();
+}
+
+void AStreamPlayerController::RefreshHandheld()
+{
+	if (Handheld)
+	{
+		Handheld->SetShown(bHandheldOut && !CurrentScreen);
+	}
 }

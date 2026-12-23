@@ -29,7 +29,7 @@ struct FDayPhaseLook
 	float FogDensity = 0.04f;
 };
 
-//방송 화면(PIP) 캡처 비용. 그래픽 단계별 축소는 Stream.BroadcastView.* 콘솔 변수가 여기에 곱함
+//방송 화면(PIP) 구성과 캡처 비용. 그래픽 단계별 축소는 Stream.BroadcastView.* 콘솔 변수가 여기에 곱함
 USTRUCT(BlueprintType)
 struct FBroadcastViewTuning
 {
@@ -38,9 +38,25 @@ struct FBroadcastViewTuning
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View")
 	FIntPoint Resolution = FIntPoint(640, 360);
 
-	//화면을 새로 찍는 간격. 게임 시계 배속과 무관하고, 게임을 일시정지하면 함께 멈춤
+	//조작 중인 화면을 새로 찍는 간격. 게임 시계 배속과 무관하고, 게임을 일시정지하면 함께 멈춤
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.03", Units = "s"))
 	float CaptureInterval = 0.1f;
+
+	//조작 중이 아닌 화면을 새로 찍는 간격
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.03", Units = "s"))
+	float BackgroundCaptureInterval = 0.3f;
+
+	//방송 화면이 본 화면을 가린 동안 환경광을 갱신하는 간격. 0이면 갱신하지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0", Units = "s"))
+	float AmbientRefreshInterval = 15.f;
+
+	//위 간격 전이라도 게임 시각이 이만큼 바뀌면 환경광을 갱신. 시각 이동·고배속에서 옛 밝기가 남지 않게 함
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "1", Units = "min"))
+	float AmbientRefreshGameMinutes = 20.f;
+
+	//들고 다니며 보는 휴대 화면의 개수
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "1", ClampMax = "2"))
+	int32 HandheldViewCount = 1;
 };
 
 //전역 튜닝 수치. 사용하는 쪽이 매번 읽으므로 PIE 중 수정이 바로 반영됨

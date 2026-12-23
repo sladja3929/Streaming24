@@ -2,11 +2,14 @@
 
 #include "Broadcast/BroadcastViewSubsystem.h"
 #include "Broadcast/BroadcastSimSubsystem.h"
+#include "Broadcast/BroadcastViewPlan.h"
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelStation.h"
+#include "Clock/GameClockSubsystem.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
@@ -24,6 +27,10 @@
 
 namespace
 {
+	//환경광은 본 화면을 그릴 때만 16프레임에 나눠 갱신됨(ReflectionEnvironmentRealTimeCapture.cpp. 하늘 3, 구름 3, 나머지 10)
+	//가려질 때 하다 만 갱신은 옛 하늘로 끝나므로 그다음 한 바퀴까지 그림
+	constexpr int32 AmbientRefreshFrameCount = 34;
+
 	//그래픽 단계별 값은 Config/DefaultScalability.ini의 EffectsQuality에서 지정
 	TAutoConsoleVariable<float> CVarResolutionScale(
 		TEXT("Stream.BroadcastView.ResolutionScale"),
@@ -62,6 +69,7 @@ void UBroadcastViewSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	Simulation = Collection.InitializeDependency<UBroadcastSimSubsystem>();
 	Progress = Collection.InitializeDependency<UStreamProgressSubsystem>();
+	Clock = Collection.InitializeDependency<UGameClockSubsystem>();
 }
 
 bool UBroadcastViewSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -71,7 +79,7 @@ bool UBroadcastViewSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
 
 bool UBroadcastViewSubsystem::IsTickable() const
 {
-	return IsInitialized() && IsOpen();
+	return IsInitialized() && bWatching;
 }
 
 TStatId UBroadcastViewSubsystem::GetStatId() const
@@ -83,42 +91,174 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	const AChannelStation* Station = GetViewedStation();
-
-	if (!Station || !Station->IsBroadcasting())
+	//Release 없이 사라진 위젯이 본 화면을 꺼 둔 채로 남지 않게 함
+	if (!Viewer.IsValid())
 	{
-		bHasPicture = false;
+		StopWatching();
 		return;
 	}
 
-	ElapsedSeconds += DeltaTime;
+	const FBroadcastViewTuning& Tuning = UStreamTuningData::Get()->BroadcastView;
 	const float RateScale = FMath::Clamp(CVarRateScale.GetValueOnGameThread(), 0.1f, 1.f);
+	TArray<const AChannelStation*, TInlineAllocator<8>> Stations;
+	TArray<FBroadcastFeedTiming, TInlineAllocator<8>> Timings;
 
-	//채널을 바꾸거나 방송을 켠 직후에는 간격을 기다리지 않음
-	if (!bHasPicture || ElapsedSeconds >= UStreamTuningData::Get()->BroadcastView.CaptureInterval / RateScale)
+	for (FBroadcastFeed& Feed : Feeds)
 	{
-		CaptureStation(*Station);
+		const AChannelStation* Station = FindOpenedStation(Feed.ChannelId);
+		const bool bOnAir = Station && Station->IsBroadcasting();
+		Feed.ElapsedSeconds += DeltaTime;
+		Feed.bHasPicture = Feed.bHasPicture && bOnAir;
+
+		FBroadcastFeedTiming& Timing = Timings.AddDefaulted_GetRef();
+		Timing.ElapsedSeconds = Feed.ElapsedSeconds;
+		Timing.Interval = (Feed.ChannelId == FocusedChannelId ? Tuning.CaptureInterval : Tuning.BackgroundCaptureInterval) / RateScale;
+		Timing.bOnAir = bOnAir;
+		Timing.bHasPicture = Feed.bHasPicture;
+		Stations.Add(Station);
+	}
+
+	const int32 Picked = BroadcastViewPlan::PickNext(Timings);
+	const bool bCaptureWaiting = Feeds.IsValidIndex(Picked);
+
+	//가려진 본 화면을 그리는 프레임에는 캡처를 겹치지 않음
+	if (bWorldViewCovered && UpdateCoveredWorldView(DeltaTime, bCaptureWaiting))
+	{
+		return;
+	}
+
+	if (bCaptureWaiting)
+	{
+		CaptureFeed(*Stations[Picked], Feeds[Picked]);
 	}
 }
 
-void UBroadcastViewSubsystem::Open()
+void UBroadcastViewSubsystem::Watch(const UObject& InViewer, TConstArrayView<FName> ChannelIds)
 {
-	if (IsOpen())
+	if (bWatching && Viewer != &InViewer)
+	{
+		StopWatching();
+	}
+
+	Viewer = &InViewer;
+	bWatching = true;
+	TArray<FBroadcastFeed> OldFeeds = MoveTemp(Feeds);
+	Feeds.Reset();
+
+	for (const FName& ChannelId : ChannelIds)
+	{
+		const int32 OldIndex = OldFeeds.IndexOfByPredicate([ChannelId](const FBroadcastFeed& Feed) { return Feed.ChannelId == ChannelId; });
+		FBroadcastFeed NewFeed;
+
+		if (OldFeeds.IsValidIndex(OldIndex))
+		{
+			Feeds.Add(OldFeeds[OldIndex]);
+			OldFeeds.RemoveAtSwap(OldIndex);
+		}
+		else if (CreateFeed(ChannelId, NewFeed))
+		{
+			Feeds.Add(NewFeed);
+		}
+	}
+
+	DestroyCaptures(OldFeeds);
+	DEBUG_LOG(TEXT("방송 화면 %d개 보기: %s"), Feeds.Num(), *GetNameSafe(&InViewer));
+}
+
+void UBroadcastViewSubsystem::SetWorldViewCovered(const UObject& InViewer, bool bCovered)
+{
+	if (!bWatching || Viewer != &InViewer || bWorldViewCovered == bCovered)
 	{
 		return;
 	}
 
+	bWorldViewCovered = bCovered;
+	bCoveredWorldDrawn = false;
+	WorldHiddenSeconds = 0.f;
+	WorldRefreshedMinutes = Clock->GetSmoothTotalMinutes();
+	WorldRefreshFrames = 0;
+	SetWorldRendering(!bCovered);
+}
+
+bool UBroadcastViewSubsystem::UpdateCoveredWorldView(float DeltaTime, bool bCaptureWaiting)
+{
+	const FBroadcastViewTuning& Tuning = UStreamTuningData::Get()->BroadcastView;
+
+	if (WorldRefreshFrames <= 0 && Tuning.AmbientRefreshInterval > 0.f)
+	{
+		const double GameMinutes = Clock->GetSmoothTotalMinutes();
+		WorldHiddenSeconds += DeltaTime;
+
+		//저장을 불러오면 시각이 뒤로 갈 수도 있음
+		if (WorldHiddenSeconds >= Tuning.AmbientRefreshInterval || FMath::Abs(GameMinutes - WorldRefreshedMinutes) >= Tuning.AmbientRefreshGameMinutes)
+		{
+			WorldHiddenSeconds = 0.f;
+			WorldRefreshedMinutes = GameMinutes;
+			WorldRefreshFrames = AmbientRefreshFrameCount;
+		}
+	}
+
+	//찍을 채널이 밀려 있으면 번갈아 그려 방송 화면이 멈추지 않게 함
+	bCoveredWorldDrawn = WorldRefreshFrames > 0 && !(bCaptureWaiting && bCoveredWorldDrawn);
+
+	if (bCoveredWorldDrawn)
+	{
+		--WorldRefreshFrames;
+	}
+
+	SetWorldRendering(bCoveredWorldDrawn);
+	return bCoveredWorldDrawn;
+}
+
+void UBroadcastViewSubsystem::SetWorldRendering(bool bEnabled) const
+{
+	if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+	{
+		Viewport->bDisableWorldRendering = !bEnabled;
+	}
+}
+
+UTexture* UBroadcastViewSubsystem::GetPicture(FName ChannelId) const
+{
+	const FBroadcastFeed* Feed = Feeds.FindByPredicate([ChannelId](const FBroadcastFeed& Other) { return Other.ChannelId == ChannelId; });
+	return Feed && Feed->bHasPicture ? Feed->RenderTarget : nullptr;
+}
+
+TArray<FName> UBroadcastViewSubsystem::GetOpenedChannels() const
+{
+	TArray<FName> Result;
+
+	for (const FChannelState& Channel : Progress->GetChannels())
+	{
+		if (FindOpenedStation(Channel.ChannelId))
+		{
+			Result.Add(Channel.ChannelId);
+		}
+	}
+
+	return Result;
+}
+
+AChannelStation* UBroadcastViewSubsystem::FindOpenedStation(FName ChannelId) const
+{
+	AChannelStation* Station = Simulation->FindStation(ChannelId);
+	return Station && Station->IsOpened() ? Station : nullptr;
+}
+
+bool UBroadcastViewSubsystem::CreateFeed(FName ChannelId, FBroadcastFeed& OutFeed)
+{
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Capture = GetWorld()->SpawnActor<ASceneCapture2D>(Params);
+	OutFeed.ChannelId = ChannelId;
+	OutFeed.Capture = GetWorld()->SpawnActor<ASceneCapture2D>(Params);
 
-	if (!Capture)
+	if (!OutFeed.Capture)
 	{
-		return;
+		return false;
 	}
 
-	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
+	USceneCaptureComponent2D* Component = OutFeed.Capture->GetCaptureComponent2D();
 	Component->bCaptureEveryFrame = false;
 	Component->bCaptureOnMovement = false;
 	//캡처 사이에도 그림자 캐시를 재사용
@@ -143,67 +283,24 @@ void UBroadcastViewSubsystem::Open()
 
 	//알파가 없는 형식이라 UI에서 투명해지지 않고, 선형으로 담아 UI가 감마를 한 번만 적용
 	const FIntPoint Size = GetTargetSize(UStreamTuningData::Get()->BroadcastView);
-	RenderTarget = NewObject<UTextureRenderTarget2D>(this, NAME_None, RF_Transient);
-	RenderTarget->ClearColor = FLinearColor::Black;
-	RenderTarget->InitCustomFormat(Size.X, Size.Y, PF_FloatR11G11B10, true);
-	Component->TextureTarget = RenderTarget;
-
-	EnsureViewedChannel();
-	bHasPicture = false;
-	DEBUG_LOG(TEXT("방송 화면 열기: %s, %dx%d"), *ViewedChannelId.ToString(), Size.X, Size.Y);
+	OutFeed.RenderTarget = NewObject<UTextureRenderTarget2D>(this, NAME_None, RF_Transient);
+	OutFeed.RenderTarget->ClearColor = FLinearColor::Black;
+	OutFeed.RenderTarget->InitCustomFormat(Size.X, Size.Y, PF_FloatR11G11B10, true);
+	Component->TextureTarget = OutFeed.RenderTarget;
+	return true;
 }
 
-void UBroadcastViewSubsystem::ViewChannel(FName ChannelId)
-{
-	if (ChannelId != ViewedChannelId && FindOpenedStation(ChannelId))
-	{
-		ViewedChannelId = ChannelId;
-		bHasPicture = false;
-	}
-}
-
-void UBroadcastViewSubsystem::EnsureViewedChannel()
-{
-	if (!IsOpen() || GetViewedStation())
-	{
-		return;
-	}
-
-	ViewedChannelId = NAME_None;
-	bHasPicture = false;
-
-	for (const FChannelState& Channel : Progress->GetChannels())
-	{
-		if (FindOpenedStation(Channel.ChannelId))
-		{
-			ViewedChannelId = Channel.ChannelId;
-			break;
-		}
-	}
-}
-
-AChannelStation* UBroadcastViewSubsystem::GetViewedStation() const
-{
-	return IsOpen() ? FindOpenedStation(ViewedChannelId) : nullptr;
-}
-
-AChannelStation* UBroadcastViewSubsystem::FindOpenedStation(FName ChannelId) const
-{
-	AChannelStation* Station = Simulation->FindStation(ChannelId);
-	return Station && Station->IsOpened() ? Station : nullptr;
-}
-
-void UBroadcastViewSubsystem::CaptureStation(const AChannelStation& Station)
+void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroadcastFeed& Feed) const
 {
 	UBroadcastCameraComponent* Camera = Station.GetBroadcastCamera();
-	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
+	USceneCaptureComponent2D* Component = Feed.Capture->GetCaptureComponent2D();
 	//카메라 메시의 스케일이 캡처에 적용되지 않도록 위치와 회전만 사용
-	Capture->SetActorLocationAndRotation(Camera->GetComponentLocation(), Camera->GetComponentRotation());
+	Feed.Capture->SetActorLocationAndRotation(Camera->GetComponentLocation(), Camera->GetComponentRotation());
 	Component->FOVAngle = Camera->GetFieldOfView();
 	Component->LODDistanceFactor = FMath::Max(CVarLODScale.GetValueOnGameThread(), 0.1f);
 	Component->ShowFlags.SetDynamicShadows(CVarShadows.GetValueOnGameThread() != 0);
 
-	if (!bHasPicture)
+	if (!Feed.bHasPicture)
 	{
 		//카메라 자신의 메시가 렌즈 앞을 가리지 않게 함
 		Component->ClearHiddenComponents();
@@ -214,34 +311,66 @@ void UBroadcastViewSubsystem::CaptureStation(const AChannelStation& Station)
 	//보는 중에 그래픽 단계를 바꿔도 다음 캡처부터 반영
 	const FIntPoint Size = GetTargetSize(UStreamTuningData::Get()->BroadcastView);
 
-	if (RenderTarget->SizeX != Size.X || RenderTarget->SizeY != Size.Y)
+	if (Feed.RenderTarget->SizeX != Size.X || Feed.RenderTarget->SizeY != Size.Y)
 	{
-		RenderTarget->ResizeTarget(Size.X, Size.Y);
+		Feed.RenderTarget->ResizeTarget(Size.X, Size.Y);
 	}
 
-	Component->CaptureSceneDeferred();
-	ElapsedSeconds = 0.f;
-	bHasPicture = true;
+	//예약한 캡처는 본 화면을 그릴 때 처리되므로, 본 화면을 그리지 않는 동안에는 바로 찍음
+	if (bWorldViewCovered)
+	{
+		Component->CaptureScene();
+	}
+	else
+	{
+		Component->CaptureSceneDeferred();
+	}
+
+	Feed.ElapsedSeconds = 0.f;
+	Feed.bHasPicture = true;
 }
 
-void UBroadcastViewSubsystem::Close()
+void UBroadcastViewSubsystem::Release(const UObject& InViewer)
 {
-	if (!IsOpen())
+	if (bWatching && Viewer == &InViewer)
 	{
-		return;
+		StopWatching();
+	}
+}
+
+void UBroadcastViewSubsystem::StopWatching()
+{
+	if (bWorldViewCovered)
+	{
+		bWorldViewCovered = false;
+		SetWorldRendering(true);
 	}
 
-	Capture->Destroy();
-	Capture = nullptr;
-	RenderTarget->ReleaseResource();
-	RenderTarget = nullptr;
-	bHasPicture = false;
+	DestroyCaptures(Feeds);
+	Feeds.Reset();
+	Viewer.Reset();
+	bWatching = false;
 	DEBUG_LOG(TEXT("방송 화면 닫기"));
+}
+
+void UBroadcastViewSubsystem::DestroyCaptures(TConstArrayView<FBroadcastFeed> OldFeeds)
+{
+	//렌더 타깃은 위젯이 아직 그리고 있을 수 있어 직접 지우지 않고 가비지 컬렉션에 맡김
+	for (const FBroadcastFeed& Feed : OldFeeds)
+	{
+		if (Feed.Capture)
+		{
+			Feed.Capture->Destroy();
+		}
+	}
 }
 
 void UBroadcastViewSubsystem::Deinitialize()
 {
-	Close();
+	if (bWatching)
+	{
+		StopWatching();
+	}
 
 	Super::Deinitialize();
 }

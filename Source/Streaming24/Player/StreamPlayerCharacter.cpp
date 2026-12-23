@@ -13,7 +13,7 @@
 #include "Interaction/InteractionComponent.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerController.h"
-#include "UI/PipScreenWidget.h"
+#include "UI/PipHandheldWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -91,7 +91,22 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 
 	if (TogglePipAction)
 	{
-		EnhancedInput->BindAction(TogglePipAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::OpenPip);
+		EnhancedInput->BindAction(TogglePipAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::TogglePip);
+	}
+
+	if (PipClipAction)
+	{
+		EnhancedInput->BindAction(PipClipAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::SavePipClip);
+	}
+
+	if (PipChannelAction)
+	{
+		EnhancedInput->BindAction(PipChannelAction, ETriggerEvent::Triggered, this, &AStreamPlayerCharacter::StepPipChannel);
+	}
+
+	if (PipSelectAction)
+	{
+		EnhancedInput->BindAction(PipSelectAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::SelectPipView);
 	}
 }
 
@@ -131,27 +146,48 @@ void AStreamPlayerCharacter::InteractReleased()
 	InteractionComponent->EndInteract();
 }
 
-void AStreamPlayerCharacter::OpenPip()
+void AStreamPlayerCharacter::TogglePip()
 {
-	AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>();
-
-	if (!PlayerController)
+	if (AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>())
 	{
-		return;
-	}
+		if (!PipHandheldClass)
+		{
+			DEBUG_LOG(TEXT("PipHandheldClass가 지정되지 않음: %s"), *GetNameSafe(GetClass()));
+		}
 
-	if (!PipScreenClass)
+		PlayerController->ToggleHandheld(PipHandheldClass);
+	}
+}
+
+void AStreamPlayerCharacter::SavePipClip()
+{
+	if (UPipHandheldWidget* Handheld = GetHandheld())
 	{
-		DEBUG_LOG(TEXT("PipScreenClass가 지정되지 않음: %s"), *GetNameSafe(GetClass()));
-		return;
+		Handheld->SaveClips();
 	}
+}
 
-	UStreamScreenWidget* Screen = PlayerController->OpenScreen(PipScreenClass);
-	const UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer());
+void AStreamPlayerCharacter::StepPipChannel(const FInputActionValue& Value)
+{
+	UPipHandheldWidget* Handheld = GetHandheld();
+	const float Amount = Value.Get<float>();
 
-	//화면이 입력을 가져가므로 닫을 때는 화면이 같은 키를 직접 받음
-	if (Screen && Subsystem)
+	if (Handheld && !FMath::IsNearlyZero(Amount))
 	{
-		Screen->AddCloseKeys(Subsystem->QueryKeysMappedToAction(TogglePipAction));
+		Handheld->StepChannel(Amount > 0.f ? 1 : -1);
 	}
+}
+
+void AStreamPlayerCharacter::SelectPipView()
+{
+	if (UPipHandheldWidget* Handheld = GetHandheld())
+	{
+		Handheld->SelectNextView();
+	}
+}
+
+UPipHandheldWidget* AStreamPlayerCharacter::GetHandheld() const
+{
+	const AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>();
+	return PlayerController ? PlayerController->GetHandheld() : nullptr;
 }

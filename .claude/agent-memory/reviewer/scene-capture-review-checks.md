@@ -12,3 +12,8 @@ metadata:
 
 **Why:** 2026-12-23 PIP·클립(2-6) 검수에서 확인.
 **How to apply:** `BroadcastViewSubsystem`, `ClipEvents`, `BroadcastSimSubsystem::HandleMinuteStep`을 바꾸는 검수(수면 2-7 포함) 때. 관련: [[sim-step-review-checks]], [[scalability-review-checks]]
+
+2026-12-24 멀티캠 최적화 검수에서 추가:
+- `EClipResult`에는 `Offline`도 있다. 여러 화면의 결과를 합칠 때 "NoEvent가 아니면 담았음"으로 판단하면 안내가 사라진다
+- 본 화면을 끈 동안의 환경광은 장면 캡처로 갱신되지 않는다(엔진이 `bIsSceneCapture`면 건너뜀). 한 바퀴는 기본 설정에서 16프레임
+- 캡처의 뷰 상태는 컴포넌트 OnUnregister에서 바로 해제되므로 채널을 빨리 바꿔도 쌓이지 않는다(렌더 타깃만 GC 대기)

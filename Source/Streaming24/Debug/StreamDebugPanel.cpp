@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Player/StreamPlayerController.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
 #include "Styling/CoreStyle.h"
 #include "Weather/WeatherSubsystem.h"
@@ -96,6 +97,9 @@ namespace
 		void SetTimeScale(float Scale) const;
 		void ForceWeather(TOptional<EStreamWeather> Weather) const;
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
+		FText GetBroadcastText(FName ChannelId) const;
+		void ToggleBroadcasting(FName ChannelId) const;
+		void SetAllBroadcasting(bool bOn) const;
 		void ForceClipEvent(FName ChannelId, FName EventId) const;
 		void SetQuality(int32 Level) const;
 #pragma endregion
@@ -160,7 +164,12 @@ namespace
 			AddButton(SeasonButtons, SeasonEnum->GetDisplayNameTextByIndex(Index), [this, Season]() { ForceSeason(Season); });
 		}
 
-		//채널에 정의된 클립 이벤트마다 강제 발생 버튼 하나. 목록은 패널을 열 때 만듦
+		//채널 버튼과 클립 버튼 목록은 패널을 열 때 만듦
+		const TSharedRef<SWrapBox> BroadcastButtons = MakeButtonBox();
+		AddButton(BroadcastButtons, INVTEXT("모두 켜기"), [this]() { SetAllBroadcasting(true); });
+		AddButton(BroadcastButtons, INVTEXT("모두 끄기"), [this]() { SetAllBroadcasting(false); });
+
+		//채널에 정의된 클립 이벤트마다 강제 발생 버튼 하나
 		const TSharedRef<SWrapBox> ClipButtons = MakeButtonBox();
 		bool bHasClipEvent = false;
 
@@ -169,6 +178,11 @@ namespace
 			for (const AChannelStation* Station : Simulation->GetStations())
 			{
 				const UChannelDefinition& Definition = *Station->GetDefinition();
+
+				AddButton(BroadcastButtons, TAttribute<FText>::CreateLambda([this, ChannelId = Definition.ChannelId, Name = Definition.DisplayName]()
+				{
+					return FText::Format(INVTEXT("{0}: {1}"), Name, GetBroadcastText(ChannelId));
+				}), [this, ChannelId = Definition.ChannelId]() { ToggleBroadcasting(ChannelId); });
 
 				for (const FClipEventDefinition& Event : Definition.ClipEvents)
 				{
@@ -180,6 +194,21 @@ namespace
 		}
 
 		const TSharedRef<SWidget> ClipContent = bHasClipEvent ? TSharedRef<SWidget>(ClipButtons) : SNew(STextBlock).Text(INVTEXT("정의된 이벤트 없음")).ColorAndOpacity(FLinearColor::White);
+		const TSharedRef<SWrapBox> HandheldButtons = MakeButtonBox();
+		int32 HandheldViews = 0;
+
+		for (const TCHAR* HandheldName : { TEXT("기본"), TEXT("1개"), TEXT("2개") })
+		{
+			AddButton(HandheldButtons, FText::FromString(HandheldName), [HandheldViews]()
+			{
+				if (IConsoleVariable* Views = IConsoleManager::Get().FindConsoleVariable(TEXT("Stream.BroadcastView.HandheldViews")))
+				{
+					Views->Set(HandheldViews, ECVF_SetByConsole);
+				}
+			});
+			++HandheldViews;
+		}
+
 		const TSharedRef<SWrapBox> QualityButtons = MakeButtonBox();
 		int32 QualityLevel = 0;
 
@@ -258,7 +287,9 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("비·눈"), MakeConsoleSlider(PrecipitationOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("젖음"), MakeConsoleSlider(WetnessOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName))]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("방송"), BroadcastButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("클립"), ClipContent)]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("휴대 화면"), HandheldButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("그래픽"), QualityButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("표시"), ViewButtons)]
 				]
@@ -454,6 +485,36 @@ namespace
 		if (UWeatherSubsystem* WeatherSubsystem = FindSubsystem<UWeatherSubsystem>())
 		{
 			WeatherSubsystem->SetForcedSeason(Season);
+		}
+	}
+
+	FText SStreamDebugPanel::GetBroadcastText(FName ChannelId) const
+	{
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		const FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
+
+		//개설 전에는 눌러도 켜지지 않음
+		return State ? FText::FromString(EnumText(State->BroadcastState)) : INVTEXT("미개설");
+	}
+
+	void SStreamDebugPanel::ToggleBroadcasting(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+
+		if (AChannelStation* Station = Simulation ? Simulation->FindStation(ChannelId) : nullptr)
+		{
+			Station->SetBroadcasting(!Station->IsBroadcasting());
+		}
+	}
+
+	void SStreamDebugPanel::SetAllBroadcasting(bool bOn) const
+	{
+		if (const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
+		{
+			for (AChannelStation* Station : Simulation->GetStations())
+			{
+				Station->SetBroadcasting(bOn);
+			}
 		}
 	}
 

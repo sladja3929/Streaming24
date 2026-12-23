@@ -11,7 +11,7 @@ class UCarryComponent;
 class UInputAction;
 class UInputMappingContext;
 class UInteractionComponent;
-class UPipScreenWidget;
+class UPipHandheldWidget;
 struct FInputActionValue;
 
 //1인칭 플레이어. 입력을 이동·시점·상호작용·들기 컴포넌트로 전달
@@ -64,12 +64,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
 
-	//방송 화면을 여닫는 입력. 없으면 방송 화면만 쓸 수 없음
+	//휴대 방송 화면을 꺼내고 넣는 입력. 아래 입력까지 하나라도 없으면 그 조작만 쓸 수 없음
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> TogglePipAction;
 
+	//휴대 화면에 보이는 장면을 클립
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PipClipAction;
+
+	//휴대 화면의 채널 바꾸기. 양수면 다음, 음수면 이전 채널
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PipChannelAction;
+
+	//휴대 화면이 둘일 때 채널을 바꿀 화면 고르기
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PipSelectAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
-	TSubclassOf<UPipScreenWidget> PipScreenClass;
+	TSubclassOf<UPipHandheldWidget> PipHandheldClass;
 #pragma endregion
 
 #pragma region "Protected Functions"
@@ -82,6 +94,12 @@ private:
 	void Look(const FInputActionValue& Value);
 	void InteractPressed();
 	void InteractReleased();
-	void OpenPip();
+	void TogglePip();
+	void SavePipClip();
+	void StepPipChannel(const FInputActionValue& Value);
+	void SelectPipView();
+
+	//꺼내지 않았으면 nullptr
+	UPipHandheldWidget* GetHandheld() const;
 #pragma endregion
 };

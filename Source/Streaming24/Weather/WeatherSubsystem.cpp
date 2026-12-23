@@ -58,8 +58,7 @@ FWeatherWeights UWeatherSubsystem::GetWeatherWeights() const
 		return Weights;
 	}
 
-	const double StepProgress = Clock->GetSmoothMinuteOfDay() - Clock->GetMinuteOfDay();
-	return MakeSchedule().GetWeights(Clock->GetTotalMinutes() + StepProgress);
+	return MakeSchedule().GetWeights(Clock->GetSmoothTotalMinutes());
 }
 
 TArray<FWeatherPeriod> UWeatherSubsystem::GetForecast(int32 Hours) const

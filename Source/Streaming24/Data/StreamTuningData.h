@@ -88,6 +88,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "12", ClampMax = "24", Units = "Hours"))
 	float SunsetHour = 20.5f;
 
+	//노을이 가시고 완전한 밤하늘이 되는 시각
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "12", ClampMax = "24", Units = "Hours"))
+	float DuskEndHour = 22.f;
+
 	//해가 뜨는 방위 (월드 Yaw)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (Units = "deg"))
 	float SunriseAzimuth = 0.f;
@@ -97,6 +101,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "15", ClampMax = "90", Units = "deg"))
 	float MaxMoonElevation = 45.f;
+
+	//보름에서 다음 보름까지. 첫날 밤이 보름
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "1", Units = "Days"))
+	int32 MoonCycleDays = 12;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
 	FDayPhaseLook MorningLook = { FLinearColor(1.f, 0.82f, 0.62f), 5.f, 1.f, 0.2f };

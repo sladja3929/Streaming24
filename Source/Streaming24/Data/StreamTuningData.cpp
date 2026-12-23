@@ -76,6 +76,12 @@ EDataValidationResult UStreamTuningData::IsDataValid(FDataValidationContext& Con
 		Result = EDataValidationResult::Invalid;
 	}
 
+	if (SunriseHour >= SunsetHour || SunsetHour > DuskEndHour)
+	{
+		Context.AddError(FText::FromString(TEXT("일출 < 일몰 <= 노을이 가시는 시각 순서여야 함")));
+		Result = EDataValidationResult::Invalid;
+	}
+
 	if (Weather.BlockHours <= 0 || 24 % Weather.BlockHours != 0)
 	{
 		Context.AddError(FText::FromString(TEXT("기후를 정하는 간격은 24시간을 나누어떨어지게 해야 계절이 자정에 바뀜")));

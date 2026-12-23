@@ -4,7 +4,6 @@
 
 #if !UE_BUILD_SHIPPING
 #include "Clock/GameClockSubsystem.h"
-#include "Data/StreamSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -12,8 +11,6 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
-#include "Kismet/KismetMaterialLibrary.h"
-#include "Materials/MaterialParameterCollection.h"
 #include "Player/StreamPlayerController.h"
 #include "Scalability.h"
 #include "Styling/CoreStyle.h"
@@ -39,8 +36,8 @@
 
 namespace
 {
-	//UStreamSettings::SeasonCollection(MPC_Season)의 스칼라
-	const FName CloudOverrideName(TEXT("CloudOverride"));
+	//StreamSkyDome.cpp의 강제 값
+	const TCHAR* const CloudOverrideName = TEXT("Stream.CloudOverride");
 
 	//WeatherVisuals.cpp의 강제 값
 	const TCHAR* const PrecipitationOverrideName = TEXT("Stream.PrecipitationOverride");
@@ -70,8 +67,6 @@ namespace
 	private:
 #pragma region "Private Variables"
 		TWeakObjectPtr<APlayerController> Owner;
-
-		TWeakObjectPtr<UMaterialParameterCollection> SeasonCollection;
 #pragma endregion
 
 #pragma region "Private Functions"
@@ -99,16 +94,12 @@ namespace
 		void ForceWeather(TOptional<EStreamWeather> Weather) const;
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
 		void SetQuality(int32 Level) const;
-
-		float GetSeasonValue(FName Parameter) const;
-		void SetSeasonValue(FName Parameter, float Value) const;
 #pragma endregion
 	};
 
 	void SStreamDebugPanel::Construct(const FArguments& InArgs, APlayerController* InOwner)
 	{
 		Owner = InOwner;
-		SeasonCollection = GetDefault<UStreamSettings>()->SeasonCollection.LoadSynchronous();
 
 		//패널 밖을 누른 입력은 게임으로 전달
 		SetVisibility(EVisibility::SelfHitTestInvisible);
@@ -239,7 +230,7 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("배속"), ScaleButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("기후"), WeatherButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("계절"), SeasonButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("구름량"), MakeOverrideSlider([this]() { return GetSeasonValue(CloudOverrideName); }, [this](float Value) { SetSeasonValue(CloudOverrideName, Value); }))]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("구름량"), MakeConsoleSlider(CloudOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("비·눈"), MakeConsoleSlider(PrecipitationOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("젖음"), MakeConsoleSlider(WetnessOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName))]
@@ -448,24 +439,6 @@ namespace
 		Levels.SetFromSingleQualityLevel(Level);
 		Scalability::SetQualityLevels(Levels);
 		DEBUG_LOG(TEXT("그래픽 품질 단계 %d 적용"), Level);
-	}
-
-	float SStreamDebugPanel::GetSeasonValue(FName Parameter) const
-	{
-		if (!Owner.IsValid() || !SeasonCollection.IsValid())
-		{
-			return 0.f;
-		}
-
-		return UKismetMaterialLibrary::GetScalarParameterValue(Owner.Get(), SeasonCollection.Get(), Parameter);
-	}
-
-	void SStreamDebugPanel::SetSeasonValue(FName Parameter, float Value) const
-	{
-		if (Owner.IsValid() && SeasonCollection.IsValid())
-		{
-			UKismetMaterialLibrary::SetScalarParameterValue(Owner.Get(), SeasonCollection.Get(), Parameter, Value);
-		}
 	}
 
 	//포커스가 게임·화면·패널 어디에 있어도 F9를 받도록 Slate 입력 앞단에서 처리

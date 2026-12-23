@@ -91,6 +91,14 @@ struct FWeatherLook
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
 	float SnowAmount = 0.f;
+
+	//하늘에 깔리는 구름의 양. 별과 달도 이만큼 가려짐
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float CloudCoverage = 0.2f;
+
+	//하늘과 구름의 색을 잿빛으로 누르고 해를 가리는 정도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float Overcast = 0.f;
 };
 
 //기후·계절 튜닝 수치. 일정에 관한 값을 바꾸면 이미 지난 기후와 예보도 함께 바뀜
@@ -138,16 +146,16 @@ struct STREAMING24_API FWeatherTuning
 	FWeatherLook ClearLook;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
-	FWeatherLook CloudyLook = { 0.25f, 1.1f, 0.03f, FLinearColor(1.15f, 1.f, 0.88f), 0.f, 0.f };
+	FWeatherLook CloudyLook = { 0.25f, 1.1f, 0.03f, FLinearColor(1.15f, 1.f, 0.88f), 0.f, 0.f, 0.8f, 0.5f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
-	FWeatherLook RainLook = { 0.12f, 1.5f, 0.25f, FLinearColor(2.4f, 1.9f, 1.45f), 1.f, 0.f };
+	FWeatherLook RainLook = { 0.12f, 1.5f, 0.25f, FLinearColor(2.4f, 1.9f, 1.45f), 1.f, 0.f, 1.f, 0.8f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
-	FWeatherLook SnowLook = { 0.2f, 1.6f, 0.35f, FLinearColor(3.2f, 2.6f, 2.1f), 0.f, 1.f };
+	FWeatherLook SnowLook = { 0.2f, 1.6f, 0.35f, FLinearColor(3.2f, 2.6f, 2.1f), 0.f, 1.f, 0.9f, 0.7f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look")
-	FWeatherLook FogLook = { 0.4f, 2.f, 1.4f, FLinearColor(4.f, 3.2f, 2.5f), 0.f, 0.f };
+	FWeatherLook FogLook = { 0.4f, 2.f, 1.4f, FLinearColor(4.f, 3.2f, 2.5f), 0.f, 0.f, 0.6f, 0.4f };
 
 	//밤에는 LightScale이 이 값보다 작아도 달빛을 이만큼 남김. 캄캄해서 길을 못 찾는 것을 막음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))

@@ -6,3 +6,4 @@
 - [그래픽 단계 검수 점검점](scalability-review-checks.md) — MipBias는 예산 초과 시 상한, 에디터에서는 무시됨, 성능 표의 측정 조건 확인
 - [기후 검수 점검점](weather-review-checks.md) — ShelterRect 중복 상수, 강제 콘솔 변수 잔존, 안개 농도 계산, 패널 테스트 색인
 - [에디터 도구 검수 점검점](editor-tooling-review-checks.md) — GUS 복원 어긋남, 토글 명령, 예제 코드 분기, 하드코딩 좌표, 지형 산출물 재현
+- [하늘 돔 검수 점검점](sky-dome-review-checks.md) — 해 원반은 0.2배로도 안 가려짐, 0.05초 갱신 간격, 별·달 곡선의 0 구간

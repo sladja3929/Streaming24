@@ -53,7 +53,7 @@
 | `Environment/Nature/Meshes·Materials·Textures` | 나무·덤불·고사리·바위·풀 (Frostscape에서 쓰는 것만) |
 | `Environment/Foliage` | 폴리지 타입 `FT_*` (컬 거리·밀도·그림자 설정이 여기 있음) |
 | `Environment/Landscape` | 지형 머티리얼, 레이어 정보, 풀 타입 |
-| `Environment/Sky` | 하늘 구동 BP·곡선, `GoodSky/`(Good SKY V3), `Textures/`(달·별) |
+| `Environment/Sky` | 하늘 돔 `BP_StreamSkyDome`(C++ `AStreamSkyDome`), `MI_Sky`, 색 곡선 `Curves/`, `GoodSky/`(Good SKY V3), `Textures/`(달·별) |
 | `Environment/Materials` | 여러 머티리얼이 함께 쓰는 것 (`MPC_Season`, `MPC_GlobalWind`, `MF_Wetness`) |
 | `Environment/Yard`, `Environment/House` | 울타리·대문, 집 |
 

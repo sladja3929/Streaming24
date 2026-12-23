@@ -69,6 +69,9 @@ public:
 	//스텝 사이 진행분까지 포함한 하루 중 분. 하늘처럼 부드럽게 움직이는 표현용
 	float GetSmoothMinuteOfDay() const { return GetMinuteOfDay() + StepProgress; }
 
+	//스텝 사이 진행분까지 포함한 전체 분
+	double GetSmoothTotalMinutes() const { return static_cast<double>(TotalMinutes) + StepProgress; }
+
 	UFUNCTION(BlueprintPure, Category = "Clock")
 	EDayPhase GetPhase() const { return CurrentPhase; }
 

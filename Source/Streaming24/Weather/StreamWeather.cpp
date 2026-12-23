@@ -86,7 +86,7 @@ const FWeatherLook& FWeatherTuning::GetLook(EStreamWeather Weather) const
 
 FWeatherLook FWeatherTuning::GetBlendedLook(const FWeatherWeights& Weights) const
 {
-	FWeatherLook Result{ 0.f, 0.f, 0.f, FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f, 0.f };
+	FWeatherLook Result{ 0.f, 0.f, 0.f, FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f, 0.f, 0.f, 0.f };
 
 	for (int32 Index = 0; Index < StreamWeather::WeatherCount; ++Index)
 	{
@@ -98,6 +98,8 @@ FWeatherLook FWeatherTuning::GetBlendedLook(const FWeatherWeights& Weights) cons
 		Result.FogTint += Look.FogTint * Weights[Weather];
 		Result.RainAmount += Look.RainAmount * Weights[Weather];
 		Result.SnowAmount += Look.SnowAmount * Weights[Weather];
+		Result.CloudCoverage += Look.CloudCoverage * Weights[Weather];
+		Result.Overcast += Look.Overcast * Weights[Weather];
 	}
 
 	return Result;

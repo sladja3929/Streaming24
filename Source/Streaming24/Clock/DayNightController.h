@@ -9,9 +9,9 @@
 class ADirectionalLight;
 class AExponentialHeightFog;
 class ASkyLight;
-struct FDayPhaseLook;
+class AStreamSkyDome;
 
-//게임 시각과 기후에 맞춰 레벨의 태양, 스카이 라이트, 안개를 조절. 밤에는 같은 라이트를 달빛으로 사용
+//게임 시각과 기후에 맞춰 레벨의 태양, 스카이 라이트, 안개, 하늘 돔을 조절. 밤에는 같은 라이트를 달빛으로 사용
 UCLASS()
 class STREAMING24_API ADayNightController : public AActor
 {
@@ -36,6 +36,10 @@ protected:
 	//지정하지 않으면 안개는 레벨 설정 그대로 유지
 	UPROPERTY(EditInstanceOnly, Category = "Sky")
 	TObjectPtr<AExponentialHeightFog> Fog;
+
+	//지정하지 않으면 하늘 돔은 바뀌지 않음
+	UPROPERTY(EditInstanceOnly, Category = "Sky")
+	TObjectPtr<AStreamSkyDome> SkyDome;
 #pragma endregion
 
 #pragma region "Protected Functions"

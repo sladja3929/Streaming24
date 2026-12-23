@@ -123,7 +123,8 @@ void UBroadcastViewSubsystem::Open()
 	Component->bCaptureOnMovement = false;
 	//캡처 사이에도 그림자 캐시를 재사용
 	Component->bAlwaysPersistRenderingState = true;
-	Component->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	//톤 커브만 적용한 선형 값을 담음. FinalColorLDR은 선형 타깃에 2.2 제곱 후 sRGB로 바꿔 담아 어두운 곳이 까맣게 눌림
+	Component->CaptureSource = ESceneCaptureSource::SCS_FinalToneCurveHDR;
 
 	//작고 드문드문 갱신되는 화면이라 이전 프레임을 쌓는 기능과 비싼 간접광·화면 공간 효과를 뺌
 	FEngineShowFlags& ShowFlags = Component->ShowFlags;

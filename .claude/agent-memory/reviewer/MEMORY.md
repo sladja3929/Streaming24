@@ -8,3 +8,4 @@
 - [에디터 도구 검수 점검점](editor-tooling-review-checks.md) — GUS 복원 어긋남, 토글 명령, 예제 코드 분기, 하드코딩 좌표, 지형 산출물 재현
 - [하늘 돔 검수 점검점](sky-dome-review-checks.md) — 해 원반은 0.2배로도 안 가려짐, 0.05초 갱신 간격, 별·달 곡선의 0 구간
 - [장면 캡처·클립 검수 점검점](scene-capture-review-checks.md) — 저빈도 캡처의 노출 지연, Salt XOR 난수 겹침, 스텝 루프 안 액터 생성
+- [텍스처 재생성 검수 점검점](texture-regen-review-checks.md) — FileMD5 대조·픽셀 재현 확인, 젖음·눈 미검증, 실내로 번지는 Trim

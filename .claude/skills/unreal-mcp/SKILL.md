@@ -170,7 +170,7 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
   -ListModes의 Wireframe·ShaderComplexity·LightComplexity 등 진단 모드로도 찍을 수 있다
 -결과 image.data는 base64 PNG다(수 MB). execute_python 안에서 호출해 파일로 저장하고 경로만 반환한다:
   `r = await call_tool('SceneCaptureToolset.SceneCaptureToolset.CaptureActiveEditorView', mode='Lit', options={})` → `open(경로, 'wb').write(base64.b64decode(r['image']['data']))`
-  -저장 위치는 scratchpad나 collab/. 크면 이 스킬의 scripts/shrink.ps1(-Src 원본 -Dst 결과.jpg [-W 폭])로 축소해서 본다
+  -저장 위치는 scratchpad나 WorkData/<작업 이름>/(git 미추적). 사용자에게 직접 보여 줄 것만 collab/에 둔다. 크면 이 스킬의 scripts/shrink.ps1(-Src 원본 -Dst 결과.jpg [-W 폭])로 축소해서 본다
   -타이틀 배경 같은 깨끗한 장면 이미지는 CaptureActiveEditorView로 찍는다 (5.8 CaptureViewport는 아이콘·볼륨 와이어·축 기즈모가 찍혀 잘라내야 했음)
 -EditorToolset.EditorAppToolset.CaptureEditorImage는 에디터 창 전체를 약 1280×700으로 축소해 찍는다. 에디터 UI 확인용으로만 쓴다. 특정 창·위젯은 SlateInspectorToolset.Screenshot(ref)로 찍을 수 있다
 

@@ -23,7 +23,7 @@ import ue5kit as k  # noqa: E402
 
 ASSET = "House"
 EXPORT = f"{k.EXPORT_DIR}/{ASSET}"
-PREVIEW = f"{ROOT}/collab/House"
+PREVIEW = f"{ROOT}/WorkData/House"
 
 # ------------------------------------------------------------------ dimensions
 ZF = 0.30            # finished floor

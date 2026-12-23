@@ -5,7 +5,7 @@
 에셋: Sofa PCDesk AquariumStand WoodStove KitchenCounter Fridge (생략하면 전부)
 치수는 collab/House/House_정리.md 배치 표 기준. 가구 정면은 -Y(주방 카운터만 집 좌표 방향 그대로).
 산출물: ArtSource/Export/<Name>/SM_<Name>.fbx + T_<Name>_BC/_N/_ORM.png, ArtSource/Blender/<Name>.blend,
-미리보기 collab/House/furniture/<Name>.png
+미리보기 WorkData/House/furniture/<Name>.png
 """
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector, Matrix
@@ -13,7 +13,7 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, "D:/unreal/Streaming24/.claude/skills/blender-asset/scripts")
 import ue5kit as k
 
-PREVIEW_DIR = "D:/unreal/Streaming24/collab/House/furniture"
+PREVIEW_DIR = "D:/unreal/Streaming24/WorkData/House/furniture"
 COLLISION_JSON = "D:/unreal/Streaming24/ArtSource/Export/Furniture_collision.json"
 NOCOL = set()                                            #콜리전을 만들지 않는 에셋 (전등)
 AX = {"Z": Matrix.Identity(4), "X": Matrix.Rotation(math.radians(90), 4, "Y"),

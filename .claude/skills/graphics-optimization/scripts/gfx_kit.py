@@ -7,7 +7,7 @@
 PIE 안에서 (내가 띄운 PIE에서만. 끝나면 k['restore']() 뒤 StopPIE)
     started = await k['ensure_pie'](call_tool)             #False면 남의 PIE다. 아래를 실행하지 않는다(StopPIE도)
     k['clear_day']()                                      #13:00 맑음, 시계 정지
-    r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/collab/Environment/shots/', prefix='perf9')
+    r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/WorkData/Environment/shots/', prefix='perf9')
     k['look']((x, y, z), (pitch, yaw, roll)); await k['shot'](call_tool, 경로)
     k['cmd']('foliage.ForceLOD 0')                         #폴리지 LOD 강제. 끝나면 -1
     f = k['find_instance']('SM_Hemlock_A', 820, -2440)     #폴리지 인스턴스 하나 찾기

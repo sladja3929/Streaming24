@@ -15,7 +15,12 @@ UE5 1인 개발 인디 게임: 24시간 앰비언트 라이브 채널(로파이 
 
 ## 폴더
 - `ArtSource/`: 아트 원본(.blend)과 내보낸 FBX·텍스처. UE `Content/`에 바로 넣지 않고 임포트한다.
-- `collab/`: 소통용 파일(plan/result, 작업 정리 md, 스크린샷, log/txt)과 개인 문서. git에 올리지 않는다. 사용자가 이미지·로그를 언급하면 여기서 먼저 찾고, 사용자용 정리 문서도 여기에 만든다.
+- `collab/`: 사용자와 Claude의 소통 창구로만 쓴다. 기획서·플랜·결정사항·작업 정리 md와, 서로 보여 주려고 주고받는 스크린샷·로그만 둔다. git에 올리지 않는다. 사용자가 이미지·로그를 언급하면 여기서 먼저 찾고, 사용자용 정리 문서도 여기에 만든다. 작업 산출물(스크립트, 측정 json, 확인 캡처, 미리보기 렌더)은 두지 않는다.
+- `WorkData/`: 작업 파일. git에 올리지 않는다. 주제별 하위 폴더로 나누고, 새 작업은 폴더를 새로 만든다
+  - `Environment/`: `tools/`(에디터용 스크립트·덤프·측정 json), `shots/`(PIE·레벨 캡처), `yard/`(마당 소품 렌더)
+  - `House/`: 집·가구 미리보기 렌더와 평면도, UE 확인 캡처
+  - `UI/`: UI 위젯 생성·테스트 스크립트
+  - `MCP/`: Blender MCP 애드온, MCP 점검 캡처
 - `.claude/skills/`: 프로젝트 스킬 / `.claude/agents/`: reviewer·developer / `.claude/hooks/`: 컨벤션 검사 훅, 에디터 종료 확인 훅
 - UE 프로젝트: 저장소 루트의 `Streaming24.uproject` (UE 5.9). 모듈: `Streaming24`(게임 런타임), `Streaming24Editor`(에디터 전용, MCP 툴셋용 스크립트 라이브러리 UStreaming24*Library)
 - MCP 환경: ActionPractice 5.9 설정 기준 (`.uproject` 툴세트 플러그인, `Config/DefaultEditorPerProjectUserSettings.ini` 자동 시작, `Content/Python/ap_toolset` 프로젝트 툴세트)

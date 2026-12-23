@@ -35,7 +35,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 - **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수를 늘리면 측정한다
 - **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
-  - 다시 뿌리는 도구: `collab/Environment/tools/apply_terrain.py`의 `await g['foliage'](call_tool, keys=['Hemlock_A_Yard', ...])` → `g['save']()`. 내보낸 파일이 있는 종류만 다시 뿌리므로, 어떤 종류의 마지막 인스턴스를 빼면 그 파일이 생기지 않아 레벨에 옛 인스턴스가 남는다. 그때는 빈 목록 파일로 한 번 뿌려 비운다
+  - 다시 뿌리는 도구: `WorkData/Environment/tools/apply_terrain.py`의 `await g['foliage'](call_tool, keys=['Hemlock_A_Yard', ...])` → `g['save']()`. 내보낸 파일이 있는 종류만 다시 뿌리므로, 어떤 종류의 마지막 인스턴스를 빼면 그 파일이 생기지 않아 레벨에 옛 인스턴스가 남는다. 그때는 빈 목록 파일로 한 번 뿌려 비운다
 - **플레이어가 닿는 곳의 나무**: 숲의 폴리지 타입(`_Near`, `_Far`)은 충돌이 없다. 울타리 안에 놓는 나무는 `_Yard` 폴리지 타입(BlockAll)을 쓴다. 지금 있는 것은 헴록 A·E뿐이다. 다른 수종을 울타리 안에 놓으려면 그 수종의 `FT_<종류>_Near`를 `FT_<종류>_Yard`로 복제해 충돌 프로파일을 BlockAll로 바꾼 뒤 뿌린다
 - **새 레벨**: World Settings의 Allow Masked Materials를 끈다(레벨마다 있는 설정이고 퍼시스턴트 레벨 값이 쓰인다)
 - **디버그로 조작할 값**이 생기면 F9 패널에 줄을 추가한다(CLAUDE.md "디버그 패널")
@@ -51,7 +51,7 @@ started = await k['ensure_pie'](call_tool)      #False면 사용자나 다른 �
 if started:                                     #남의 PIE에서는 재지도 끄지도 않는다
     try:
         k['clear_day']()                        #13:00 맑음, 시계 정지
-        r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/collab/Environment/shots/', prefix='이름')
+        r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/WorkData/Environment/shots/', prefix='이름')
     finally:
         await call_tool('EditorToolset.EditorAppToolset.StopPIE')
 ```

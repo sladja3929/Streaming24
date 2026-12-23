@@ -95,6 +95,9 @@ log.txt
 # Claude Code 소통용 파일 (계획/결과/로그/스크린샷)
 collab/
 
+# 작업 파일 (보조 스크립트·측정 데이터·확인 캡처·미리보기 렌더)
+/WorkData/
+
 # Blender 백업·Python 캐시
 *.blend1
 __pycache__/

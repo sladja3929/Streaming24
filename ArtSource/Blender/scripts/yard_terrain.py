@@ -15,7 +15,7 @@
   fence.json                 대문 위치, 기둥 좌표, 조각 수 요약
   layout.json                모닥불·대문·길 위치 (UE 반영 스크립트가 읽음)
   preview.png                높이·레이어·나무 위치 확인용
-UE 반영은 collab/Environment/tools/apply_terrain.py (ap_toolset LevelEditTools 사용).
+UE 반영은 WorkData/Environment/tools/apply_terrain.py (ap_toolset LevelEditTools 사용).
 """
 import json
 import math

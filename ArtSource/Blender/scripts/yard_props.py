@@ -24,7 +24,7 @@ GAP = 2.0                                                #키트 안에서 조�
 SPAN = 2.4
 RAIL_LEN = SPAN + 0.46
 BURY = 0.3
-PREVIEW_DIR = "D:/unreal/Streaming24/collab/Environment/yard"
+PREVIEW_DIR = "D:/unreal/Streaming24/WorkData/Environment/yard"
 ROT_Z = Matrix.Rotation(math.radians(-90), 4, "Y")       #X 방향 통나무를 세움
 
 

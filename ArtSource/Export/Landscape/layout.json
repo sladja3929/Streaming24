@@ -1,0 +1,37 @@
+{
+ "campfire_ue": [
+  890.0,
+  -2000.0
+ ],
+ "gate_ue": [
+  600.2,
+  1385.5
+ ],
+ "lane_ue_at_gate": [
+  760.2,
+  2696.1
+ ],
+ "fence_bounds_ue": [
+  -1123,
+  2454,
+  -2921,
+  1390
+ ],
+ "fence_count": 52,
+ "terrain_outline_scale": 0.99811,
+ "feeder_ue": [
+  1250.0,
+  450.0
+ ],
+ "telescope_ue": [
+  1350.0,
+  -890.0
+ ],
+ "fixed_trees_ue": [
+  [
+   820.0,
+   -2440.0,
+   "Hemlock_A"
+  ]
+ ]
+}

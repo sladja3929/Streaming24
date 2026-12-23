@@ -12,6 +12,19 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|TaskStop|mcp__unreal-mcp__call_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/editor-close-guard.js\"",
+            "timeout": 15,
+            "statusMessage": "에디터 종료 확인"
+          }
+        ]
+      }
     ]
   }
 }

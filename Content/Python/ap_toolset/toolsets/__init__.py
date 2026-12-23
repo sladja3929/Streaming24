@@ -6,6 +6,7 @@ from ap_toolset.toolsets import anim_montage
 from ap_toolset.toolsets import asset_maintenance
 from ap_toolset.toolsets import audio
 from ap_toolset.toolsets import blueprint_defaults
+from ap_toolset.toolsets import editor_session
 from ap_toolset.toolsets import level_edit
 from ap_toolset.toolsets import retarget
 from ap_toolset.toolsets import state_tree_compile
@@ -18,6 +19,7 @@ registration = Registration([
     asset_maintenance.AssetMaintenanceTools,
     audio.AudioTools,
     blueprint_defaults.BlueprintDefaultsTools,
+    editor_session.EditorSessionTools,
     level_edit.LevelEditTools,
     retarget.RetargetTools,
     state_tree_compile.StateTreeCompileTools,

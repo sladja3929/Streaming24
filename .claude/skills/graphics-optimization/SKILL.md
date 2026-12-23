@@ -1,0 +1,92 @@
+---
+name: graphics-optimization
+description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LOD·폴백 메시, 그래픽 단계(Config/DefaultScalability.ini), 식생·폴리지, 조명·그림자·후처리 비용, 텍스처 스트리밍, GPU 시간·VRAM 측정, 단계별 화면 비교를 다루거나 새 메시·식생·이펙트·레벨을 들일 때 먼저 읽는다.
+---
+
+#그래픽·최적화 작업 절차
+
+기준 값(LOD 단계 수, 컬 거리, 밀도, 텍스처 규칙)은 `docs/ArtGuide.md` "최적화와 그래픽 설정"이 원본이다. 이 문서는 그 기준을 **어기지 않고 바꾸는 절차**와 실제로 겪은 함정이다.
+에디터·MCP 공통 규칙은 `unreal-mcp` 스킬을 따른다.
+목표: 낮음 단계에서 저사양 PC도 원활히 돌아간다. 인디 게임이라 초고사양 전용 기능(하드웨어 레이트레이싱 등)은 쓰지 않는다.
+
+##지금 걸려 있는 설정 (바꾸기 전에 왜 그런지 확인)
+| 설정 | 값 | 위치 | 이유 |
+|---|---|---|---|
+| 마스크 재질의 Nanite | 끔 | `Main` 레벨 World Settings > Nanite > Allow Masked Materials | 알파로 잘라내는 잎을 Nanite로 그리면 화면을 덮는 픽셀만큼 비용이 든다(에픽 숲 80 → 19 ms). 잎이 든 식생은 모든 단계에서 폴백 메시(LOD0) + LOD로 그린다 |
+| `r.Nanite.AllowMaskedMaterials` | 1 (건드리지 않음) | 전역 | 0이면 컴포넌트의 Force Nanite For Masked까지 막혀 마스크 재질 방송 소품을 Nanite로 그릴 수 없다 |
+| `r.Nanite` | 낮음·중간 0, 높음·에픽 1 | `Config/DefaultScalability.ini` `[FoliageQuality@N]` | 낮은 단계에서는 불투명 Nanite 메시(집, 바위)도 폴백 + LOD로 그린다 |
+| 식생 Shape Preservation | 나무·덤불 None, 고사리 Preserve Area | 메시의 Nanite 설정 | Preserve Area는 폴백 메시의 가는 가지를 굵은 덩어리로 부풀린다. 가지 재질이 없는 메시에만 쓴다 |
+| 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
+| Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
+| 집 외피 Fallback Target | Relative Error 0 | `SM_House_*` | 자동 단순화 폴백은 창틀·문틀을 비튼다 |
+
+방송 카메라가 가까이 찍는 소품: 불투명 메시는 Nanite를 켜면 높음·에픽에서 그대로 Nanite로 그려진다. 마스크 재질이 든 소품만 그 스태틱 메시 컴포넌트의 Force Nanite For Masked를 켠다(높음·에픽에서만 적용되니 LOD도 넣는다). 뼈대 메시와 반투명 재질은 Nanite로 그려지지 않는다.
+
+##작업 전에
+1. 바꾸려는 것이 어느 그래픽 단계에 영향을 주는지 적는다. 무거운 기능을 새로 넣으면 낮은 단계에서 끄거나 줄이는 값을 **같은 작업에서** `Config/DefaultScalability.ini`에 넣는다
+2. 바꾸기 **전** 상태를 먼저 재고 찍는다(아래 "측정", "화면 확인"). 바꾼 뒤에만 찍으면 원래 있던 결함인지 내가 만든 것인지 가릴 수 없다
+3. 콘솔 변수의 뜻이 확실하지 않으면 엔진 소스(`C:/Epic Games/UE_5.9/Engine/Source`)에서 그 변수를 읽는 코드를 찾아 확인한다. 이름만 보고 넣지 않는다(위 표의 전역 변수가 그렇게 들어갔다가 빠졌다)
+4. 팩 에셋의 설정을 바꾸는 스크립트를 다시 돌리기 전에, 그 스크립트가 지금 기준과 다른 옛 값을 되돌려 넣지 않는지 읽는다
+
+##새로 들일 때
+- **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상. 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
+- **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. `set_lods`는 `gfx_kit.py`로 옮긴 뒤 아직 실행해 보지 않았다. 처음 쓸 때 결과의 LOD별 삼각형 수를 `audit`으로 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
+- **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만
+- **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지
+- **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수를 늘리면 측정한다
+- **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
+  - 다시 뿌리는 도구: `collab/Environment/tools/apply_terrain.py`의 `await g['foliage'](call_tool, keys=['Hemlock_A_Yard', ...])` → `g['save']()`. 내보낸 파일이 있는 종류만 다시 뿌리므로, 어떤 종류의 마지막 인스턴스를 빼면 그 파일이 생기지 않아 레벨에 옛 인스턴스가 남는다. 그때는 빈 목록 파일로 한 번 뿌려 비운다
+- **플레이어가 닿는 곳의 나무**: 숲의 폴리지 타입(`_Near`, `_Far`)은 충돌이 없다. 울타리 안에 놓는 나무는 `_Yard` 폴리지 타입(BlockAll)을 쓴다. 지금 있는 것은 헴록 A·E뿐이다. 다른 수종을 울타리 안에 놓으려면 그 수종의 `FT_<종류>_Near`를 `FT_<종류>_Yard`로 복제해 충돌 프로파일을 BlockAll로 바꾼 뒤 뿌린다
+- **새 레벨**: World Settings의 Allow Masked Materials를 끈다(레벨마다 있는 설정이고 퍼시스턴트 레벨 값이 쓰인다)
+- **디버그로 조작할 값**이 생기면 F9 패널에 줄을 추가한다(CLAUDE.md "디버그 패널")
+
+##측정
+도구: `.claude/skills/graphics-optimization/scripts/gfx_kit.py` (머리말에 사용법). 내가 띄운 PIE 안에서 그래픽 단계를 있는 그대로 적용해 시점별 GPU 시간·VRAM과 그 단계의 콘솔 변수 값을 잰다.
+
+```python
+k = {}
+exec(compile(open('D:/unreal/Streaming24/.claude/skills/graphics-optimization/scripts/gfx_kit.py', encoding='utf-8').read(), 'gfx_kit', 'exec'), k)
+started = await k['ensure_pie'](call_tool)      #False면 사용자나 다른 세션이 띄운 PIE다
+
+if started:                                     #남의 PIE에서는 재지도 끄지도 않는다
+    try:
+        k['clear_day']()                        #13:00 맑음, 시계 정지
+        r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/collab/Environment/shots/', prefix='이름')
+    finally:
+        await call_tool('EditorToolset.EditorAppToolset.StopPIE')
+```
+
+- 조건을 맞춘다: 같은 시점(`VIEWS`), 13:00 맑음, 시계 정지, 해상도 배율 100%. 결과의 `viewport`(PIE 화면 크기)가 다르면 수치를 비교하지 않는다. 에디터 창 크기가 바뀌어도 달라진다
+- 비교는 **같은 PIE 세션에서 전·후를 이어서** 잰 것만 믿는다(콘솔 변수, 폴리지 인스턴스처럼 PIE 안에서 바꿀 수 있는 것). 다른 날, 다른 창 크기의 값과 나란히 놓지 않는다
+- 에셋 변경(LOD, Nanite 설정, 머티리얼)은 PIE를 끄고 해야 하므로 같은 PIE 세션으로 잴 수 없다. 같은 에디터·같은 창 크기에서 PIE를 다시 켜서 재고, **바꾼 것이 보이지 않는 시점을 함께 재서** 세션 사이 편차를 확인한다. 그 시점의 차이보다 작은 변화는 변화라고 쓰지 않는다
+- `profile`은 `Saved/Profiling/CSV/`에 새로 생긴 파일만 읽고 지운다. 캡처(`shot`, `measure`)는 기본이 화면 폭 그대로다. 줄여서 찍은 것으로 화면 품질을 판단하지 않는다
+- 콘솔로 한 번 넣은 변수(`r.Nanite 0` 등)는 그 에디터 세션에서 그래픽 단계가 다시 바꾸지 못한다. 단계별 자연 상태를 먼저 재고, 콘솔로 강제한 뒤에는 에디터를 다시 띄운다
+- 에디터 PIE에서는 텍스처 밉 편향과 VRAM 제한이 적용되지 않는다. 텍스처 단계는 패키지 빌드나 `-game` 실행에서 `stat streaming`으로 본다
+- 낮음 단계의 실제 체감은 해상도 배율까지 내린 값이다. 저사양 실기 측정은 아직 없다(이 PC의 수치로 저사양을 단정하지 않는다)
+- 측정값을 문서에 적을 때는 조건(창 크기, 단계, 시점, 날짜)을 같이 적는다
+- 기후는 게임이 자동으로 바꾼다. 재거나 찍기 전에 `clear_day()`로 고정하고(맑음, 13:00, 시계 정지) 캡처 위쪽 상태 줄의 "(정지)"와 기후를 확인한다. 콘솔 `Stream.PauseClock`은 토글이라 직접 쓰지 않는다(`clear_day`는 시계 서브시스템에 정지를 건다). 그래픽 단계는 콘솔 `sg.*`가 아니라 `write_levels`(게임 설정 경유, F9 패널 버튼과 같은 길)로 바꾼다
+- 폴리지 인스턴스 하나의 비용은 PIE 안에서 그 인스턴스를 뺐다 넣으며 잰다: `k['find_instance'](메시 이름, x, y)` → `await k['instance_cost'](찾은 것, 시점)`. 단계를 고정한 채 PIE 월드의 인스턴스만 번갈아 빼고 넣으며 여러 번 잰다(레벨은 바뀌지 않는다). 단계를 돌려 가며 한 번씩 잰 값은 같은 조건에서도 몇 ms씩 흔들려 한 그루 차이를 가리지 못했다. 배치 후보를 화면으로 고를 때도 같은 방법을 쓴다
+- 에디터 하나를 여러 세션이 함께 쓴다. `ensure_pie`가 False를 돌려주면 다른 세션이나 사용자의 PIE다. 재지 않고 기다린다(`unreal-mcp` 스킬 "에디터 실행·종료와 빌드")
+
+##화면 확인
+- 단계마다 본다: 낮음·중간·높음·에픽. 높은 단계만 보고 끝내지 않는다. 낮음·중간은 `r.Nanite=0`이라 다른 메시가 그려진다
+- **축소한 모음 이미지로 "차이 없음"이라고 쓰지 않는다.** 원본을 확대해서 보고, 바꾼 대상 바로 앞(수 m)에서 한 장 더 찍는다. 나무 옆 30 cm짜리 덩어리는 1280 폭 전경에서 몇 픽셀이다
+- 폴리지 LOD는 `foliage.ForceLOD N`(끝나면 `-1`)으로 하나씩 강제해 찍는다. 어느 LOD의 문제인지 바로 갈린다
+- Nanite로 그려지는지는 `SceneCaptureToolset.CaptureActiveEditorView(mode='VisualizeNanite', options={})`로 본다. 에디터 뷰포트의 `r.Nanite`가 1일 때만 쓸 수 있다(에디터 식생 단계가 낮음·중간이면 0)
+- 스태틱 메시 에디터 미리보기는 레벨 설정을 타지 않아 잎이 Nanite로 보인다. 폴백 메시는 `Main` 레벨에서 확인한다
+- 수치로 볼 때: `k['audit'](경로들)`이 LOD별·재질 칸별 삼각형 수와 면적을 낸다. 재질 칸 하나의 삼각형이 늘었는데 면적이 크게 줄거나 늘면 그 칸을 화면에서 확인한다
+- `k['nanite_masked_report']()`: 레벨의 Nanite 메시 중 마스크 재질이 든 것, LOD 체인 유무, 강제로 켠 컴포넌트
+
+##겪은 함정
+- 재질 칸 이름을 확인하지 않고 "잎뿐인 메시"라고 판단했다가 틀렸다(덤불에 `Bark` 칸이 있었다). 메시의 성격은 `mesh_info`의 `slots`로 확인한다
+- Nanite 설정(Shape Preservation, Fallback Target)을 바꾸면 폴백과 그 아래 LOD가 전부 다시 만들어지고, 그 메시를 쓰는 폴리지 액터 패키지도 변경 표시된다. 메시와 함께 저장한다(외부 액터 패키지는 `AssetToolset.SaveAsset`이 아니라 `EditorLoadingAndSavingUtils.save_packages`)
+- 메시에서 Nanite를 끄면 LOD0이 원본(나무 13~22만 삼각형)이 된다. 식생을 Nanite에서 빼려고 메시 설정을 끄지 않는다
+- 낮은 단계만 폴백으로 그리던 때의 결함이, 높은 단계까지 폴백으로 바꾸면 모든 단계에 드러난다. 그리는 경로를 바꾸면 그 경로의 메시를 처음 보는 것처럼 확인한다
+- `-RenderOffScreen`(창 없는 에디터)은 PIE 화면 크기가 달라 수치를 창 있는 실행과 비교할 수 없다. 에디터는 창으로 띄운다(사용자 결정)
+- PIE 중에는 에셋 로드·수정이 되지 않는다(`load_asset`이 None). 에셋 수정은 PIE를 끄고 한다
+
+##끝낼 때
+- 기준이 바뀌었으면 `docs/ArtGuide.md` "최적화와 그래픽 설정"과 이 문서의 표를 같은 작업에서 고친다. 스케일 설정 파일의 주석도 실제 동작과 맞춘다
+- 옛 방식을 되돌려 넣는 스크립트·주석이 남지 않았는지 찾는다(`Grep`으로 바꾼 설정 이름 검색)
+- reviewer 프롬프트의 변경 목록에 바뀐 에셋과 전·후 캡처 경로를 넣는다. 캡처는 원본을 확대해서 보라고 적는다
+- 확인하지 못한 것(걷는 중 LOD 전환, 저사양 실기, 패키지 빌드)은 보고에 그대로 적는다

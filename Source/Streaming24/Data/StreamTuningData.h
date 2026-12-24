@@ -86,6 +86,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "1", Units = "Hours"))
 	float MaxAwakeHours = 16.f;
 
+	//상한까지 이 시간만큼 남았을 때부터 화면이 점점 흐려짐. 0이면 흐려지지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "0", Units = "Hours"))
+	float DrowsyHours = 2.f;
+
+	//잠들 때 화면이 어두워지는 현실 시간. 이 동안 게임 시간은 멈춤
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "0.1", Units = "s"))
+	float FallAsleepSeconds = 1.5f;
+
+	//수면 한 번을 빠르게 진행하는 현실 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "0.1", Units = "s"))
+	float SleepRealSeconds = 4.f;
+
+	//리포트를 닫은 뒤 화면이 밝아지는 현실 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "0.1", Units = "s"))
+	float WakeFadeSeconds = 1.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
 	double NewGameMoney = 0.0;
 

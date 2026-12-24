@@ -60,6 +60,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Source->Purchases.Add(TEXT("Item"), 2);
 	Source->bGoalReached = true;
 	Source->WeatherSeed = -987654321;
+	Source->WakeMinutes = 12000;
 
 	//사용자의 저장 슬롯을 건드리지 않도록 메모리에서 왕복
 	TArray<uint8> Bytes;
@@ -90,6 +91,35 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
 	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);
+	TestEqual(TEXT("깨어난 시각"), Loaded->GetWakeMinutes(), 12000);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamSaveGameWakeTest, "Streaming24.Progress.LoadBeforeSleep", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FStreamSaveGameWakeTest::RunTest(const FString& Parameters)
+{
+	//기본값과 같은 프로퍼티는 저장 파일에 쓰이지 않으므로 깨어난 시각이 없는 이전 저장과 같은 데이터가 됨
+	UStreamSaveGame* Source = NewObject<UStreamSaveGame>();
+	Source->Version = UStreamSaveGame::CurrentVersion;
+	Source->TotalMinutes = 5000;
+
+	TArray<uint8> Bytes;
+	TestTrue(TEXT("직렬화"), UGameplayStatics::SaveGameToMemory(Source, Bytes));
+	UStreamSaveGame* Loaded = Cast<UStreamSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+
+	if (!TestNotNull(TEXT("역직렬화"), Loaded))
+	{
+		return false;
+	}
+
+	TestEqual(TEXT("저장한 시각에 깨어난 것으로 봄"), Loaded->GetWakeMinutes(), 5000);
+
+	Loaded->WakeMinutes = 6000;
+	TestEqual(TEXT("저장한 시각보다 늦을 수 없음"), Loaded->GetWakeMinutes(), 5000);
+
+	Loaded->WakeMinutes = 0;
+	TestEqual(TEXT("0시에 깨어난 기록은 그대로 사용"), Loaded->GetWakeMinutes(), 0);
 	return true;
 }
 

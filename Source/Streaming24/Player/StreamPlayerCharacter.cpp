@@ -2,8 +2,12 @@
 
 #include "Player/StreamPlayerCharacter.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Clock/GameClockSubsystem.h"
 #include "Components/CapsuleComponent.h"
+#include "Data/StreamTuningData.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -13,7 +17,10 @@
 #include "Interaction/InteractionComponent.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerController.h"
+#include "Sleep/SleepSubsystem.h"
+#include "UI/DrowsinessWidget.h"
 #include "UI/PipHandheldWidget.h"
+#include "UI/SleepScreenWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -57,11 +64,34 @@ void AStreamPlayerCharacter::PostInitializeComponents()
 	CarryComponent->SetCarryAnchor(CarryAnchor);
 }
 
+void AStreamPlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>())
+	{
+		Sleep->OnSleepStarted.AddUObject(this, &AStreamPlayerCharacter::HandleSleepStarted);
+		Sleep->OnReportReady.AddUObject(this, &AStreamPlayerCharacter::HandleSleepReportReady);
+		Sleep->OnSleepEnded.AddUObject(this, &AStreamPlayerCharacter::HandleSleepEnded);
+	}
+}
+
 void AStreamPlayerCharacter::NotifyControllerChanged()
 {
 	Super::NotifyControllerChanged();
 
-	const APlayerController* PlayerController = Cast<APlayerController>(Controller);
+	APlayerController* PlayerController = Cast<APlayerController>(Controller);
+
+	if (PlayerController && PlayerController->IsLocalController() && DrowsinessClass && !Drowsiness)
+	{
+		Drowsiness = CreateWidget<UDrowsinessWidget>(PlayerController, DrowsinessClass);
+
+		if (Drowsiness)
+		{
+			//휴대 화면과 열린 화면은 흐려지지 않도록 가장 뒤에 둠
+			Drowsiness->AddToPlayerScreen(-1);
+		}
+	}
 
 	if (!PlayerController || !DefaultMappingContext)
 	{
@@ -231,4 +261,72 @@ UPipHandheldWidget* AStreamPlayerCharacter::GetHandheld() const
 {
 	const AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>();
 	return PlayerController ? PlayerController->GetHandheld() : nullptr;
+}
+
+void AStreamPlayerCharacter::HandleSleepStarted()
+{
+	AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>();
+
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	//PC를 쓰다가 상한을 넘기면 PC 화면을 닫고 잠듦
+	PlayerController->CloseScreen();
+	SleepScreen = PlayerController->OpenScreen(SleepScreenClass);
+	//화면이 열리지 않아도 자는 동안에는 조작할 수 없게 함
+	DisableInput(PlayerController);
+	FadeView(0.f, 1.f, GetWorld()->GetSubsystem<UGameClockSubsystem>()->GetTuning().FallAsleepSeconds);
+}
+
+void AStreamPlayerCharacter::HandleSleepReportReady()
+{
+	//리포트를 보여 줄 화면이 없으면 닫을 수도 없으므로 바로 일어남
+	if (!SleepScreen)
+	{
+		DEBUG_LOG(TEXT("수면 화면을 열지 못해 리포트를 건너뜀: %s"), *GetNameSafe(GetClass()));
+		GetWorld()->GetSubsystem<USleepSubsystem>()->DismissReport();
+	}
+}
+
+void AStreamPlayerCharacter::HandleSleepEnded()
+{
+	if (AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>())
+	{
+		PlayerController->CloseScreen();
+		EnableInput(PlayerController);
+	}
+
+	SleepScreen = nullptr;
+	FadeView(1.f, 0.f, GetWorld()->GetSubsystem<UGameClockSubsystem>()->GetTuning().WakeFadeSeconds);
+}
+
+void AStreamPlayerCharacter::FadeView(float FromAlpha, float ToAlpha, float Seconds) const
+{
+	const APlayerController* PlayerController = GetController<APlayerController>();
+
+	if (PlayerController && PlayerController->PlayerCameraManager)
+	{
+		//어두워진 뒤에는 다시 밝힐 때까지 유지
+		PlayerController->PlayerCameraManager->StartCameraFade(FromAlpha, ToAlpha, Seconds, FLinearColor::Black, false, ToAlpha > 0.f);
+	}
+}
+
+void AStreamPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>())
+	{
+		Sleep->OnSleepStarted.RemoveAll(this);
+		Sleep->OnReportReady.RemoveAll(this);
+		Sleep->OnSleepEnded.RemoveAll(this);
+	}
+
+	if (Drowsiness)
+	{
+		Drowsiness->RemoveFromParent();
+		Drowsiness = nullptr;
+	}
+
+	Super::EndPlay(EndPlayReason);
 }

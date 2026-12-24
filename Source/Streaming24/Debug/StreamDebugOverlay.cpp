@@ -11,6 +11,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "Sleep/SleepSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "Weather/WeatherSubsystem.h"
 #include "Weather/WeatherVisuals.h"
@@ -70,14 +71,16 @@ void StreamDebugOverlay::Draw(UCanvas& Canvas, const UWorld& World)
 	const UWeatherSubsystem* Weather = World.GetSubsystem<UWeatherSubsystem>();
 	const UStreamProgressSubsystem* Progress = World.GetSubsystem<UStreamProgressSubsystem>();
 	const UBroadcastSimSubsystem* Simulation = World.GetSubsystem<UBroadcastSimSubsystem>();
+	const USleepSubsystem* Sleep = World.GetSubsystem<USleepSubsystem>();
 
-	if (!CVarStreamDebugOverlay.GetValueOnGameThread() || !Clock || !Weather || !Progress || !Simulation)
+	if (!CVarStreamDebugOverlay.GetValueOnGameThread() || !Clock || !Weather || !Progress || !Simulation || !Sleep)
 	{
 		return;
 	}
 
 	TArray<FString> Lines;
-	Lines.Add(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()), Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" (정지)") : TEXT("")));
+	Lines.Add(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 깨어 있은 시간 %.1f / %.0f, 졸음 %.0f%%"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()), Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" (정지)") : TEXT(""),
+		Sleep->GetAwakeHours(), Clock->GetTuning().MaxAwakeHours, Sleep->GetDrowsiness() * 100.f));
 	Lines.Add(FString::Printf(TEXT("%s%s %s%s (젖음 %.0f%%, 눈 %.0f%%%s) | 돈 %.0f | 누적 수익 %.0f / %.0f%s"), *EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT(" (강제)") : TEXT(""), *EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT(" (강제)") : TEXT(""),
 		Weather->GetSurface().Wetness * 100.f, Weather->GetSurface().SnowCover * 100.f, AWeatherVisuals::IsSurfaceOverridden() ? TEXT(", 화면만 강제") : TEXT(""), Progress->GetMoney(), Progress->GetTotalRevenue(), Clock->GetTuning().TargetRevenue, Progress->IsGoalReached() ? TEXT(" (달성)") : TEXT("")));
 

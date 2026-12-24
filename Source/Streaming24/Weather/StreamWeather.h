@@ -6,7 +6,7 @@
 #include "Containers/StaticArray.h"
 #include "StreamWeather.generated.h"
 
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (EnumDisplayNameFn = "StreamWeather::GetWeatherName"))
 enum class EStreamWeather : uint8
 {
 	Clear UMETA(DisplayName = "맑음"),
@@ -16,7 +16,7 @@ enum class EStreamWeather : uint8
 	Fog UMETA(DisplayName = "안개")
 };
 
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (EnumDisplayNameFn = "StreamWeather::GetSeasonName"))
 enum class EStreamSeason : uint8
 {
 	Spring UMETA(DisplayName = "봄"),
@@ -29,6 +29,10 @@ namespace StreamWeather
 {
 	constexpr int32 WeatherCount = 5;
 	constexpr int32 SeasonCount = 4;
+
+	//패키지 빌드용 이름. UMETA DisplayName은 에디터에만 있어 같은 이름을 유지
+	STREAMING24_API FText GetWeatherName(int32 Index);
+	STREAMING24_API FText GetSeasonName(int32 Index);
 }
 
 //기후별 비중. 합은 항상 1이며 기후가 바뀐 직후에만 두 기후가 섞임

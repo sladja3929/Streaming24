@@ -88,6 +88,12 @@ EDataValidationResult UStreamTuningData::IsDataValid(FDataValidationContext& Con
 		Result = EDataValidationResult::Invalid;
 	}
 
+	if (DrowsyHours >= MaxAwakeHours)
+	{
+		Context.AddError(FText::FromString(TEXT("졸음이 시작되는 시점은 깨어난 뒤여야 하므로 DrowsyHours는 MaxAwakeHours보다 짧아야 함")));
+		Result = EDataValidationResult::Invalid;
+	}
+
 	return Result;
 }
 #endif

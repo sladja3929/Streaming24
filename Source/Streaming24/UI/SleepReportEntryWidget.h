@@ -1,0 +1,64 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "Blueprint/UserWidget.h"
+#include "CoreMinimal.h"
+#include "SleepReportEntryWidget.generated.h"
+
+class UChannelDefinition;
+class UTextBlock;
+struct FSleepChannelReport;
+
+//수면 리포트의 채널 하나. 무엇이 얼마나 남아 있었는지와 그 결과를 함께 보여 줌
+UCLASS(Abstract)
+class STREAMING24_API USleepReportEntryWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Functions"
+	void SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
+#pragma endregion
+
+protected:
+#pragma region "Protected Variables"
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> NameText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> RevenueText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> ViewersText;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> SubscribersText;
+
+	//게이지가 없는 채널에서는 숨김
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> GaugeText;
+
+	//방송 사고 시간 또는 방송을 끄고 잔 사실
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> BroadcastText;
+
+	//놓친 이벤트가 없으면 숨김
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> MissedText;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Sleep")
+	FLinearColor NormalColor = FLinearColor::White;
+
+	//방송 사고를 알리는 글 색
+	UPROPERTY(EditDefaultsOnly, Category = "Sleep")
+	FLinearColor AccidentColor = FLinearColor(1.f, 0.35f, 0.2f);
+#pragma endregion
+
+private:
+#pragma region "Private Functions"
+	static FText DescribeGauges(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
+	static FText DescribeBroadcast(const FSleepChannelReport& Report);
+	static FText DescribeMissedEvents(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
+#pragma endregion
+};

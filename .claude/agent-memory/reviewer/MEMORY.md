@@ -1,7 +1,7 @@
 - [집 모델 검수 점검점](house-build-review-checks.md) — 정리 md의 옛 치수·문짝 좌표, 연통-난로 좌표 분리
 - [ue5kit 에셋 검수 함정](ue5kit-asset-review-checks.md) — cull의 큰 면·매달린 물체 밑면 오삭제, UCX 이름 불일치
 - [레벨 배치 검수 점검점](level-placement-review-checks.md) — 디스크 액터 값 직접 확인(미저장 이동), 가구 속에 묻힌 상호작용 대상
-- [시뮬레이션 스텝 검수 점검점](sim-step-review-checks.md) — 델리게이트 역순 호출, PIE 중 에셋 수정과 상태 불일치
+- [시뮬레이션 스텝 검수 점검점](sim-step-review-checks.md) — 델리게이트 역순 호출, PIE 중 에셋 수정, 시계 정지 상태의 탈출 경로, enum 표시 이름의 패키징 문제
 - [에셋 diff 검수 점검점](asset-diff-review-checks.md) — LFS 포인터 거짓 음성, 스크립트-에셋 값 어긋남, 외부 액터 혼재, 자정 값 점프
 - [그래픽 단계 검수 점검점](scalability-review-checks.md) — MipBias는 예산 초과 시 상한, 에디터에서는 무시됨, 성능 표의 측정 조건 확인
 - [기후 검수 점검점](weather-review-checks.md) — ShelterRect 중복 상수, 강제 콘솔 변수 잔존, 안개 농도 계산, 패널 테스트 색인

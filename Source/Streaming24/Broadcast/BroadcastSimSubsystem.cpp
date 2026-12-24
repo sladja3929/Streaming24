@@ -172,6 +172,7 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 	}
 
 	RefreshClipEvents();
+	OnMinuteSimulated.Broadcast(TotalMinutes);
 }
 
 void UBroadcastSimSubsystem::RefreshClipEvents()

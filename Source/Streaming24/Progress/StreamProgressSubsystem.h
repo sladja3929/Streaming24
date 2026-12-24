@@ -64,6 +64,11 @@ public:
 	//기후 일정을 정하는 시드. 새 게임마다 무작위
 	int32 GetWeatherSeed() const { return WeatherSeed; }
 
+	//마지막으로 깨어난 시각 (1일차 0시부터 누적한 게임 분)
+	int32 GetWakeMinutes() const { return WakeMinutes; }
+
+	void SetWakeMinutes(int32 InWakeMinutes) { WakeMinutes = InWakeMinutes; }
+
 	bool IsGoalReached() const { return bGoalReached; }
 
 	//누적 수익이 목표에 닿았으면 달성으로 기록
@@ -93,5 +98,7 @@ private:
 	bool bGoalReached = false;
 
 	int32 WeatherSeed = 0;
+
+	int32 WakeMinutes = 0;
 #pragma endregion
 };

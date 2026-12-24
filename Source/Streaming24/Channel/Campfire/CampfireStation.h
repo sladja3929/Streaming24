@@ -4,9 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "Channel/ChannelStation.h"
+#include "Data/ChannelDefinition.h"
 #include "CampfireStation.generated.h"
 
 class UAudioComponent;
+class UGameClockSubsystem;
 class UMaterialInterface;
 class UNiagaraComponent;
 class UPointLightComponent;
@@ -146,9 +148,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look")
 	FVector BurnOrigin = FVector(0., 0., 5.);
 
-	//불 세기 1일 때의 불빛 세기. 불빛은 거리 제곱 감쇠를 쓰지 않아 단위가 없음 (해 6 lux인 장면에서 0.2가 화로 안 약 3 lux)
+	//불 세기 1일 때의 불빛 세기. 불빛은 거리 제곱 감쇠를 쓰지 않아 단위가 없음
+	//밤에 화로 둘레 땅과 풀이 불빛으로 밝아지는 값이며, 다른 시간대는 LightPhaseScale로 줄임
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Light", meta = (ClampMin = "0"))
-	float LightIntensity = 0.2f;
+	float LightIntensity = 6.f;
+
+	//시간대별 불빛 배율. 낮 햇빛이 실제보다 훨씬 약하게(수 lux) 잡혀 있어, 밤 세기 그대로면 낮에 화로 돌이 하얗게 뜸
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Light")
+	FDayPhaseMultipliers LightPhaseScale = { 0.5f, 0.13f, 0.5f, 1.f };
 
 	//숯불만 남았을 때의 불빛 비율
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Light", meta = (ClampMin = "0", ClampMax = "1"))
@@ -174,6 +181,9 @@ protected:
 
 private:
 #pragma region "Private Variables"
+	UPROPERTY(Transient)
+	TObjectPtr<UGameClockSubsystem> GameClock;
+
 	//LogSlots와 같은 순서
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> LogMeshes;

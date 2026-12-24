@@ -23,7 +23,7 @@
 | Good SKY (V3) / Uneasy Game Dev | [링크](https://www.fab.com/listings/6eb8de95-710e-45cf-a029-e48e709aef03) | 무료 (등급 선택 없음) | 하늘 머티리얼·함수·텍스처·돔 메시·곡선 19개. 하늘 구동은 C++(`AStreamSkyDome`)로 옮기고 팩의 블루프린트는 지움, 머티리얼은 수정함 | `Content/Environment/Sky/GoodSky/` |
 | Clouds & Skies / Leeyo Atelier | [링크](https://www.fab.com/listings/f0d9a8bc-9f01-477e-a547-e4bc25075191) | 36,760원 / 51,470원 | 별 파노라마 텍스처 1장 | `Content/Environment/Sky/Textures/T_Sky_Stars_01` |
 | Moon / Nestaeric | [링크](https://www.fab.com/listings/31816bdd-afa5-4031-ba0e-795ab7b70838) | 무료 / 2,920원 | 원본 메시는 넣지 않고, 그 메시를 렌더해 구운 달 원반 텍스처 1장만 | `Content/Environment/Sky/Textures/T_MoonDisc` |
-| Perfect Fire VFX / Vefects | [링크](https://www.fab.com/listings/d2136c01-8d35-403f-a637-146e8173bdb3) | 무료 / 44,110원 | 나이아가라 이미터 4개(`NE_FireFlame`, `NE_Heat`, `NE_Smokes`, `NE_Sparkles`), 머티리얼 `M_VFX_Erosion`·`M_VFX_HeatDistortion`과 인스턴스 `MI_VFX_*` 4개, 텍스처 `T_VFX_*` 9개, 불 소리 `SFX_Fire*_L` 3개(아직 연결 안 함) | `Content/Channels/Campfire/Effects/`, `Content/Channels/Campfire/Audio/` |
+| Perfect Fire VFX / Vefects | [링크](https://www.fab.com/listings/d2136c01-8d35-403f-a637-146e8173bdb3) | 무료 / 44,110원 | 나이아가라 이미터 4개(`NE_FireFlame`, `NE_Heat`, `NE_Smokes`, `NE_Sparkles`), 머티리얼 `M_VFX_Erosion`·`M_VFX_HeatDistortion`과 인스턴스 `MI_VFX_*` 4개(`HeatDistortion`은 화면에 쓰지 않지만 이미터가 참조해 남김), 텍스처 `T_VFX_*` 9개, 불 소리 `SFX_Fire*_L` 3개(아직 연결 안 함) | `Content/Channels/Campfire/Effects/`, `Content/Channels/Campfire/Audio/` |
 | Realistic Starter VFX Pack Vol 2 / FX Cat UA | [링크](https://www.fab.com/listings/ac2818b3-7d35-4cf5-a1af-cbf8ff5c61c1) | 무료 / 44,110원 | 텍스처 3장(`T_Fire_D`, `T_Fire_F`, `T_Smoke_Wisp`) | `Content/Channels/Campfire/Effects/Textures/` |
 
 - 팩 폴더는 쓰는 에셋만 프로젝트 폴더로 옮긴 뒤 지웠다. 원본이 필요하면 Fab에서 다시 받는다

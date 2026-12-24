@@ -2,6 +2,7 @@
 
 #include "Channel/Campfire/CampfireStation.h"
 #include "Channel/BroadcastCameraComponent.h"
+#include "Clock/GameClockSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -149,9 +150,10 @@ ACampfireStation::ACampfireStation()
 
 	//거리 제곱 감쇠는 화로 안(0.5 m)과 주변 땅(3 m)의 밝기 차가 수십 배라 화로가 하얗게 날아감. 완만한 감쇠 사용
 	FireLight->bUseInverseSquaredFalloff = false;
-	FireLight->LightFalloffExponent = 4.f;
+	FireLight->LightFalloffExponent = 2.2f;
 	FireLight->Intensity = 0.f;
-	FireLight->LightColor = FColor(255, 142, 56);
+	//약 2000K. 더 붉으면 흙바닥이 빨갛게 보임
+	FireLight->LightColor = FColor(255, 165, 80);
 	FireLight->AttenuationRadius = 900.f;
 	FireLight->SourceRadius = 10.f;
 	FireLight->SoftSourceRadius = 18.f;
@@ -169,6 +171,7 @@ void ACampfireStation::BeginPlay()
 {
 	Super::BeginPlay();
 
+	GameClock = GetWorld()->GetSubsystem<UGameClockSubsystem>();
 	BaseCameraHeight = BroadcastCamera->GetRelativeLocation().Z;
 	BaseLightRadius = FireLight->AttenuationRadius;
 	LogMeshes.Reserve(LogSlots.Num());
@@ -438,7 +441,8 @@ void ACampfireStation::UpdateEffects(float Flame)
 	const float Flicker = 1.f + FlickerAmount * (0.65f * FMath::PerlinNoise1D(SlowTime) + 0.35f * FMath::PerlinNoise1D(FastTime));
 	const float Level = FMath::Max(Flame, EmberLightRatio * EmberHeat);
 	const float Size = PitStages.IsValidIndex(StageIndex) ? PitStages[StageIndex].FireScale : 1.f;
-	FireLight->SetIntensity(LightIntensity * Size * Level * Flicker);
+	const float PhaseScale = GameClock ? LightPhaseScale.Blend(GameClock->GetPhaseWeights()) : 1.f;
+	FireLight->SetIntensity(LightIntensity * PhaseScale * Size * Level * Flicker);
 	FireLight->SetCastShadows(CVarCampfireLightShadows.GetValueOnGameThread() != 0);
 
 	DriveAudio(*FireLoopAudio, Flame);

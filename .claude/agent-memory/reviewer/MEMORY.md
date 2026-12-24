@@ -10,6 +10,6 @@
 - [장면 캡처·클립 검수 점검점](scene-capture-review-checks.md) — 저빈도 캡처의 노출 지연, Salt XOR 난수 겹침, 스텝 루프 안 액터 생성
 - [텍스처 재생성 검수 점검점](texture-regen-review-checks.md) — FileMD5 대조·픽셀 재현 확인, 젖음·눈 미검증, 실내로 번지는 Trim
 - [채널 스테이션 검수 점검점](channel-station-review-checks.md) — float 시간 누적, 제자리 로드 때 연출 상태 잔존, 화면용 추종 값으로 판정
-- [머티리얼 HLSL 검수 점검점](material-shader-review-checks.md) — 픽셀별 주파수×Time 잡음, 마스크 sin 등고선, 층 문턱값 계산, UTF-16 코드 검색
+- [머티리얼 HLSL 검수 점검점](material-shader-review-checks.md) — 픽셀별 주파수×Time 잡음, 마스크 sin 등고선, 층 문턱값, 굴절의 화면 비율 배율, UTF-16 코드 검색
 - [카메라·입력 검수 점검점](camera-input-review-checks.md) — Enhanced Input에는 FOV 감도 보정 없음, 컬 거리·든 물체
 - [Nanite 플래그·팩 추적 해제 점검점](nanite-usage-and-pack-untrack-checks.md) — 로그의 missing usage flag, 파생 산출물·이력·제외 폴더의 자작 에셋

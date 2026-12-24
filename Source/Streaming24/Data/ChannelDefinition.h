@@ -14,7 +14,7 @@ class UChannelBehavior;
 class UChannelMaterialDefinition;
 struct FChannelState;
 
-//구간별 시청자 배율
+//구간별 배율 (시청자 수, 모닥불 불빛)
 USTRUCT(BlueprintType)
 struct STREAMING24_API FDayPhaseMultipliers
 {

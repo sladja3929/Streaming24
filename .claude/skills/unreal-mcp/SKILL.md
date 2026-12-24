@@ -101,6 +101,8 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
 -scriptName은 ENiagaraScriptUsage 이름(EmitterUpdateScript, ParticleSpawnScript, ParticleUpdateScript)이다. SpawnBurst_Instantaneous는 EmitterUpdateScript에 있다
 -같은 시스템 안의 이미터를 템플릿으로 AddEmitter할 수 있다. templateEmitter 경로는 `<시스템>:<이미터이름>_N` 형태의 내부 객체 이름이며(예: `NS_X.NS_X:Shockwave_2`), 표시 이름만으로는 거부된다. uasset 문자열에서 후보를 찾는다
 -AddModule은 moduleLocationRef로 지정한 모듈 **뒤에** 넣는다. Drag 등 힘 모듈은 SolveForcesAndVelocity보다 앞이어야 하므로, Solve를 지우고 힘 모듈 뒤에 다시 추가해 순서를 맞춘다
+-스택을 이어서 여러 번 바꾸면(값 설정, 모듈 제거) 중간 상태가 컴파일되고 마지막 변경이 화면에 나오지 않을 수 있다. 에셋 값·컴파일 상태(UpToDate)·오류 수는 모두 정상으로 보인다. 바꿀 때마다 GetSystemCompileState로 컴파일이 끝나기를 기다린다
+  -의심되면 PIE에서 콘솔 `fx.DumpParticleData 1` → 0.05초 뒤 `0`으로 입자 실제 값을 로그에 받아 확인한다(크기 0, 지운 모듈의 속성이 남아 있으면 옛 스크립트가 도는 것). 이미 어긋났으면 관련 모듈을 SetModuleEnabled로 껐다 켜면 다시 컴파일된다
 -다이내믹 입력 안쪽 값은 inputNameStack에 체인을 넣어 설정한다 (예: ['Scale Alpha', 'Scale Curve'], ['Scale RGB', 'Color']). 커브 DI는 DataInterface propertyValues JSON의 Curve.keys로 쓴다
 -다른 시스템과 공유하는 머티리얼(MI)은 바꾸지 말고 색·알파는 이미터의 ScaleColor·InitializeParticle Color로 조절한다
 -원샷 시스템은 LevelToolset.AddToSceneFromAsset 직후 캡처로 찍어도 보이지 않는다(재생 시점을 못 맞춤, 컴포넌트 툴세트에 리셋 툴 없음). 가시성 확인은 PIE에서 한다

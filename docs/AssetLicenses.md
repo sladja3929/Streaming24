@@ -1,0 +1,117 @@
+# 외부 에셋과 라이선스
+
+프로젝트에 들어 있는 외부(직접 만들지 않은) 에셋의 출처·라이선스·쓰는 범위를 적는다. 외부 에셋을 새로 들이거나 빼면 같은 작업에서 이 문서를 고친다.
+
+- 조사일: 2026-12-24. 가격·세일은 그날 리스팅 화면에 표시된 값이다
+- 약관 원문: [Fab EULA](https://www.fab.com/eula) (화면 표시 "최종 업데이트: 2024년 10월 1일"). 아래 조항 번호는 이 문서 기준이다
+- 이 문서는 약관을 읽고 정리한 것이지 법률 자문이 아니다. 출시 전에 약관 원문을 다시 확인한다
+
+## 먼저 처리할 것
+
+1. **팩 에셋 원본은 git에 올리지 않는다.** `origin`(GitHub)은 공개 저장소이고, Fab 표준 라이선스는 에셋을 단독으로 제3자에게 배포하는 것을 금지하며 협업자와의 **비공개** 저장소 공유만 예외로 허용한다(EULA 5a, 요약문 "사설 저장소를 통하거나"). 제외 목록과 새 작업 폴더에 채워 넣는 방법은 아래 "git에서 뺀 에셋"에 있다
+   - 올라가 있던 184개(에셋 179개, 달 원반 원본과 하늘 곡선 CSV 5개)는 추적에서 뺐다. 이력에는 그 전에 지운 것까지 215개 경로가 남아 있다. 이력을 원격에서 지우는 일은 따로 해야 하고, 이 문서를 쓰는 시점에는 하지 않았다
+   - 이력을 다시 써도 GitHub의 LFS 저장소에 올라간 파일 자체는 남을 수 있다. 완전히 지우려면 저장소를 지우고 다시 만들거나 GitHub 지원에 요청해야 한다
+2. **각 에셋을 어느 등급으로 언제 받았는지는 Fab "내 라이브러리"에서만 확인할 수 있다.** 아래 표의 등급은 리스팅에 지금 표시된 것이고, 실제 취득 내역은 확인하지 못했다. 취득 당시 조건이 계속 적용된다(EULA 7a)
+3. Frostscape는 조사일 기준 세일로 무료이고 세일은 2026-12-29 23:59에 끝난다고 표시돼 있었다. 라이브러리에 이미 들어 있는지 확인한다
+
+## 외부 에셋 목록
+
+모두 Fab에서 받았고, 리스팅의 라이선스 조건은 모두 "스탠다드 라이선스"(Fab 표준 라이선스), "AI 사용 허용: 아니요"로 표시돼 있었다. CC BY나 UE 전용 표시가 붙은 것은 없었다.
+
+| 이름 / 판매자 | 리스팅 | 표시 가격 (Personal / Professional) | 프로젝트에서 쓰는 것 | 위치 |
+|---|---|---|---|---|
+| Frostscape / CropCraft Studios | [링크](https://www.fab.com/listings/d998e898-995e-4287-a765-7f60df233438) | 25,729원 / 51,474원 (조사일에는 세일로 둘 다 무료) | 나무·덤불·고사리·바위·풀 메시와 머티리얼·텍스처 약 150개, `MPC_Season`·`MPC_GlobalWind`(같은 폴더의 `MF_Wetness`는 직접 만든 것), 지형 재질 `M_YardLandscape`·`MI_YardLandscape`(팩의 `M_Landscape`·`MI_Landscape`를 복제해 고친 것). 일부는 수정함(젖음·눈·LOD·Nanite 설정) | `Content/Environment/Nature/`, `Content/Environment/Materials/`, `Content/Environment/Landscape/` |
+| Good SKY (V3) / Uneasy Game Dev | [링크](https://www.fab.com/listings/6eb8de95-710e-45cf-a029-e48e709aef03) | 무료 (등급 선택 없음) | 하늘 머티리얼·함수·텍스처·돔 메시·곡선 19개. 하늘 구동은 C++(`AStreamSkyDome`)로 옮기고 팩의 블루프린트는 지움, 머티리얼은 수정함 | `Content/Environment/Sky/GoodSky/` |
+| Clouds & Skies / Leeyo Atelier | [링크](https://www.fab.com/listings/f0d9a8bc-9f01-477e-a547-e4bc25075191) | 36,760원 / 51,470원 | 별 파노라마 텍스처 1장 | `Content/Environment/Sky/Textures/T_Sky_Stars_01` |
+| Moon / Nestaeric | [링크](https://www.fab.com/listings/31816bdd-afa5-4031-ba0e-795ab7b70838) | 무료 / 2,920원 | 원본 메시는 넣지 않고, 그 메시를 렌더해 구운 달 원반 텍스처 1장만 | `Content/Environment/Sky/Textures/T_MoonDisc` |
+| Perfect Fire VFX / Vefects | [링크](https://www.fab.com/listings/d2136c01-8d35-403f-a637-146e8173bdb3) | 무료 / 44,110원 | 나이아가라 이미터 4개(`NE_FireFlame`, `NE_Heat`, `NE_Smokes`, `NE_Sparkles`), 머티리얼 `M_VFX_Erosion`·`M_VFX_HeatDistortion`과 인스턴스 `MI_VFX_*` 4개, 텍스처 `T_VFX_*` 9개, 불 소리 `SFX_Fire*_L` 3개(아직 연결 안 함) | `Content/Channels/Campfire/Effects/`, `Content/Channels/Campfire/Audio/` |
+| Realistic Starter VFX Pack Vol 2 / FX Cat UA | [링크](https://www.fab.com/listings/ac2818b3-7d35-4cf5-a1af-cbf8ff5c61c1) | 무료 / 44,110원 | 텍스처 3장(`T_Fire_D`, `T_Fire_F`, `T_Smoke_Wisp`) | `Content/Channels/Campfire/Effects/Textures/` |
+
+- 팩 폴더는 쓰는 에셋만 프로젝트 폴더로 옮긴 뒤 지웠다. 원본이 필요하면 Fab에서 다시 받는다
+- 모닥불 불꽃(`NS_Campfire_FlameHybrid`)은 팩의 이미터·결 텍스처에 직접 계산한 윤곽 텍스처(`T_Campfire_FlameEnv`)를 섞은 것이라 팩 에셋에 의존한다. 연기·불똥 시스템도 팩 이미터를 쓴다
+
+### CC0 스캔 (장작·화로 텍스처의 재료)
+
+Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정·원본 재배포가 자유롭고 저작자 표시 의무가 없다([Poly Haven 라이선스](https://polyhaven.com/license), [ambientCG 라이선스](https://docs.ambientcg.com/license/), 2026-12-24 확인).
+원본은 `ArtSource/Scans/<이름>/`에 두고, 용량 때문에 git에 올리지 않는다. `campfire_props.py`로 다시 구울 때만 필요하고, 게임에는 이것을 섞어 구운 `T_Firewood_*`, `T_FirePit_*`만 들어간다.
+
+| 이름 | 쓰는 곳 |
+|---|---|
+| [pine_bark](https://polyhaven.com/a/pine_bark) | 소나무 장작 껍질 |
+| [bark_willow_02](https://polyhaven.com/a/bark_willow_02) | 참나무 장작 껍질 |
+| [rock_boulder_dry](https://polyhaven.com/a/rock_boulder_dry) | 화로 3단계 가공석 면 |
+| [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) | 화로 돌 (스캔 바위 모델의 형태와 텍스처) |
+| [Bark010](https://ambientcg.com/a/Bark010) | 자작나무 장작 껍질 (요철) |
+| [Wood059](https://ambientcg.com/a/Wood059), [Wood061](https://ambientcg.com/a/Wood061) | 쪼갠 면의 결 |
+| [TreeEnd001](https://ambientcg.com/a/TreeEnd001), [TreeEnd002](https://ambientcg.com/a/TreeEnd002), [TreeEnd004](https://ambientcg.com/a/TreeEnd004) | 톱으로 자른 단면 |
+
+## git에서 뺀 에셋
+
+`.gitignore`에 적힌 아래 경로는 디스크에만 있다. Fab 팩 원본과 그것을 복제하거나 고치거나 뽑아낸 것이다.
+
+| 경로 | 내용 |
+|---|---|
+| `Content/Environment/Nature/` | Frostscape. 젖음·눈·LOD·Nanite 수정이 들어 있다 |
+| `Content/Environment/Sky/GoodSky/`, `Sky/Curves/` | Good SKY와 거기서 나온 곡선 |
+| `Content/Environment/Sky/Textures/` | 별 파노라마, 달 원반 |
+| `Content/Environment/Materials/MPC_Season`, `MPC_GlobalWind` | Frostscape 파라미터 컬렉션 |
+| `Content/Environment/Landscape/M_YardLandscape`, `MI_YardLandscape` | Frostscape 지형 재질을 복제해 풀·젖음·눈·먼 거리 색을 더한 것 |
+| `Content/Channels/Campfire/Effects/`, `Audio/` | 모닥불 이펙트·소리. 직접 만든 `M_Campfire_*`, `MI_Campfire_*`, `T_Campfire_*`만 예외로 올린다. 나이아가라 시스템 `NS_Campfire_*`는 직접 조립했지만 팩 이미터가 안에 복사돼 있어 뺀다 |
+| `ArtSource/Export/MoonDisc/` | Moon 팩 메시를 렌더한 달 원반 원본 |
+| `ArtSource/Export/SkyCurves/` | Good SKY 곡선에서 뽑은 CSV |
+
+git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같다. 팩 파일이 없으면 이것들도 제대로 나오지 않는다.
+
+| git에 있는 에셋 | 참조하는 것 | 없을 때 |
+|---|---|---|
+| `M_PropMaster`, `MF_Wetness` | `MPC_Season` | **집·가구·화로·보관 장작 재질이 모두 컴파일되지 않는다** |
+| `Main` 레벨의 지형 액터 | `MI_YardLandscape` | 지형이 기본 재질로 나온다 |
+| `Config/DefaultGame.ini`의 `SeasonCollection` | `MPC_Season` | 젖음·눈·구름량이 재질에 전달되지 않는다 |
+| `LGT_YardGrass`, `Content/Environment/Foliage/FT_*`, 레벨의 폴리지 액터 | Frostscape 메시 | 풀·숲·바위 |
+| `BP_StreamSkyDome`, `MI_Sky` | Good SKY 머티리얼·텍스처·곡선 | 하늘 |
+| `BP_ChannelStation_Campfire` | `NS_Campfire_*` | 불·연기·불똥 |
+| `M_Campfire_FlameHybrid`, `M_Campfire_Smoke`와 인스턴스 | `T_Fire_D`, `T_Fire_F`, `T_Smoke_Wisp` | 불꽃·연기 재질 |
+
+- **새 클론·워크트리에는 이 파일들이 없다.** 그대로 레벨을 열면 숲·하늘·불이 비어 보이고, 그 상태로 저장하면 참조가 지워질 수 있다. 에디터를 켜기 전에 이미 갖고 있는 작업 폴더에서 같은 경로로 복사한다. Fab에서 다시 받은 원본에는 우리가 고친 것이 없으므로 대신 쓸 수 없다
+- **git이 되돌려 주지 못한다.** 고치기 전에 사본을 만들고, 작업 폴더 밖에 백업을 따로 둔다
+- 디스크에서 지워지는 경우: `git clean -x`(또는 `-X`), 이 파일들을 추적하던 옛 커밋이나 브랜치로 옮겼다가 돌아올 때, 추적을 뺀 커밋을 다른 작업 폴더에서 pull·merge 할 때. 먼저 사본을 만든다
+
+## 직접 만든 것 (외부 라이선스 없음)
+
+- 집·가구·마당 소품(울타리·기둥 등), 숯불 더미: Blender 스크립트로 형태와 텍스처를 절차 생성 (`ArtSource/Blender/scripts/`)
+- 장작과 화로 3단계: 형태와 숯 무늬는 스크립트로 만들고, 껍질·나뭇결·돌은 위 CC0 스캔을 섞어 구움
+- 지형 높이와 식생 배치, 비·눈, 날씨 연출, UI 위젯, 방송 화면, 데이터 에셋, 블루프린트, C++ 코드
+- 모닥불 불꽃의 윤곽 텍스처(Blender 유체 시뮬레이션으로 계산), 장작이 타는 재질
+- `Content/Environment/Foliage/`의 폴리지 타입은 직접 만들었지만 Frostscape 메시를 가리킨다
+- 폰트 에셋은 없다(엔진 기본 폰트 사용). 프로젝트 플러그인 폴더도 없다. 엔진과 엔진 플러그인은 Unreal Engine EULA를 따른다
+
+## Fab 표준 라이선스에서 지켜야 할 것
+
+약관에서 직접 확인한 내용이다.
+
+| 항목 | 내용 | 근거 |
+|---|---|---|
+| 상업 출시 | 에셋을 넣은 게임을 일반에 판매·배포할 수 있다(유통사·퍼블리셔 경유 포함). 무료로 받은 것도 같다 | 요약문, 4c |
+| 등급 | Personal은 거래 시점에 지난 12개월 디지털 콘텐츠 업계 총수익(선지급금·조달 자금 포함, 지배·계열 법인 합산)이 미화 10만 달러 미만일 때만. 두 등급의 권리 범위는 같다 | 2a, 요약문 |
+| 기준을 넘은 뒤 | 이미 받은 에셋을 Professional로 올릴 필요는 없다. 그 뒤에 새로 받는 에셋은 Professional이어야 한다(뒤 문장은 2a의 "거래 시점" 기준에서 나온 해석) | 요약문, 2a |
+| 원본 공유 | 프로젝트를 함께 만드는 협업자(직원·계열사·계약자)와 비공개 저장소로만. 협업자는 재배포할 수 없고 필요가 끝나면 지워야 한다. 공개 저장소·에셋만 따로 배포·재판매는 안 된다 | 5a |
+| 게임 약관 | 최종 사용자는 게임에 들어 있는 형태로만 쓸 수 있고, 추출하거나 게임 밖에서 쓰지 못하게 제한해야 한다. 출시할 때 게임 이용 약관에 넣는다 | 4c |
+| 모딩·에디터 | 에셋을 제3자가 자기 작업물에 넣을 수 있게 하는 도구(레벨 에디터, 템플릿, 내보내기 기능)에 넣을 수 없다. 모드 지원을 넣게 되면 다시 확인한다 | 6 iii |
+| 영상·방송 | 에셋이 보이는 영상·이미지·스트리밍은 자유롭게 배포할 수 있다 | 4b |
+| 크레딧 | 표준 라이선스는 판매자 표기 의무가 없다 | 요약문 |
+| 수정 | 프로젝트에 넣기 위한 수정·조정은 허용. 텍스처 하나만 꺼내 쓰기, 메시를 렌더해 텍스처로 굽기(`T_MoonDisc`)를 직접 언급한 문장은 없고 "수정·조정" 범위로 해석했다. 파생물도 단독 배포하지 않는다 | 요약문, 3a |
+| 생성형 AI | NoAI로 표시된 에셋은 생성형 AI의 데이터셋·개발·학습 입력에 쓸 수 없다. 위 여섯 개는 모두 "AI 사용 허용: 아니요"다. 이 에셋의 텍스처나 렌더를 이미지 생성 AI에 넣지 않는다. 게임에서 쓰는 것과는 무관하다 | 6 vii, 16l |
+
+## 확인하지 못한 것
+
+- 실제 취득 등급과 시점 (위 "먼저 처리할 것" 2번)
+- Good SKY는 리스팅 설명에 2019년 언리얼 스폰서 콘텐츠(영구 컬렉션)라고 적혀 있다. Fab 이전(구 언리얼 마켓플레이스)에 받았다면 취득 당시 계약이 적용될 수 있다. 구 마켓플레이스 콘텐츠 계약: [Epic Content License Agreement](https://www.unrealengine.com/eula/content)
+- 리스팅의 "AI 사용 허용: 아니요"가 약관의 NoAI 표시와 같은 것이라는 공식 설명은 찾지 못했다(같다고 보고 적었다)
+- 기준 수익을 넘은 뒤 이미 받은 에셋의 업데이트를 받을 때 등급 처리
+
+## 새 외부 에셋을 들일 때
+
+1. 리스팅의 "라이선스 조건"을 확인한다. 표준 라이선스가 아니면(CC BY는 저작자 표시 필요, UE 전용 등) 조건을 이 문서에 따로 적는다
+2. 받은 날짜와 등급을 위 표에 추가한다
+3. 쓰는 에셋만 프로젝트 폴더로 옮기고 팩 폴더는 지운다 (CLAUDE.md "최적화·그래픽 설정")
+4. 팩 에셋 원본은 커밋하지 않는다. 받은 폴더를 `.gitignore`와 위 "git에서 뺀 에셋" 표에 추가한다 (CC0는 커밋해도 된다)

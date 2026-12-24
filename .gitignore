@@ -102,3 +102,28 @@ collab/
 *.blend1
 __pycache__/
 *.pyc
+
+# Fab 팩 에셋 원본과 그것을 복제해 고친 것. 라이선스상 공개 저장소에 올릴 수 없음 (목록·복구 방법: docs/AssetLicenses.md)
+/Content/Environment/Nature/
+/Content/Environment/Sky/GoodSky/
+/Content/Environment/Sky/Textures/
+/Content/Environment/Sky/Curves/
+/Content/Environment/Materials/MPC_Season.uasset
+/Content/Environment/Materials/MPC_GlobalWind.uasset
+/Content/Environment/Landscape/M_YardLandscape.uasset
+/Content/Environment/Landscape/MI_YardLandscape.uasset
+/Content/Channels/Campfire/Effects/*
+/Content/Channels/Campfire/Effects/Materials/*
+/Content/Channels/Campfire/Effects/Textures/*
+/Content/Channels/Campfire/Audio/
+/ArtSource/Export/MoonDisc/
+/ArtSource/Export/SkyCurves/
+# 위 폴더 안에서 직접 만든 것은 올림
+!/Content/Channels/Campfire/Effects/Materials/
+!/Content/Channels/Campfire/Effects/Materials/M_Campfire_*.uasset
+!/Content/Channels/Campfire/Effects/Materials/MI_Campfire_*.uasset
+!/Content/Channels/Campfire/Effects/Textures/
+!/Content/Channels/Campfire/Effects/Textures/T_Campfire_*.uasset
+
+# 내려받은 CC0 스캔 원본. 용량이 커서 올리지 않음 (목록과 받는 곳: docs/AssetLicenses.md)
+/ArtSource/Scans/

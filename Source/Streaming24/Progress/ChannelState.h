@@ -5,13 +5,19 @@
 #include "CoreMinimal.h"
 #include "ChannelState.generated.h"
 
-UENUM(BlueprintType)
+UENUM(BlueprintType, meta = (EnumDisplayNameFn = "ChannelState::GetBroadcastStateName"))
 enum class EBroadcastState : uint8
 {
 	Offline UMETA(DisplayName = "오프라인"),
 	Live UMETA(DisplayName = "방송 중"),
 	Accident UMETA(DisplayName = "방송 사고")
 };
+
+namespace ChannelState
+{
+	//패키지 빌드용 이름. UMETA DisplayName은 에디터에만 있어 같은 이름을 유지
+	STREAMING24_API FText GetBroadcastStateName(int32 Index);
+}
 
 //방송 화면에 나타나 있는 클립 이벤트. 계산은 ClipEvents가 담당
 USTRUCT(BlueprintType)

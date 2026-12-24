@@ -12,6 +12,46 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+#define LOCTEXT_NAMESPACE "StreamWeather"
+
+FText StreamWeather::GetWeatherName(int32 Index)
+{
+	switch (static_cast<EStreamWeather>(Index))
+	{
+	case EStreamWeather::Clear:
+		return LOCTEXT("StreamWeatherClear", "맑음");
+	case EStreamWeather::Cloudy:
+		return LOCTEXT("StreamWeatherCloudy", "흐림");
+	case EStreamWeather::Rain:
+		return LOCTEXT("StreamWeatherRain", "비");
+	case EStreamWeather::Snow:
+		return LOCTEXT("StreamWeatherSnow", "눈");
+	case EStreamWeather::Fog:
+		return LOCTEXT("StreamWeatherFog", "안개");
+	default:
+		return FText::GetEmpty();
+	}
+}
+
+FText StreamWeather::GetSeasonName(int32 Index)
+{
+	switch (static_cast<EStreamSeason>(Index))
+	{
+	case EStreamSeason::Spring:
+		return LOCTEXT("StreamSeasonSpring", "봄");
+	case EStreamSeason::Summer:
+		return LOCTEXT("StreamSeasonSummer", "여름");
+	case EStreamSeason::Autumn:
+		return LOCTEXT("StreamSeasonAutumn", "가을");
+	case EStreamSeason::Winter:
+		return LOCTEXT("StreamSeasonWinter", "겨울");
+	default:
+		return FText::GetEmpty();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
+
 EStreamWeather FSeasonWeatherChances::Pick(float Roll, float FogMultiplier) const
 {
 	const TPair<EStreamWeather, float> Chances[] =

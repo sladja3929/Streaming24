@@ -15,3 +15,9 @@ metadata:
 
 **Why:** 바이너리 에셋·미추적 파일이 많아 diff로는 안 보이고, 도구 버그는 다음 세션의 측정·사용자 PIE에 영향.
 **How to apply:** 측정·배치 도구나 작업 절차 문서가 변경 목록에 있을 때. 관련 [[scalability-review-checks]]
+
+2026-12-24 프레임 제한·시작 기본값(중간/60fps) 검수에서 추가 (이후 고쳐졌을 수 있음)
+
+- 시작 기본값은 `Scalability::SetQualityLevels`로만 걸어 GUS 저장값은 옛 값 그대로. `gus.apply_non_resolution_settings()`를 직접 부르는 도구·테스트(`WorkData/UI`, `WorkData/Environment/tools`)는 품질과 `t.MaxFPS`를 저장값(0)으로 되돌려 버림
+- 단계 복원 목록에 `sg.LandscapeQuality`가 빠지면 F9 상태가 "사용자 지정"이 됨(`GetSingleQualityLevel`이 Landscape와 해상도 배율까지 비교)
+- "중간"은 해상도 배율 71%를 포함(`PerfIndexValues_ResolutionQuality`). `profile`·`shot` 직접 호출의 측정 조건에 영향

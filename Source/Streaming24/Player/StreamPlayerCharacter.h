@@ -26,6 +26,7 @@ public:
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	//시선 기준점을 카메라 위치로 통일 (GetActorEyesViewPoint가 사용)
 	virtual FVector GetPawnViewLocation() const override;
@@ -52,6 +53,18 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Player")
 	TObjectPtr<UCarryComponent> CarryComponent;
 
+	//휠로 당겨 볼 수 있는 최대 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Player|Zoom", meta = (ClampMin = "1.0"))
+	float MaxZoom = 3.f;
+
+	//휠 한 칸마다 곱하거나 나누는 배율
+	UPROPERTY(EditDefaultsOnly, Category = "Player|Zoom", meta = (ClampMin = "1.01"))
+	float ZoomStep = 1.25f;
+
+	//목표 배율을 따라가는 속도
+	UPROPERTY(EditDefaultsOnly, Category = "Player|Zoom", meta = (ClampMin = "0.1"))
+	float ZoomInterpSpeed = 12.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
 
@@ -72,7 +85,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> PipClipAction;
 
-	//휴대 화면의 채널 바꾸기. 양수면 다음, 음수면 이전 채널
+	//휠 입력. 휴대 화면을 꺼냈으면 채널 바꾸기(양수면 다음, 음수면 이전 채널), 아니면 줌(양수면 당기기)
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> PipChannelAction;
 
@@ -89,6 +102,14 @@ protected:
 #pragma endregion
 
 private:
+#pragma region "Private Variables"
+	//배율 1일 때의 카메라 시야각
+	float BaseFieldOfView = 90.f;
+
+	float CurrentZoom = 1.f;
+	float TargetZoom = 1.f;
+#pragma endregion
+
 #pragma region "Private Functions"
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -96,8 +117,11 @@ private:
 	void InteractReleased();
 	void TogglePip();
 	void SavePipClip();
-	void StepPipChannel(const FInputActionValue& Value);
+	void HandleWheel(const FInputActionValue& Value);
 	void SelectPipView();
+
+	//배율이 목표에 닿을 때까지만 틱을 켬
+	void SetTargetZoom(float Zoom);
 
 	//꺼내지 않았으면 nullptr
 	UPipHandheldWidget* GetHandheld() const;

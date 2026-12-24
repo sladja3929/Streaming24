@@ -13,4 +13,18 @@ public:
 	virtual void ShutdownModule() override;
 
 #pragma endregion
+
+private:
+#pragma region "Private Variables"
+
+	FDelegateHandle EditorInitializedHandle;
+
+#pragma endregion
+
+#pragma region "Private Functions"
+
+	//에디터를 켤 때마다 임시 기본값(그래픽 중간, 60fps 제한) 적용
+	void ApplyStartupGraphicsDefaults(double StartupDuration);
+
+#pragma endregion
 };

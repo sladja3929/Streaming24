@@ -26,7 +26,9 @@
 
 AStreamPlayerCharacter::AStreamPlayerCharacter()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	//줌 배율이 바뀌는 동안에만 틱을 켬
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	//실내 문(폭 82cm)을 여유 있게 지나는 크기
 	GetCapsuleComponent()->InitCapsuleSize(28.f, 88.f);
@@ -51,6 +53,7 @@ void AStreamPlayerCharacter::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 
+	BaseFieldOfView = Camera->FieldOfView;
 	CarryComponent->SetCarryAnchor(CarryAnchor);
 }
 
@@ -101,7 +104,7 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 
 	if (PipChannelAction)
 	{
-		EnhancedInput->BindAction(PipChannelAction, ETriggerEvent::Triggered, this, &AStreamPlayerCharacter::StepPipChannel);
+		EnhancedInput->BindAction(PipChannelAction, ETriggerEvent::Triggered, this, &AStreamPlayerCharacter::HandleWheel);
 	}
 
 	if (PipSelectAction)
@@ -126,7 +129,8 @@ void AStreamPlayerCharacter::Move(const FInputActionValue& Value)
 
 void AStreamPlayerCharacter::Look(const FInputActionValue& Value)
 {
-	const FVector2D Input = Value.Get<FVector2D>();
+	//당겨 볼수록 화면이 크게 움직이므로 배율만큼 느리게 회전
+	const FVector2D Input = Value.Get<FVector2D>() / CurrentZoom;
 
 	AddControllerYawInput(Input.X);
 	AddControllerPitchInput(Input.Y);
@@ -156,6 +160,12 @@ void AStreamPlayerCharacter::TogglePip()
 		}
 
 		PlayerController->ToggleHandheld(PipHandheldClass);
+
+		//휴대 화면을 꺼낸 동안에는 휠이 채널을 바꾸므로 당겨 둔 시야를 되돌림
+		if (GetHandheld())
+		{
+			SetTargetZoom(1.f);
+		}
 	}
 }
 
@@ -167,15 +177,46 @@ void AStreamPlayerCharacter::SavePipClip()
 	}
 }
 
-void AStreamPlayerCharacter::StepPipChannel(const FInputActionValue& Value)
+void AStreamPlayerCharacter::HandleWheel(const FInputActionValue& Value)
 {
-	UPipHandheldWidget* Handheld = GetHandheld();
 	const float Amount = Value.Get<float>();
 
-	if (Handheld && !FMath::IsNearlyZero(Amount))
+	if (FMath::IsNearlyZero(Amount))
+	{
+		return;
+	}
+
+	if (UPipHandheldWidget* Handheld = GetHandheld())
 	{
 		Handheld->StepChannel(Amount > 0.f ? 1 : -1);
+		return;
 	}
+
+	//한 칸보다 작거나 한 프레임에 여러 칸인 입력도 돌린 만큼 반영
+	SetTargetZoom(TargetZoom * FMath::Pow(ZoomStep, Amount));
+}
+
+void AStreamPlayerCharacter::SetTargetZoom(float Zoom)
+{
+	TargetZoom = FMath::Clamp(Zoom, 1.f, FMath::Max(MaxZoom, 1.f));
+	SetActorTickEnabled(!FMath::IsNearlyEqual(CurrentZoom, TargetZoom));
+}
+
+void AStreamPlayerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	CurrentZoom = FMath::FInterpTo(CurrentZoom, TargetZoom, DeltaSeconds, ZoomInterpSpeed);
+
+	if (FMath::IsNearlyEqual(CurrentZoom, TargetZoom, 0.001f))
+	{
+		CurrentZoom = TargetZoom;
+		SetActorTickEnabled(false);
+	}
+
+	//화면에 보이는 크기가 배율과 비례하도록 시야각의 탄젠트를 나눔
+	const float BaseHalfAngle = FMath::DegreesToRadians(BaseFieldOfView * 0.5f);
+	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(BaseHalfAngle) / CurrentZoom)));
 }
 
 void AStreamPlayerCharacter::SelectPipView()

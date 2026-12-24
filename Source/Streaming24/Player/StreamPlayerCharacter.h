@@ -8,10 +8,13 @@
 
 class UCameraComponent;
 class UCarryComponent;
+class UDrowsinessWidget;
 class UInputAction;
 class UInputMappingContext;
 class UInteractionComponent;
 class UPipHandheldWidget;
+class USleepScreenWidget;
+class UStreamScreenWidget;
 struct FInputActionValue;
 
 //1인칭 플레이어. 입력을 이동·시점·상호작용·들기 컴포넌트로 전달
@@ -82,13 +85,32 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UPipHandheldWidget> PipHandheldClass;
+
+	//잠든 동안과 수면 리포트를 보여 주는 화면
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<USleepScreenWidget> SleepScreenClass;
+
+	//깨어 있는 시간 상한에 가까워지면 화면을 흐리는 위젯
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UDrowsinessWidget> DrowsinessClass;
 #pragma endregion
 
 #pragma region "Protected Functions"
 	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 #pragma endregion
 
 private:
+#pragma region "Private Variables"
+	UPROPERTY(Transient)
+	TObjectPtr<UDrowsinessWidget> Drowsiness;
+
+	//자는 동안에만 있음
+	UPROPERTY(Transient)
+	TObjectPtr<UStreamScreenWidget> SleepScreen;
+#pragma endregion
+
 #pragma region "Private Functions"
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -101,5 +123,12 @@ private:
 
 	//꺼내지 않았으면 nullptr
 	UPipHandheldWidget* GetHandheld() const;
+
+	void HandleSleepStarted();
+	void HandleSleepReportReady();
+	void HandleSleepEnded();
+
+	//본 화면만 어둡게 하거나 되돌림. 위에 띄운 화면은 그대로 보임
+	void FadeView(float FromAlpha, float ToAlpha, float Seconds) const;
 #pragma endregion
 };

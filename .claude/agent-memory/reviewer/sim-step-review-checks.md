@@ -10,3 +10,9 @@ metadata:
 
 **Why:** 2026-12-23 방송 시뮬레이션(2-1, 2-2) 검수에서 확인. 의존성 선언만 보면 순서가 보장된 것처럼 보인다.
 **How to apply:** 기후(2-5)·수면(2-7)처럼 같은 스텝을 구독하는 시스템이 추가되면 호출 순서를 확인한다.
+
+2026-12-24 수면(2-7) 검수에서 추가:
+- 시계를 멈추는 상태(수면 리포트 등)는 화면이 닫혀야 풀린다. 화면 클래스 미지정·다른 화면이 먼저 열림으로 빠져나올 길이 없어지는지 본다(`IsScreenOpen()`은 어떤 화면인지 구분하지 않음)
+- 스텝 결과 집계는 `UBroadcastSimSubsystem::OnMinuteSimulated`를 구독해야 순서가 맞는다
+- `UEnum::GetDisplayNameTextByValue`는 패키징 빌드에서 메타데이터가 없어 영문 식별자를 반환한다(UE 5.9 `Enum.cpp`). 플레이어용 UI에 쓰였는지 본다
+- 전체 화면 `UBackgroundBlur`의 저사양 대체는 `Slate.ForceBackgroundBlurLowQualityOverride`(ECVF_Scalability)로 단계별로 넣을 수 있다

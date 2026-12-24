@@ -5,13 +5,13 @@
 #include "CoreMinimal.h"
 #include "Broadcast/BroadcastSimulation.h"
 #include "Channel/ChannelBehavior.h"
+#include "Clock/GameClockSubsystem.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "BroadcastSimSubsystem.generated.h"
 
 class AChannelStation;
 enum class EClipResult : uint8;
 class UChannelDefinition;
-class UGameClockSubsystem;
 class UShopSubsystem;
 class UStreamProgressSubsystem;
 class UWeatherSubsystem;
@@ -23,6 +23,11 @@ class STREAMING24_API UBroadcastSimSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+#pragma region "Public Variables"
+	//1분 스텝마다 모든 채널의 계산이 끝난 뒤 발행. 계산 결과를 집계하는 쪽은 시계 대신 이 신호를 사용
+	FOnMinuteStep OnMinuteSimulated;
+#pragma endregion
+
 #pragma region "Public Functions"
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 

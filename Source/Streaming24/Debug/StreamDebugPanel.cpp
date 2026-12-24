@@ -7,6 +7,7 @@
 #include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Data/ChannelDefinition.h"
+#include "Data/StreamTuningData.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -17,6 +18,7 @@
 #include "Player/StreamPlayerController.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
+#include "Sleep/SleepSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "Weather/WeatherSubsystem.h"
 #include "Widgets/Input/SButton.h"
@@ -47,6 +49,9 @@ namespace
 	const TCHAR* const PrecipitationOverrideName = TEXT("Stream.PrecipitationOverride");
 	const TCHAR* const WetnessOverrideName = TEXT("Stream.WetnessOverride");
 	const TCHAR* const SnowCoverOverrideName = TEXT("Stream.SnowCoverOverride");
+
+	//SleepSubsystem.cpp의 상한 수면 여부
+	const TCHAR* const ForcedSleepName = TEXT("Stream.ForcedSleep");
 
 	//게임 화면 위젯보다 앞
 	constexpr int32 PanelZOrder = 1000;
@@ -95,6 +100,9 @@ namespace
 		void SkipToHour(int32 Hour) const;
 		void AdvanceMinutes(int32 Minutes) const;
 		void SetTimeScale(float Scale) const;
+
+		//깨어 있는 시간 상한까지 남은 시간을 지정
+		void SetHoursUntilSleep(float Hours) const;
 		void ForceWeather(TOptional<EStreamWeather> Weather) const;
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
 		FText GetBroadcastText(FName ChannelId) const;
@@ -141,6 +149,39 @@ namespace
 		{
 			AddButton(ScaleButtons, FText::FromString(FString::Printf(TEXT("x%g"), Scale)), [this, Scale]() { SetTimeScale(Scale); });
 		}
+
+		const TSharedRef<SWrapBox> SleepButtons = MakeButtonBox();
+
+		AddButton(SleepButtons, INVTEXT("바로 잠들기"), [this]()
+		{
+			if (USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>())
+			{
+				Sleep->StartSleep();
+			}
+		});
+
+		AddButton(SleepButtons, INVTEXT("상한 1시간 전"), [this]() { SetHoursUntilSleep(1.f); });
+		AddButton(SleepButtons, INVTEXT("상한 5분 전"), [this]() { SetHoursUntilSleep(5.f / GameTime::MinutesPerHour); });
+
+		AddButton(SleepButtons, INVTEXT("방금 깬 상태"), [this]()
+		{
+			if (USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>())
+			{
+				Sleep->SetAwakeHours(0.f);
+			}
+		});
+
+		AddButton(SleepButtons, TAttribute<FText>::CreateLambda([]()
+		{
+			const IConsoleVariable* ForcedSleep = IConsoleManager::Get().FindConsoleVariable(ForcedSleepName);
+			return ForcedSleep && ForcedSleep->GetBool() ? INVTEXT("상한 수면: 켜짐") : INVTEXT("상한 수면: 꺼짐");
+		}), []()
+		{
+			if (IConsoleVariable* ForcedSleep = IConsoleManager::Get().FindConsoleVariable(ForcedSleepName))
+			{
+				ForcedSleep->Set(!ForcedSleep->GetBool(), ECVF_SetByConsole);
+			}
+		});
 
 		const TSharedRef<SWrapBox> WeatherButtons = MakeButtonBox();
 		AddButton(WeatherButtons, INVTEXT("자동"), [this]() { ForceWeather({}); });
@@ -281,6 +322,7 @@ namespace
 
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("시각"), TimeButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("배속"), ScaleButtons)]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("수면"), SleepButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("기후"), WeatherButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("계절"), SeasonButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("구름량"), MakeConsoleSlider(CloudOverrideName))]
@@ -448,19 +490,30 @@ namespace
 
 	void SStreamDebugPanel::SkipToHour(int32 Hour) const
 	{
-		if (UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>())
+		if (const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>())
 		{
 			//지난 시각이면 다음 날로 진행. 수면과 같은 시뮬레이션을 거침
 			const int32 Target = Hour * GameTime::MinutesPerHour;
-			Clock->AdvanceMinutes((Target - Clock->GetMinuteOfDay() + GameTime::MinutesPerDay) % GameTime::MinutesPerDay);
+			AdvanceMinutes((Target - Clock->GetMinuteOfDay() + GameTime::MinutesPerDay) % GameTime::MinutesPerDay);
 		}
 	}
 
 	void SStreamDebugPanel::AdvanceMinutes(int32 Minutes) const
 	{
-		if (UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>())
+		if (USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>())
 		{
-			Clock->AdvanceMinutes(Minutes);
+			Sleep->SkipMinutes(Minutes);
+		}
+	}
+
+	void SStreamDebugPanel::SetHoursUntilSleep(float Hours) const
+	{
+		const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>();
+		USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>();
+
+		if (Clock && Sleep)
+		{
+			Sleep->SetAwakeHours(FMath::Max(Clock->GetTuning().MaxAwakeHours - Hours, 0.f));
 		}
 	}
 

@@ -37,7 +37,7 @@ protected:
 
 	//버튼 클릭에도 연결
 	UFUNCTION(BlueprintCallable, Category = "Screen")
-	void RequestClose();
+	virtual void RequestClose();
 #pragma endregion
 
 private:

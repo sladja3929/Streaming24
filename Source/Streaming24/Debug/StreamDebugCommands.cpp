@@ -12,6 +12,7 @@
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/ShopItemDefinition.h"
 #include "Shop/ShopSubsystem.h"
+#include "Sleep/SleepSubsystem.h"
 #include "Weather/WeatherSubsystem.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -66,9 +67,10 @@ namespace StreamDebugCommands
 
 	static void SkipTo(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>(World, Ar);
+		const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>(World, Ar);
+		USleepSubsystem* Sleep = Clock ? FindSubsystem<USleepSubsystem>(World, Ar) : nullptr;
 
-		if (!Clock)
+		if (!Clock || !Sleep)
 		{
 			return;
 		}
@@ -87,7 +89,13 @@ namespace StreamDebugCommands
 
 		//지난 시각이면 다음 날로 진행
 		const int32 Target = Hour * GameTime::MinutesPerHour + Minute;
-		Clock->AdvanceMinutes((Target - Clock->GetMinuteOfDay() + GameTime::MinutesPerDay) % GameTime::MinutesPerDay);
+
+		if (!Sleep->SkipMinutes((Target - Clock->GetMinuteOfDay() + GameTime::MinutesPerDay) % GameTime::MinutesPerDay))
+		{
+			Ar.Log(TEXT("자는 중에는 시각을 옮길 수 없음"));
+			return;
+		}
+
 		Ar.Logf(TEXT("%d일차 %02d:%02d"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute());
 	}
 
@@ -297,7 +305,17 @@ namespace StreamDebugCommands
 
 	static void Save(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
-		if (const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>(World, Ar))
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>(World, Ar);
+		const USleepSubsystem* Sleep = Progress ? FindSubsystem<USleepSubsystem>(World, Ar) : nullptr;
+
+		//자는 도중의 시각을 저장하면 불러왔을 때 자던 시간까지 깨어 있던 것으로 계산됨
+		if (Sleep && Sleep->GetState() != ESleepState::Awake)
+		{
+			Ar.Log(TEXT("자는 중에는 저장할 수 없음. 깨어날 때 자동 저장됨"));
+			return;
+		}
+
+		if (Progress)
 		{
 			Ar.Log(Progress->SaveProgress() ? TEXT("저장 완료") : TEXT("저장 실패"));
 		}
@@ -311,10 +329,38 @@ namespace StreamDebugCommands
 		}
 	}
 
+	static void Sleep(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		if (USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>(World, Ar))
+		{
+			Ar.Log(Sleep->StartSleep() ? TEXT("수면 시작") : TEXT("이미 자는 중이거나 리포트를 읽는 중"));
+		}
+	}
+
+	static void AwakeHours(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		USleepSubsystem* Sleep = FindSubsystem<USleepSubsystem>(World, Ar);
+		double Hours = 0.0;
+
+		if (!Sleep)
+		{
+			return;
+		}
+
+		if (!ParseNumber(Args, Hours) || Hours < 0.0)
+		{
+			Ar.Log(TEXT("사용법: Stream.AwakeHours <0 이상 시간>"));
+			return;
+		}
+
+		Sleep->SetAwakeHours(static_cast<float>(Hours));
+		Ar.Logf(TEXT("깨어 있은 시간 %.1f, 졸음 %.0f%%"), Sleep->GetAwakeHours(), Sleep->GetDrowsiness() * 100.f);
+	}
+
 	using FCommandDelegate = FConsoleCommandWithWorldArgsAndOutputDeviceDelegate;
 
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice TimeScaleCommand(TEXT("Stream.TimeScale"), TEXT("시간 배속 변경: <배율>"), FCommandDelegate::CreateStatic(&TimeScale));
-	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SkipToCommand(TEXT("Stream.SkipTo"), TEXT("다음 해당 시각까지 시뮬레이션하며 이동: <시:분>"), FCommandDelegate::CreateStatic(&SkipTo));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SkipToCommand(TEXT("Stream.SkipTo"), TEXT("다음 해당 시각까지 시뮬레이션하며 이동. 깨어 있은 시간은 늘지 않음: <시:분>"), FCommandDelegate::CreateStatic(&SkipTo));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice PauseCommand(TEXT("Stream.PauseClock"), TEXT("시계 정지·재개"), FCommandDelegate::CreateStatic(&PauseClock));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice AddMoneyCommand(TEXT("Stream.AddMoney"), TEXT("돈 추가: <금액>"), FCommandDelegate::CreateStatic(&AddMoney));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
@@ -323,6 +369,8 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipEventCommand(TEXT("Stream.ClipEvent"), TEXT("클립 이벤트 강제 발생: <채널 ID> [이벤트 ID]"), FCommandDelegate::CreateStatic(&ForceClipEvent));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipCommand(TEXT("Stream.Clip"), TEXT("진행 중인 이벤트를 클립으로 저장: <채널 ID>"), FCommandDelegate::CreateStatic(&SaveClip));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice BuyCommand(TEXT("Stream.Buy"), TEXT("상점 항목 구매: <항목 ID>"), FCommandDelegate::CreateStatic(&Buy));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SleepCommand(TEXT("Stream.Sleep"), TEXT("그 자리에서 바로 잠들기"), FCommandDelegate::CreateStatic(&Sleep));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice AwakeHoursCommand(TEXT("Stream.AwakeHours"), TEXT("깨어 있은 시간 지정: <시간>"), FCommandDelegate::CreateStatic(&AwakeHours));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SaveCommand(TEXT("Stream.Save"), TEXT("진행 저장"), FCommandDelegate::CreateStatic(&Save));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice LoadCommand(TEXT("Stream.Load"), TEXT("진행 로드"), FCommandDelegate::CreateStatic(&Load));
 }

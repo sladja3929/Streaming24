@@ -13,9 +13,17 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, "D:/unreal/Streaming24/.claude/skills/blender-asset/scripts")
 import ue5kit as k
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import furniture_mats as fm
+
 PREVIEW_DIR = "D:/unreal/Streaming24/WorkData/House/furniture"
 COLLISION_JSON = "D:/unreal/Streaming24/ArtSource/Export/Furniture_collision.json"
 NOCOL = set()                                            #콜리전을 만들지 않는 에셋 (전등)
+UNWRAP = {}                                              #이름 → 전용 UV 펼치기 (없으면 ue5kit.unwrap)
+#텍스처 크기. 작은 소품은 2K가 필요 없음. 여기 없는 것만 2048
+SIZE = {n: 1024 for n in ("Nightstand", "Stool", "Monitor", "PCTower", "CeilingLight", "PendantLight", "Toilet", "Vanity",
+                          "Fridge", "Bathtub", "PCChair", "WoodStove", "Shelf")}
+SIZE.update({"Keyboard": 512, "Mouse": 512})
 AX = {"Z": Matrix.Identity(4), "X": Matrix.Rotation(math.radians(90), 4, "Y"),
       "Y": Matrix.Rotation(math.radians(-90), 4, "X")}
 
@@ -213,9 +221,9 @@ def ucx(asset, idx, lo, hi):
 
 # ------------------------------------------------------------------ Sofa 1.80 x 0.85 x 0.82
 def build_sofa():
-    fab = k.pbr("P_Sofa_Fabric", "fabric", (0.47, 0.37, 0.25), scale=0.35, grime=0.35, edge=0.004, bump=0.35)
-    fab2 = k.pbr("P_Sofa_Pillow", "fabric", (0.33, 0.085, 0.04), scale=0.45, grime=0.3, edge=0.004, bump=0.4)
-    wood = k.pbr("P_Sofa_Wood", "wood", (0.2, 0.1, 0.05), color2=(0.15, 0.072, 0.036), scale=1.5, wear=0.3, grime=0.4, edge=0.002, axis="Z")
+    fab = fm.pbr("P_Sofa_Fabric", "fabric", (0.47, 0.37, 0.25), scale=0.35, grime=0.35, edge=0.004, bump=0.35)
+    fab2 = fm.pbr("P_Sofa_Pillow", "fabric", (0.33, 0.085, 0.04), scale=0.45, grime=0.3, edge=0.004, bump=0.4)
+    wood = fm.pbr("P_Sofa_Wood", "wood", (0.2, 0.1, 0.05), color2=(0.15, 0.072, 0.036), scale=1.5, wear=0.3, grime=0.4, edge=0.002, axis="Z")
     P = []
 
     for i, (x, y) in enumerate(((-0.8, -0.33), (0.8, -0.33), (-0.8, 0.33), (0.8, 0.33))):
@@ -249,11 +257,11 @@ def build_sofa():
 
 # ------------------------------------------------------------------ PCDesk 1.55 x 0.70 x 0.75
 def build_pcdesk():
-    wood = k.pbr("P_PCDesk_Wood", "wood", (0.5, 0.31, 0.16), color2=(0.4, 0.24, 0.12), scale=1.2, wear=0.25, grime=0.35, edge=0.002, axis="X")
-    steel = k.pbr("P_PCDesk_Frame", "painted", (0.028, 0.028, 0.032), color2=(0.45, 0.45, 0.46), rough=0.5,
+    wood = fm.pbr("P_PCDesk_Wood", "wood", (0.5, 0.31, 0.16), color2=(0.4, 0.24, 0.12), scale=1.2, wear=0.25, grime=0.35, edge=0.002, axis="X")
+    steel = fm.pbr("P_PCDesk_Frame", "painted", (0.028, 0.028, 0.032), color2=(0.45, 0.45, 0.46), rough=0.5,
                   wear=0.35, grime=0.3, edge=0.002)
-    met = k.pbr("P_PCDesk_Metal", "metal", (0.55, 0.55, 0.56), rough=0.32, wear=0.2, grime=0.3, edge=0.001)
-    pla = k.pbr("P_PCDesk_Plastic", "plastic", (0.03, 0.03, 0.03), rough=0.45, wear=0.1, grime=0.3, edge=0.001)
+    met = fm.pbr("P_PCDesk_Metal", "metal", (0.55, 0.55, 0.56), rough=0.32, wear=0.2, grime=0.3, edge=0.001)
+    pla = fm.pbr("P_PCDesk_Plastic", "plastic", (0.03, 0.03, 0.03), rough=0.45, wear=0.1, grime=0.3, edge=0.001)
     P = [box("top", (-0.775, -0.35, 0.72), (0.775, 0.35, 0.75), wood, 0.004, 3)]
 
     for s in (-1, 1):
@@ -286,9 +294,9 @@ def build_pcdesk():
 
 # ------------------------------------------------------------------ AquariumStand 1.60 x 0.45 x 0.75
 def build_aquariumstand():
-    wood = k.pbr("P_AqStand_Wood", "wood", (0.16, 0.085, 0.045), color2=(0.115, 0.058, 0.03), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="X")
-    woodv = k.pbr("P_AqStand_WoodV", "wood", (0.17, 0.09, 0.048), color2=(0.12, 0.062, 0.032), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="Z")
-    met = k.pbr("P_AqStand_Metal", "metal", (0.5, 0.36, 0.16), rough=0.38, wear=0.3, grime=0.4, edge=0.001)
+    wood = fm.pbr("P_AqStand_Wood", "wood", (0.16, 0.085, 0.045), color2=(0.115, 0.058, 0.03), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="X")
+    woodv = fm.pbr("P_AqStand_WoodV", "wood", (0.17, 0.09, 0.048), color2=(0.12, 0.062, 0.032), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="Z")
+    met = fm.pbr("P_AqStand_Metal", "metal", (0.5, 0.36, 0.16), rough=0.38, wear=0.3, grime=0.4, edge=0.001)
     P = [box("plinth", (-0.78, -0.15, 0.0), (0.78, 0.215, 0.08), woodv, 0.003, 3),
          box("carcass", (-0.8, -0.18, 0.08), (0.8, 0.225, 0.71), woodv, 0.003, 3),
          box("apron", (-0.8, -0.205, 0.692), (0.8, -0.18, 0.71), wood, 0.003, 3),
@@ -310,13 +318,13 @@ def build_aquariumstand():
 
 # ------------------------------------------------------------------ WoodStove 0.55 x 0.55, 연통 2.5 m
 def build_woodstove():
-    iron = k.pbr("P_Stove_Iron", "painted", (0.022, 0.022, 0.024), color2=(0.2, 0.19, 0.18), rough=0.62,
+    iron = fm.pbr("P_Stove_Iron", "painted", (0.022, 0.022, 0.024), color2=(0.2, 0.19, 0.18), rough=0.62,
                  scale=2.0, wear=0.3, grime=0.3, edge=0.003, bump=0.6)
-    pipe = k.pbr("P_Stove_Pipe", "painted", (0.03, 0.03, 0.032), color2=(0.3, 0.3, 0.3), rough=0.5,
+    pipe = fm.pbr("P_Stove_Pipe", "painted", (0.03, 0.03, 0.032), color2=(0.3, 0.3, 0.3), rough=0.5,
                  wear=0.2, grime=0.3, edge=0.002)
-    glass = k.pbr("P_Stove_Glass", "ceramic", (0.012, 0.01, 0.008), rough=0.1, grime=0.6, edge=0.001, bump=0.05)
-    met = k.pbr("P_Stove_Metal", "metal", (0.5, 0.5, 0.5), rough=0.3, wear=0.3, grime=0.4, edge=0.001)
-    stone = k.pbr("P_Stove_Stone", "stone", (0.1, 0.1, 0.105), scale=2.0, grime=0.4, edge=0.003)
+    glass = fm.pbr("P_Stove_Glass", "ceramic", (0.012, 0.01, 0.008), rough=0.1, grime=0.6, edge=0.001, bump=0.05)
+    met = fm.pbr("P_Stove_Metal", "metal", (0.5, 0.5, 0.5), rough=0.3, wear=0.3, grime=0.4, edge=0.001)
+    stone = fm.pbr("P_Stove_Stone", "stone", (0.1, 0.1, 0.105), scale=2.0, grime=0.4, edge=0.003)
     P = [box("pad", (-0.275, -0.275, 0.0), (0.275, 0.275, 0.025), stone, 0.004)]
 
     for i, (x, y) in enumerate(((-0.17, -0.11), (0.17, -0.11), (-0.17, 0.14), (0.17, 0.14))):
@@ -359,13 +367,13 @@ def build_woodstove():
 
 # ------------------------------------------------------------------ KitchenCounter (집 좌표, 원점 = 3.65, 0.25)
 def build_kitchencounter():
-    paint = k.pbr("P_Kit_Paint", "painted", (0.25, 0.32, 0.24), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
-    kick = k.pbr("P_Kit_Kick", "painted", (0.04, 0.045, 0.04), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
-    topx = k.pbr("P_Kit_TopX", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3, edge=0.003, axis="X")
-    topy = k.pbr("P_Kit_TopY", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3, edge=0.003, axis="Y")
-    steel = k.pbr("P_Kit_Steel", "metal", (0.6, 0.6, 0.61), rough=0.3, wear=0.2, grime=0.35, edge=0.002)
-    dark = k.pbr("P_Kit_Dark", "metal", (0.1, 0.075, 0.05), rough=0.4, wear=0.3, grime=0.3, edge=0.001)
-    iron = k.pbr("P_Kit_Iron", "painted", (0.02, 0.02, 0.022), color2=(0.2, 0.2, 0.2), rough=0.65, scale=2.0,
+    paint = fm.pbr("P_Kit_Paint", "painted", (0.25, 0.32, 0.24), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
+    kick = fm.pbr("P_Kit_Kick", "painted", (0.04, 0.045, 0.04), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
+    topx = fm.pbr("P_Kit_TopX", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3, edge=0.003, axis="X")
+    topy = fm.pbr("P_Kit_TopY", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3, edge=0.003, axis="Y")
+    steel = fm.pbr("P_Kit_Steel", "metal", (0.6, 0.6, 0.61), rough=0.3, wear=0.2, grime=0.35, edge=0.002)
+    dark = fm.pbr("P_Kit_Dark", "metal", (0.1, 0.075, 0.05), rough=0.4, wear=0.3, grime=0.3, edge=0.001)
+    iron = fm.pbr("P_Kit_Iron", "painted", (0.02, 0.02, 0.022), color2=(0.2, 0.2, 0.2), rough=0.65, scale=2.0,
                  wear=0.3, grime=0.3, edge=0.002)
     P = [box("kickS", (-0.05, -0.05, 0.0), (1.95, 0.52, 0.1), kick),
          box("kickW", (-0.05, 0.52, 0.0), (0.52, 2.15, 0.1), kick)]
@@ -459,10 +467,10 @@ def build_kitchencounter():
 
 # ------------------------------------------------------------------ Fridge 0.60 x 0.70 x 1.75
 def build_fridge():
-    paint = k.pbr("P_Fridge_Paint", "painted", (0.7, 0.66, 0.55), color2=(0.5, 0.5, 0.5), rough=0.35,
+    paint = fm.pbr("P_Fridge_Paint", "painted", (0.7, 0.66, 0.55), color2=(0.5, 0.5, 0.5), rough=0.35,
                   wear=0.12, grime=0.35, edge=0.003)
-    rub = k.pbr("P_Fridge_Rubber", "rubber", (0.05, 0.05, 0.05), grime=0.3, edge=0.001)
-    met = k.pbr("P_Fridge_Metal", "metal", (0.62, 0.62, 0.63), rough=0.28, wear=0.2, grime=0.35, edge=0.001)
+    rub = fm.pbr("P_Fridge_Rubber", "rubber", (0.05, 0.05, 0.05), grime=0.3, edge=0.001)
+    met = fm.pbr("P_Fridge_Metal", "metal", (0.62, 0.62, 0.63), rough=0.28, wear=0.2, grime=0.35, edge=0.001)
     P = [box("body", (-0.3, -0.236, 0.03), (0.3, 0.35, 1.75), paint, 0.012, 4),
          box("gasket", (-0.288, -0.246, 0.07), (0.288, -0.236, 1.735), rub),
          box("door_fr", (-0.298, -0.298, 0.06), (0.298, -0.246, 1.262), paint, 0.016, 4),
@@ -522,7 +530,13 @@ def make(name, do_bake=True):
     k.stats([name], budget="prop")
 
     if do_bake:
-        k.bake(obj, cat="prop")
+        fm.scan_layers(obj)
+
+        if name in UNWRAP:
+            UNWRAP[name](obj)
+
+        k.bake(obj, size=SIZE.get(name, 2048), keep_uv=name in UNWRAP)
+        fm.drop_layers(obj)
 
     if glow:
         for g in glow:

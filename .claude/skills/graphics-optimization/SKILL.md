@@ -31,7 +31,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 ##새로 들일 때
 - **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상. 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
 - **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. `set_lods`는 `gfx_kit.py`로 옮긴 뒤 아직 실행해 보지 않았다. 처음 쓸 때 결과의 LOD별 삼각형 수를 `audit`으로 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
-- **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만
+- **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음·에픽 세 갈래까지다(`r.MaterialQualityLevel`이 높음과 에픽에서 같다). 에픽만의 차이는 스케일 설정 파일의 콘솔 변수로 만든다
 - **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수를 늘리면 측정한다
 - **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
@@ -85,6 +85,11 @@ if started:                                     #남의 PIE에서는 재지도 �
 - 낮은 단계만 폴백으로 그리던 때의 결함이, 높은 단계까지 폴백으로 바꾸면 모든 단계에 드러난다. 그리는 경로를 바꾸면 그 경로의 메시를 처음 보는 것처럼 확인한다
 - `-RenderOffScreen`(창 없는 에디터)은 PIE 화면 크기가 달라 수치를 창 있는 실행과 비교할 수 없다. 에디터는 창으로 띄운다(사용자 결정)
 - PIE 중에는 에셋 로드·수정이 되지 않는다(`load_asset`이 None). 에셋 수정은 PIE를 끄고 한다
+- `Config/DefaultScalability.ini`는 에디터가 켜질 때만 읽힌다. 시험하느라 콘솔로 넣은 값은 `UnsetCVar <이름> -setby=Console`로 걷어낸다
+- 낮음은 그림자가 없어 실내 쪽 반투명 면이 집을 뚫고 온 햇빛에 뿌옇게 된다(`M_House_Glass`의 RoomLit으로 덜어냄)
+- `Forward Selected Directional Light` 노드는 기본 패스에서만 컴파일된다. `View.DirectionalLightColor`를 읽는다
+- `write_levels`는 해상도 배율을 바꾸지 않는다(에디터 시작값 71% 유지). 단계별 촬영·측정 때 배율을 직접 지정하고 기록한다
+- 측정을 강제로 멈추면 CSV 기록이 켜진 채 남는다. `CsvProfile Stop`을 보내고 `Saved/Profiling/CSV`에 남은 파일을 확인한다
 
 ##끝낼 때
 - 기준이 바뀌었으면 `docs/ArtGuide.md` "최적화와 그래픽 설정"과 이 문서의 표를 같은 작업에서 고친다. 스케일 설정 파일의 주석도 실제 동작과 맞춘다

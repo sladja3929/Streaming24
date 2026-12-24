@@ -17,7 +17,10 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import furniture_living as fl
+import furniture_mats as fm
 from furniture_living import k, T, box, cyl, tube
+
+mk = fm.mk
 
 ASSET = "YardPole"
 GAP = 2.0                                                #키트 안에서 조각 사이 간격 (Y). AO가 서로 번지지 않는 거리
@@ -30,9 +33,11 @@ ROT_Z = Matrix.Rotation(math.radians(-90), 4, "Y")       #X 방향 통나무를 
 
 # ------------------------------------------------------------------ 재질
 def pole_material(name, axis):
-    """풍화된 통나무. 축 방향 줄무늬·갈라짐, 옹이, 윗면 바램, 밑동 습기·이끼, 절단면 나이테(cap 색 속성)"""
+    """풍화된 통나무. 껍질 벗긴 나무 스캔(Wood061)을 둘레에 한 바퀴 감고(fm.scan_layers의 pole 좌표), 갈라짐·옹이,
+    윗면 바램, 밑동 습기·이끼, 절단면 나이테(cap 색 속성)를 얹음"""
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
+    m["layout"] = "pole"
     nt = m.node_tree
     nt.nodes.clear()
     N = k._NT(m)
@@ -55,8 +60,17 @@ def pole_material(name, axis):
     big = N.noise(1.7, 3, vec).outputs["Fac"]
 
     #풍화된 회갈색 바탕. 결을 따라 덜 바랜 갈색 띠가 남음
-    col = N.ramp(streak, (0.058, 0.049, 0.041), (0.205, 0.182, 0.158), 0.32, 0.72)
-    col = N.mix(N.maprange(band, 0.4, 0.72, 0.0, 0.6), col, N.ramp(streak, (0.07, 0.046, 0.028), (0.2, 0.138, 0.085), 0.3, 0.75))
+    #둘레 0.314(반지름 0.05 기준)가 무늬 한 장이라 이음매가 맞음
+    uv = fm.scan_uv(N, 0.75, math.tau * 0.05)
+    grain = mk.tex(N, mk.load_scan("Wood061", "color"), uv)
+    #스캔의 주황·파랑 섞임은 멀리서 녹처럼 보여 대부분 뺌
+    grain, mean = fm.desaturate(N, grain, mk.scan_mean("Wood061"), 0.3)
+    raw = mk.channels(N, mk.tex(N, mk.load_scan("Wood061", "height"), uv))[0]
+    rnd, _, _ = mk.attr(N, "part")
+    col = mk.tint_scan(N, grain, mean, (0.150, 0.133, 0.113), 1.0)
+    col = N.mix(N.maprange(band, 0.4, 0.72, 0.0, 0.6), col, mk.tint_scan(N, grain, mean, (0.150, 0.112, 0.076), 1.0))
+    col = N.mix(1.0, col, N.ramp(streak, (0.70,) * 3, (1.18,) * 3, 0.32, 0.70), "MULTIPLY")
+    col = N.mix(1.0, col, N.ramp(rnd, (0.82, 0.82, 0.84), (1.10, 1.08, 1.04)), "MULTIPLY")
     col = N.mix(1.0, col, N.ramp(big, (0.8, 0.8, 0.8), (1.0, 1.0, 1.0), 0.3, 0.7), "MULTIPLY")
 
     #세로 갈라짐: 축 방향으로 길게 늘인 보로노이 경계를 일부 구간에만
@@ -65,6 +79,9 @@ def pole_material(name, axis):
     N.l(mapping(along(0.4, 19.0)), vor.inputs["Vector"])
     crack = N.maprange(vor.outputs["Distance"], 0.0, 0.085, 1.0, 0.0)
     crack = N.math("MULTIPLY", crack, N.maprange(N.noise(2.4, 2, mapping(along(0.8, 6.0))).outputs["Fac"], 0.4, 0.56, 0.0, 1.0))
+    #결을 따라 짧게 터진 잔금
+    fine = N.maprange(N.noise(1.0, 4, mapping(along(3.0, 95.0)), 0.55).outputs["Fac"], 0.63, 0.70, 0.0, 1.0)
+    crack = N.math("MAXIMUM", crack, N.math("MULTIPLY", fine, 0.55))
     col = N.mix(N.math("MULTIPLY", crack, 0.92), col, (0.02, 0.016, 0.013))
 
     #옹이
@@ -114,10 +131,12 @@ def pole_material(name, axis):
     ao.only_local = True
     ao.samples = 8
     col = N.mix(1.0, col, N.maprange(ao.outputs["AO"], 0.25, 1.0, 0.35, 1.0), "MULTIPLY")
+    #스캔을 섞은 뒤의 평균 색을 예전 값으로 되돌림
+    col = N.mix(1.0, col, (0.929, 0.926, 0.938), "MULTIPLY")
 
     rough = N.math("ADD", N.maprange(streak, 0.0, 1.0, 0.9, 0.78), N.math("MULTIPLY", crack, 0.1))
     rough = N.math("SUBTRACT", rough, N.math("MULTIPLY", low, 0.12))
-    height = N.math("SUBTRACT", N.math("MULTIPLY", streak, 0.55), N.math("MULTIPLY", crack, 1.3))
+    height = N.math("SUBTRACT", N.math("ADD", N.math("MULTIPLY", streak, 0.35), N.math("MULTIPLY", raw, 0.65)), N.math("MULTIPLY", crack, 1.3))
     height = N.math("SUBTRACT", height, N.math("MULTIPLY", knot, 0.4))
     height = N.math("ADD", N.math("MULTIPLY", height, N.math("SUBTRACT", 1.0, cap)),
                     N.math("MULTIPLY", N.math("MULTIPLY", rings, 0.35), cap))
@@ -133,7 +152,7 @@ def pole_material(name, axis):
 def mats():
     mx = pole_material("P_Pole_X", "X")
     mz = pole_material("P_Pole_Z", "Z")
-    met = k.pbr("P_Pole_Metal", "metal", (0.085, 0.058, 0.042), rough=0.72, wear=0.15, grime=0.6, edge=0.001)
+    met = fm.pbr("P_Pole_Metal", "metal", (0.085, 0.058, 0.042), rough=0.72, wear=0.15, grime=0.6, edge=0.001)
     return mx, mz, met
 
 
@@ -351,7 +370,9 @@ def make(do_bake=True):
     k.stats([ASSET], budget="prop")
 
     if do_bake:
+        fm.scan_layers(obj)
         k.bake(obj, size=2048)
+        fm.drop_layers(obj)
 
     outs = []
     folder = f"{k.EXPORT_DIR}/{ASSET}"

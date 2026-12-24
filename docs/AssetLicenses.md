@@ -29,10 +29,10 @@
 - 팩 폴더는 쓰는 에셋만 프로젝트 폴더로 옮긴 뒤 지웠다. 원본이 필요하면 Fab에서 다시 받는다
 - 모닥불 불꽃(`NS_Campfire_FlameHybrid`)은 팩의 이미터·결 텍스처에 직접 계산한 윤곽 텍스처(`T_Campfire_FlameEnv`)를 섞은 것이라 팩 에셋에 의존한다. 연기·불똥 시스템도 팩 이미터를 쓴다
 
-### CC0 스캔 (장작·화로 텍스처의 재료)
+### CC0 스캔 (구운 텍스처의 재료)
 
 Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정·원본 재배포가 자유롭고 저작자 표시 의무가 없다([Poly Haven 라이선스](https://polyhaven.com/license), [ambientCG 라이선스](https://docs.ambientcg.com/license/), 2026-12-24 확인).
-원본은 `ArtSource/Scans/<이름>/`에 두고, 용량 때문에 git에 올리지 않는다. `campfire_props.py`로 다시 구울 때만 필요하고, 게임에는 이것을 섞어 구운 `T_Firewood_*`, `T_FirePit_*`만 들어간다.
+원본은 `ArtSource/Scans/<이름>/`에 두고, 용량 때문에 git에 올리지 않는다. 텍스처를 다시 구울 때만 필요하고, 게임에는 이것을 섞어 구운 텍스처만 들어간다.
 
 | 이름 | 쓰는 곳 |
 |---|---|
@@ -41,8 +41,16 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 | [rock_boulder_dry](https://polyhaven.com/a/rock_boulder_dry) | 화로 3단계 가공석 면 |
 | [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) | 화로 돌 (스캔 바위 모델의 형태와 텍스처) |
 | [Bark010](https://ambientcg.com/a/Bark010) | 자작나무 장작 껍질 (요철) |
-| [Wood059](https://ambientcg.com/a/Wood059), [Wood061](https://ambientcg.com/a/Wood061) | 쪼갠 면의 결 |
+| [Wood059](https://ambientcg.com/a/Wood059) | 쪼갠 면의 결 |
+| [Wood061](https://ambientcg.com/a/Wood061) | 쪼갠 면의 결, 집 사이딩·데크·보·트림·문의 나뭇결, 마당 울타리와 벤치 |
 | [TreeEnd001](https://ambientcg.com/a/TreeEnd001), [TreeEnd002](https://ambientcg.com/a/TreeEnd002), [TreeEnd004](https://ambientcg.com/a/TreeEnd004) | 톱으로 자른 단면 |
+| [oak_veneer_05](https://polyhaven.com/a/oak_veneer_05) | 집 바닥 판재, 참나무 가구 |
+| [walnut_veneer_02](https://polyhaven.com/a/walnut_veneer_02) | 집 바닥·보·데크의 산 무늬, 호두나무 가구 |
+| [white_stucco](https://polyhaven.com/a/white_stucco) | 집 벽의 요철, 타일 줄눈의 모래 결 |
+| [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | 집 기초 콘크리트, 난로 받침 돌 |
+| [rubberized_track](https://polyhaven.com/a/rubberized_track) | 지붕 싱글의 알갱이 |
+| [rough_linen](https://polyhaven.com/a/rough_linen) | 침구·쿠션, 책 표지의 짜임 |
+| [Fabric030](https://ambientcg.com/a/Fabric030), [Fabric036](https://ambientcg.com/a/Fabric036) | 소파·안락의자·의자 천의 짜임 (Fabric036은 침구·쿠션에도 섞음) |
 
 ## git에서 뺀 에셋
 
@@ -78,6 +86,7 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 ## 직접 만든 것 (외부 라이선스 없음)
 
 - 집·가구·마당 소품(울타리·기둥 등), 숯불 더미: Blender 스크립트로 형태와 텍스처를 절차 생성 (`ArtSource/Blender/scripts/`)
+- 책장의 책 제목: 지어낸 제목을 `book_titles.py`로 그려 텍스처에 구움. 글꼴은 Windows에 설치된 것(Georgia, Times New Roman, Franklin Gothic Medium, Constantia)을 그림으로만 썼고 글꼴 파일은 넣지 않았다
 - 장작과 화로 3단계: 형태와 숯 무늬는 스크립트로 만들고, 껍질·나뭇결·돌은 위 CC0 스캔을 섞어 구움
 - 지형 높이와 식생 배치, 비·눈, 날씨 연출, UI 위젯, 방송 화면, 데이터 에셋, 블루프린트, C++ 코드
 - 모닥불 불꽃의 윤곽 텍스처(Blender 유체 시뮬레이션으로 계산), 장작이 타는 재질

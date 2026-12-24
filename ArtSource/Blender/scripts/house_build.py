@@ -9,6 +9,7 @@ All surfaces use world-scale tiling UVs (uv = metres / tile size), so any tiling
 """
 import math
 import os
+import random
 import sys
 
 import bmesh
@@ -42,7 +43,9 @@ PPITCH = 2.5 / 12.0  # porch roof
 
 TILE = {"Siding": (2.0, 2.0), "Roof": (2.4, 2.24), "Floor": (2.0, 2.0), "Deck": (2.24, 2.24), "Wall": (2.0, 2.0),
         "Trim": (1.0, 1.0), "Door": (1.0, 1.0), "Concrete": (2.0, 2.0), "Tile": (0.8, 0.8), "Metal": (1.0, 1.0),
-        "Glass": (1.0, 1.0)}
+        "Glass": (1.0, 1.0), "GlassStudy": (1.0, 1.0)}
+GLASS = ("Glass", "GlassStudy")                  # GlassStudy = the panes the record camera films, with a richer UE material
+STUDY = 3.4                                      # the study is the corner room x, y < 3.4
 MAT_ORDER = list(TILE)
 MATS = {}
 
@@ -64,18 +67,21 @@ def _normal(pts):
 
 class Part:
     def __init__(self, name):
-        self.name, self.v, self.f, self.fm, self.fuv, self.fs = name, [], [], [], [], []
+        self.name, self.v, self.f, self.fm, self.fuv, self.fs, self.fx = name, [], [], [], [], [], []
 
-    def face(self, pts, mat, uv="auto", smooth=False, facing=None):
+    def face(self, pts, mat, uv="auto", smooth=False, facing=None, extra=None):
+        """extra = one (u, v) per further UV layer, the same on the whole face (per-pane values for the glass material)."""
         pts = [tuple(p) for p in pts]
         if facing is not None and _normal(pts).dot(Vector(facing)) < 0:
             pts = pts[::-1]
+            uv = uv[::-1] if isinstance(uv, list) else uv    # a list holds one (u, v) in metres per point
         i = len(self.v)
         self.v.extend(pts)
         self.f.append(list(range(i, i + len(pts))))
         self.fm.append(mat)
         self.fuv.append(uv)
         self.fs.append(smooth)
+        self.fx.append(extra)
 
     def box(self, lo, hi, mat, uv="auto", skip=(), mats=None):
         x0, x1 = sorted((lo[0], hi[0]))
@@ -101,6 +107,8 @@ def uv_axes(n, pts, mode):
         u = Vector((1.0, 0.0, 0.0))
     else:
         u = Vector((0.0, 0.0, 1.0)).cross(n).normalized()
+    if mode == "up":                                         # upright grain, for boards cut into short pieces; "side" keeps it level
+        u = Vector((0.0, 0.0, 1.0))
     if mode == "len":
         best = max(((pts[(i + 1) % len(pts)] - pts[i]) for i in range(len(pts))), key=lambda e: e.length)
         u = best.normalized()
@@ -124,14 +132,27 @@ def build(part, collection=ASSET):
         poly.material_index = names.index(mat)
         poly.use_smooth = part.fs[poly.index]
         tu, tv = TILE[mat]
+        if isinstance(part.fuv[poly.index], list):
+            for li, (a, b) in zip(poly.loop_indices, part.fuv[poly.index]):
+                uvl.data[li].uv = (a / tu, b / tv)
+            continue
         pts = [me.vertices[i].co for i in poly.vertices]
         u, v = uv_axes(poly.normal, pts, part.fuv[poly.index])
         for li in poly.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
             uvl.data[li].uv = (co.dot(u) / tu, co.dot(v) / tv)
+    for n in range(max((len(x) for x in part.fx if x), default=0)):
+        layer = me.uv_layers.new(name=f"UVPane{n + 1}")
+        for poly in me.polygons:
+            x = part.fx[poly.index]
+            for li in poly.loop_indices:
+                layer.data[li].uv = x[n] if x else (0.0, 0.0)
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    for e in bm.edges:                                       # a rounded face next to a flat one keeps its own normals
+        if len({f.smooth for f in e.link_faces}) > 1:
+            e.smooth = False
     ngons = [f for f in bm.faces if len(f.verts) > 4]
     if ngons:
         bmesh.ops.triangulate(bm, faces=ngons)
@@ -217,7 +238,94 @@ class Fr:
             pts = [(u0, c, z0), (u1, c, z0), (u1, c, z1), (u0, c, z1)]
         else:
             pts = [(c, u0, z0), (c, u1, z0), (c, u1, z1), (c, u0, z1)]
-        P.face(pts, "Glass", facing=self.out())
+        if max(pts[1][0], pts[1][1]) > STUDY:
+            P.face(pts, "Glass", facing=self.out())
+            return
+        # UV0 = metres from the lower corner, layer 1 = pane size (m), layer 2 = two random numbers of the pane
+        w, h = u1 - u0, z1 - z0
+        rnd = random.Random(f"{self.ax}{u0:.3f}{z0:.3f}")
+        P.face(pts, "GlassStudy", uv=[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], facing=self.out(), extra=[(w, h), (rnd.random(), rnd.random())])
+
+    def pt(self, u, d, z):
+        c = self.dd(d)
+        return (u, c, z) if self.ax == "x" else (c, u, z)
+
+    def _dir(self, u, d, z):
+        """Local direction -> world."""
+        return Vector(self.pt(u, d, z)) - Vector(self.pt(0.0, 0.0, 0.0))
+
+    def sweep(self, P, axis, a, b, sec, mat="Trim", caps=True, open_ends=(), smooth=(), splits=()):
+        """Extrude a closed section along "u" (section = (z, d)) or "z" (section = (u, d)). open_ends = segment indexes left out (against
+        the wall or another member), splits = extra stations, so neighbours that end there share the vertices."""
+        def at(s, p):
+            return self.pt(s, p[1], p[0]) if axis == "u" else self.pt(p[0], p[1], s)
+
+        n = len(sec)
+        area = sum(sec[i][0] * sec[(i + 1) % n][1] - sec[(i + 1) % n][0] * sec[i][1] for i in range(n))
+        run = [sec[0][0] + sec[0][1]]                        # unrolled UV: the paint runs on round the section
+        for i in range(n):
+            run.append(run[-1] + math.dist(sec[i], sec[(i + 1) % n]))
+        st = [a, *sorted(s for s in splits if a + 1e-4 < s < b - 1e-4), b]
+        for i in range(n):
+            if i in open_ends:
+                continue
+            p, q = sec[i], sec[(i + 1) % n]
+            nx, nd = (q[1] - p[1], p[0] - q[0]) if area > 0 else (p[1] - q[1], q[0] - p[0])
+            f = self._dir(0.0, nd, nx) if axis == "u" else self._dir(nx, nd, 0.0)
+            for s0, s1 in zip(st, st[1:]):
+                P.face([at(s0, p), at(s1, p), at(s1, q), at(s0, q)], mat, uv=[(s0, run[i]), (s1, run[i]), (s1, run[i + 1]), (s0, run[i + 1])],
+                       smooth=i in smooth, facing=f)
+        if caps:
+            for s, sg in ((a, -1.0), (b, 1.0)):
+                P.face([at(s, p) for p in sec], mat, facing=self._dir(sg, 0, 0) if axis == "u" else self._dir(0, 0, sg))
+
+    def ring(self, P, rect, sec, sides="lrbt", smooth=(), butt=(), extra=None, close=""):
+        """Run a section round an opening. sec = (offset into the opening, depth), from the room side to the outside; corners are mitred,
+        segments in `butt` run the stiles through like real joinery. extra = {side: more width from the first butt segment on},
+        close = sides whose outer edge is seen. -> clear rectangle (u0, u1, z0, z1)."""
+        ex = {s: (extra or {}).get(s, 0.0) for s in "lrbt"}
+        first = butt[0] if butt else len(sec)
+        last = max((i for i in range(len(sec)) if sec[i][0] > 0.0), default=0)
+
+        def corner(i):
+            o = sec[i][0]
+            w = {s: 0.0 if s not in sides else o + ex[s] if first < i <= last else o for s in "lrbt"}
+            return rect[0] + w["l"], rect[1] - w["r"], rect[2] + w["b"], rect[3] - w["t"]
+
+        run = [0.0]
+        for p, q in zip(sec, sec[1:]):
+            run.append(run[-1] + math.dist(p, q))
+        inward = dict(l=(1, 0), r=(-1, 0), b=(0, 1), t=(0, -1))
+
+        def quad(s, A, B, i, sm=False):
+            (al, ar, ab, at), (bl, br, bb, bt), da, db = A, B, sec[i][1], sec[i + 1][1]
+            pts = dict(l=[(al, da, ab), (al, da, at), (bl, db, bt), (bl, db, bb)], r=[(ar, da, ab), (ar, da, at), (br, db, bt), (br, db, bb)],
+                       b=[(al, da, ab), (ar, da, ab), (br, db, bb), (bl, db, bb)], t=[(al, da, at), (ar, da, at), (br, db, bt), (bl, db, bt)])[s]
+            do, dd = sec[i + 1][0] - sec[i][0], db - da
+            iu, iz = inward[s]
+            va = dict(l=rect[0], r=rect[1], b=rect[2], t=rect[3])[s] + run[i]
+            vs = (va, va, va + run[i + 1] - run[i], va + run[i + 1] - run[i])
+            P.face([self.pt(*p) for p in pts], "Trim", uv=[(p[2] if s in "lr" else p[0], v) for p, v in zip(pts, vs)], smooth=sm,
+                   facing=self._dir(iu * -dd, do, iz * -dd))
+
+        for i in range(len(sec) - 1):
+            A, B = corner(i), corner(i + 1)
+            if i in butt:                                    # stiles full height, rails between them
+                d, f = sec[i][1], self._dir(0, 1, 0)
+                for x0, x1 in ((A[0], B[0]), (B[1], A[1])):
+                    zs = [A[2], B[2], B[3], A[3]]
+                    for za, zz in zip(zs, zs[1:]):
+                        P.face([self.pt(x0, d, za), self.pt(x1, d, za), self.pt(x1, d, zz), self.pt(x0, d, zz)], "Trim", uv="up", facing=f)
+                for za, zz in ((A[2], B[2]), (B[3], A[3])):
+                    P.face([self.pt(B[0], d, za), self.pt(B[1], d, za), self.pt(B[1], d, zz), self.pt(B[0], d, zz)], "Trim", uv="side", facing=f)
+                continue
+            for s in sides:
+                quad(s, A, B, i, i in smooth)
+        for s in close:
+            z = rect[2] if s == "b" else rect[3]
+            P.face([self.pt(rect[0], sec[0][1], z), self.pt(rect[1], sec[0][1], z), self.pt(rect[1], sec[-1][1], z), self.pt(rect[0], sec[-1][1], z)],
+                   "Trim", uv="side", facing=(0, 0, 1 if s == "t" else -1))
+        return corner(max(range(len(sec)), key=lambda i: sec[i][0]))
 
 
 # ------------------------------------------------------------------ walls
@@ -301,48 +409,184 @@ def wall(P, w):
             P.box(pt(ua, d0, z0), pt(ub, d1, z0 + 0.09), "Trim", uv="len")
 
 
-def window(P, fr, T, u0, u1, zb, zt, cols=1, rows=1, hung=False):
+# window sections, metres. Lists run round the wood from the room side to the outside.
+def arc(x0, d0, x1, d1, n, first="x"):
+    """Quarter ellipse from (x0, d0) to (x1, d1), both ends included. first = axis it sets off along."""
+    out = []
+    for i in range(n + 1):
+        t = math.pi / 2 * i / n
+        a, b = math.sin(t), 1.0 - math.cos(t)
+        out.append((x0 + (x1 - x0) * (a if first == "x" else b), d0 + (d1 - d0) * (b if first == "x" else a)))
+    return out
+
+
+def sash_section(face, back, flat):
+    """Sash member from its outer edge towards the glass: eased edge, flat, sloped quirk, ovolo; putty slope outside. -> points, smooth flags."""
+    m = [(0.0, face - 0.012), (0.0, face - 0.003), (0.003, face), (flat, face), (flat + 0.0035, face - 0.0035)]   # a square quirk aliases into dots on the broadcast
+    ov = arc(flat + 0.0035, face - 0.0035, flat + 0.013, face - 0.014, 4)
+    end = flat + 0.017
+    m += ov[1:] + [(end, face - 0.014), (end, back + 0.014), (flat + 0.002, back), (0.0, back)]
+    return m, [4, 5, 6, 7], 2                                # smooth segments, index of the butt-jointed flat
+
+
+STILE, MEET = 0.030, 0.028      # flat width of a perimeter stile and of a stile next to a mullion bead
+RAIL = 0.014                    # a bottom rail is this much taller
+
+
+def window(P, fr, T, u0, u1, zb, zt, cols=1, hung=False):
+    """Painted wood window in real members. Casements: one sash per column, a bead over each joint, lever latches and hinges.
+    hung: two sashes on their own tracks with `cols` lites each, a sash lock and lifts. (u0, u1, zb, zt) = rough opening."""
     L = 0.022
+    a0, a1, c0, c1 = u0 + L, u1 - L, zb + L, zt - L          # clear opening; the stool top is at c0
 
-    def B(*a, **kw):
-        fr.box(P, *a, **kw)
+    # jamb liner. Its room edge is eased: the 7 mm left of it beside the casing reads as a line
+    e = 0.003
+    jamb = [(-L, T), (-e, T), (0.0, T - e), (0.0, 0.0), (-L, 0.0)]
+    fr.sweep(P, "z", c0 - 0.02, zt, [(a0 + o, d) for o, d in jamb], open_ends=(4,))
+    fr.sweep(P, "z", c0 - 0.02, zt, [(a1 - o, d) for o, d in jamb], open_ends=(4,))
+    fr.sweep(P, "u", a0, a1, [(c1 - o, d) for o, d in jamb], open_ends=(4,), caps=False)
 
-    # jamb liner
-    B(u0, u0 + L, 0, T, zb, zt)
-    B(u1 - L, u1, 0, T, zb, zt)
-    B(u0 + L, u1 - L, 0, T, zt - L, zt)
-    B(u0 + L, u1 - L, 0, T, zb, zb + L)
-    # exterior casing, head, sill
+    # exterior: casings, head with a sloped drip cap, sloped sill with a drip edge
     cw, ct = 0.085, 0.022
-    B(u0 - cw, u0, -ct, 0, zb, zt)
-    B(u1, u1 + cw, -ct, 0, zb, zt)
-    B(u0 - cw - 0.02, u1 + cw + 0.02, -ct - 0.01, 0, zt, zt + 0.11)
-    B(u0 - cw - 0.025, u1 + cw + 0.025, -0.06, 0.03, zb - 0.045, zb)
-    # interior casing, stool, apron
-    iw, it = 0.07, 0.016
-    B(u0 - iw, u0, T, T + it, zb, zt)
-    B(u1, u1 + iw, T, T + it, zb, zt)
-    B(u0 - iw, u1 + iw, T, T + it, zt, zt + iw)
-    B(u0 - iw - 0.02, u1 + iw + 0.02, T - 0.03, T + 0.045, zb - 0.028, zb)
-    B(u0 - iw, u1 + iw, T, T + 0.014, zb - 0.103, zb - 0.028)
-    # sash
-    a0, a1, c0, c1 = u0 + L, u1 - L, zb + L, zt - L
-    sw, d0, d1 = 0.045, 0.05, 0.09
-    B(a0, a0 + sw, d0, d1, c0, c1)
-    B(a1 - sw, a1, d0, d1, c0, c1)
-    B(a0 + sw, a1 - sw, d0, d1, c1 - sw, c1)
-    B(a0 + sw, a1 - sw, d0, d1, c0, c0 + sw + 0.012)
-    g0, g1, h0, h1 = a0 + sw, a1 - sw, c0 + sw + 0.012, c1 - sw
+    ext = [(-cw, 0.0), (-cw, 0.004 - ct), (0.004 - cw, -ct), (-0.004, -ct), (0.0, 0.004 - ct), (0.0, 0.0)]
+    fr.sweep(P, "z", zb, c1, [(a0 + o, d) for o, d in ext], caps=False, open_ends=(5,))
+    fr.sweep(P, "z", zb, c1, [(a1 - o, d) for o, d in ext], caps=False, open_ends=(5,))
+    h1 = zt + 0.09
+    fr.sweep(P, "u", a0 - cw - 0.012, a1 + cw + 0.012,
+             [(c1, 0.0), (c1, 0.003 - ct - 0.004), (c1 + 0.003, -ct - 0.004), (h1, -ct - 0.004), (h1, 0.0)], open_ends=(4,))
+    fr.sweep(P, "u", a0 - cw - 0.030, a1 + cw + 0.030,
+             [(h1, 0.0), (h1, -0.040), (h1 + 0.004, -0.044), (h1 + 0.014, -0.044), (h1 + 0.024, 0.0)], open_ends=(4,))
+    s0, s1 = a0 - cw - 0.025, a1 + cw + 0.025
+    zn, zw = zb + 0.004, zb + 0.013                          # sill top at the nose and at the wall face
+    fr.sweep(P, "u", s0, s1, [(zw, 0.0), (zn, -0.056), (zn - 0.004, -0.060), (zb - 0.034, -0.060), (zb - 0.034, -0.050),
+                              (zb - 0.026, -0.046), (zb - 0.034, -0.042), (zb - 0.040, 0.0)], open_ends=(7,), splits=(a0, a1))
+    P.face([fr.pt(a0, 0.0, zw), fr.pt(a1, 0.0, zw), fr.pt(a1, 0.056, c0), fr.pt(a0, 0.056, c0)], "Trim", uv="len", facing=(0, 0, 1))
+
+    # room side: stool with a round nose and horns, cove, apron
+    st, nose = 0.028, T + 0.052
+    iw, it, rv = 0.070, 0.019, 0.007                         # casing width and thickness, reveal
+    k0, k1 = a0 - rv - iw, a1 + rv + iw
+    r = st / 2
+    round_ = [(c0 - r + r * math.cos(math.pi * i / 8), nose - r + r * math.sin(math.pi * i / 8)) for i in range(9)]
+    fr.sweep(P, "u", k0 - 0.026, k1 + 0.026, [(c0, T)] + round_ + [(c0 - st, T)], open_ends=(10,), smooth=range(1, 9), splits=(a0, a1))
+    P.face([fr.pt(a0, 0.056, c0), fr.pt(a1, 0.056, c0), fr.pt(a1, T, c0), fr.pt(a0, T, c0)], "Trim", uv="len", facing=(0, 0, 1))
+    zc = c0 - st
+    cove = [(zc - 0.014 + 0.014 * math.cos(math.pi * i / 6), T + 0.030 - 0.014 * math.sin(math.pi * i / 6)) for i in range(4)]
+    fr.sweep(P, "u", k0 + 0.004, k1 - 0.004, [(zc, T)] + cove + [(zb - 0.092, T + 0.016), (zb - 0.098, T + 0.010), (zb - 0.098, T)],
+             open_ends=(0, 7), smooth=(1, 2, 3))
+
+    # room side: flat casings with eased edges, then fillet, frieze and cap
+    cas = [(0.0, T), (0.0, T + it - 0.004), (0.004, T + it), (iw - 0.004, T + it), (iw, T + it - 0.004), (iw, T)]
+    z1 = c1 + rv
+    fr.sweep(P, "z", c0, z1, [(a0 - rv - o, d) for o, d in cas], caps=False, open_ends=(5,))
+    fr.sweep(P, "z", c0, z1, [(a1 + rv + o, d) for o, d in cas], caps=False, open_ends=(5,))
+    fil = [(z1 + 0.008 - 0.008 * math.cos(math.pi * i / 6), T + 0.023 + 0.008 * math.sin(math.pi * i / 6)) for i in range(7)]
+    fr.sweep(P, "u", k0 - 0.010, k1 + 0.010, [(z1, T)] + fil + [(z1 + 0.016, T)], open_ends=(8,), smooth=range(1, 7), splits=(k0, k0 + iw, k1 - iw, k1))
+    z2 = z1 + 0.016 + 0.072
+    fr.sweep(P, "u", k0, k1, [(z1 + 0.016, T), (z1 + 0.016, T + it), (z2, T + it), (z2, T)], caps=True, open_ends=(3,))
+    cap = arc(z2 - 0.012, T + it, z2, T + it + 0.014, 3, first="x")
+    fr.sweep(P, "u", k0 - 0.024, k1 + 0.024, [(z2 - 0.012, T)] + cap + [(z2, T + it + 0.021), (z2 + 0.016, T + it + 0.021), (z2 + 0.021, T + it + 0.016),
+                                                                       (z2 + 0.021, T)], open_ends=(8,), smooth=(1, 2, 3))
+
     if hung:
-        zm = (h0 + h1) / 2
-        B(g0, g1, d0 - 0.006, d1, zm - 0.022, zm + 0.022)
-    for c in range(1, cols):
-        u = g0 + (g1 - g0) * c / cols
-        B(u - 0.013, u + 0.013, d0 + 0.006, d1 - 0.006, h0, h1)
-    for rr in range(1, rows):
-        z = h0 + (h1 - h0) * rr / rows
-        B(g0, g1, d0 + 0.006, d1 - 0.006, z - 0.013, z + 0.013)
-    fr.glass(P, g0, g1, (d0 + d1) / 2, h0, h1)
+        # stop on three sides; the upper sash runs 36 mm further out than the lower one
+        lo, up = (0.096, 0.062), (0.060, 0.026)
+        stop = [(0.0, 0.118), (0.008, 0.118), (0.013, 0.113), (0.013, 0.097), (0.0, 0.097)]
+        fr.ring(P, (a0, a1, c0, c1), stop, sides="lrt")
+        zm = (c0 + c1) / 2 + 0.01
+        w = STILE + 0.008
+        for face, back, za, zz, bottom, close in ((*lo, c0, zm + 0.020, 0.022, "t"), (*up, zm - 0.020, c1, 0.0, "b")):
+            sec, sm, fl = sash_section(face, back, w)
+            ex = dict(b=bottom if close == "t" else -0.012, t=-0.012 if close == "t" else 0.0)
+            in_ = fr.ring(P, (a0, a1, za, zz), sec, smooth=sm, butt=(fl,), extra=ex, close=close)
+            for c in range(1, cols):
+                muntin(P, fr, in_[0] + (in_[1] - in_[0]) * c / cols, in_[2] - 0.016, in_[3] + 0.016, face - 0.005, back + 0.003)
+            fr.glass(P, in_[0] - 0.005, in_[1] + 0.005, back + 0.017, in_[2] - 0.005, in_[3] + 0.005)
+        um = (a0 + a1) / 2
+        sash_lock(P, fr, um, zm + 0.020, lo[0])
+        for s in (-1, 1):
+            sash_lift(P, fr, um + s * (a1 - a0) * 0.27, c0 + 0.032, lo[0])
+        return
+
+    face, back, ledge = 0.090, 0.050, 0.010
+    # stop filling the ledge around the sashes, solid so that nothing shows through from outside
+    fr.ring(P, (a0, a1, c0, c1), [(0.0, 0.078), (ledge, 0.078), (ledge, back), (0.0, back)], sides="lrt")
+    us = [a0 + ledge] + [a0 + (a1 - a0) * c / cols for c in range(1, cols)] + [a1 - ledge]
+    zh = c0 + 0.32 * (c1 - c0)
+    for i in range(cols):
+        ua, ub = us[i], us[i + 1]
+        sec, sm, fl = sash_section(face, back, STILE)
+        ex = dict(b=RAIL, l=0.0 if i == 0 else MEET - STILE, r=0.0 if i == cols - 1 else MEET - STILE)
+        in_ = fr.ring(P, (ua, ub, c0, c1 - ledge), sec, smooth=sm, butt=(fl,), extra=ex)
+        fr.glass(P, in_[0] - 0.005, in_[1] + 0.005, 0.070, in_[2] - 0.005, in_[3] + 0.005)
+        if i:                                                # half-round bead over the joint, inside and out
+            for d, s, h in ((face, 1, 0.009), (back, -1, 0.007)):
+                bead = [(ua - 0.008 * math.cos(math.pi * j / 6), d + s * (0.002 + (h - 0.002) * math.sin(math.pi * j / 6))) for j in range(7)]
+                fr.sweep(P, "z", c0, c1 - ledge, [(ua - 0.008, d)] + bead + [(ua + 0.008, d)], open_ends=(8,), smooth=range(1, 7))
+        # the outer sashes open: hinges on the jamb, latch on the other stile. A middle light is fixed
+        if cols == 1 or i == 0:
+            hinges, latch, s = ua, ub, -1
+        elif i == cols - 1:
+            hinges, latch, s = ub, ua, 1
+        else:
+            continue
+        for z in (c0 + 0.13 * (c1 - c0), c0 + 0.87 * (c1 - c0)):
+            hinge(P, fr, hinges, z, 0.086)
+        latch_lever(P, fr, latch + s * 0.018, zh, face)
+
+
+def muntin(P, fr, u, z0, z1, face, back):
+    """Glazing bar 22 mm wide: ovolo to a flat nose inside, putty slope outside."""
+    o = arc(0.004, face, 0.011, face - 0.010, 3)
+    half = [*o, (0.011, back + 0.011), (0.004, back)]
+    pts = [(u + x, d) for x, d in half] + [(u - x, d) for x, d in half[::-1]]
+    fr.sweep(P, "z", z0, z1, pts, caps=False, smooth=(0, 1, 2, 8, 9, 10))
+
+
+def hinge(P, fr, u, z, d):
+    for a, b, r in ((-0.036, -0.0125, 0.0052), (-0.0115, 0.0115, 0.0052), (0.0125, 0.036, 0.0052)):
+        cyl(P, fr.pt(u, d, z + a), fr.pt(u, d, z + b), r, r, 8, "Metal", cap0=True, cap1=True)
+    cyl(P, fr.pt(u, d, z - 0.036), fr.pt(u, d, z - 0.042), 0.0042, 0.0022, 8, "Metal", cap1=True)
+    cyl(P, fr.pt(u, d, z + 0.036), fr.pt(u, d, z + 0.042), 0.0042, 0.0022, 8, "Metal", cap1=True)
+
+
+def latch_lever(P, fr, u, z, d):
+    """Lever latch: oblong plate, neck, lever hanging straight down when shut."""
+    n, hw, hh = 5, 0.009, 0.034
+    out = [(u + hw * math.cos(math.pi * i / n), z + hh - hw + hw * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    out += [(u - hw * math.cos(math.pi * i / n), z - hh + hw - hw * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    inn = [(u + (x - u) * 0.82, z + (y - z) * 0.94) for x, y in out]
+    m = len(out)
+    for i in range(m):
+        j = (i + 1) % m
+        mid = Vector(fr.pt((out[i][0] + out[j][0]) / 2, 0, (out[i][1] + out[j][1]) / 2)) - Vector(fr.pt(u, 0, z))
+        P.face([fr.pt(out[i][0], d, out[i][1]), fr.pt(out[j][0], d, out[j][1]), fr.pt(inn[j][0], d + 0.003, inn[j][1]),
+                fr.pt(inn[i][0], d + 0.003, inn[i][1])], "Metal", facing=mid - fr.out() * 0.02)
+    P.face([fr.pt(x, d + 0.003, y) for x, y in inn], "Metal", facing=-fr.out())
+    cyl(P, fr.pt(u, d + 0.002, z), fr.pt(u, d + 0.022, z), 0.0075, 0.0060, 10, "Metal")
+    cyl(P, fr.pt(u, d + 0.018, z), fr.pt(u, d + 0.030, z), 0.0095, 0.0085, 10, "Metal", cap0=True, cap1=True)
+    path = [(0.002, 0.024, 0.0070), (-0.030, 0.026, 0.0052), (-0.066, 0.027, 0.0056), (-0.088, 0.025, 0.0074), (-0.096, 0.024, 0.0040)]
+    rings = [[fr.pt(u + r * math.cos(math.pi * j / 4), d + dd + r * math.sin(math.pi * j / 4), z + dz) for j in range(8)] for dz, dd, r in path]
+    for A, B in zip(rings, rings[1:]):
+        for j in range(8):
+            t = math.pi * (j + 0.5) / 4
+            P.face([A[j], A[(j + 1) % 8], B[(j + 1) % 8], B[j]], "Metal", smooth=True, facing=Vector(fr.pt(math.cos(t), math.sin(t), 0)) - Vector(fr.pt(0, 0, 0)))
+    P.face(rings[-1], "Metal", facing=(0, 0, -1))
+
+
+def sash_lock(P, fr, u, z, d):
+    """Cam lock on top of the lower meeting rail."""
+    fr.box(P, u - 0.027, u + 0.027, d - 0.027, d - 0.005, z, z + 0.004, mat="Metal")
+    cyl(P, fr.pt(u, d - 0.016, z + 0.004), fr.pt(u, d - 0.016, z + 0.015), 0.0105, 0.0085, 10, "Metal", cap1=True)
+    cyl(P, fr.pt(u - 0.004, d - 0.015, z + 0.011), fr.pt(u + 0.034, d - 0.004, z + 0.012), 0.0050, 0.0036, 8, "Metal", cap0=True, cap1=True)
+
+
+def sash_lift(P, fr, u, z, d):
+    """Hook lift on the bottom rail: plate with a lip curling into the room."""
+    fr.box(P, u - 0.021, u + 0.021, d, d + 0.0025, z - 0.014, z + 0.016, mat="Metal")
+    lip = [(z - 0.012, d + 0.0025), (z - 0.013, d + 0.012), (z - 0.007, d + 0.020), (z + 0.001, d + 0.022), (z + 0.001, d + 0.019),
+           (z - 0.005, d + 0.017), (z - 0.009, d + 0.011), (z - 0.008, d + 0.0025)]
+    fr.sweep(P, "u", u - 0.017, u + 0.017, lip, mat="Metal", open_ends=(7,))
 
 
 def door_frame(P, fr, T, u0, u1, zb, zt, ext=False, L=0.02):
@@ -352,20 +596,20 @@ def door_frame(P, fr, T, u0, u1, zb, zt, ext=False, L=0.02):
     B(u0, u0 + L, 0, T, zb, zt)
     B(u1 - L, u1, 0, T, zb, zt)
     B(u0 + L, u1 - L, 0, T, zt - L, zt)
-    iw, it = 0.07, 0.016
-    B(u0 - iw, u0, T, T + it, zb, zt)
-    B(u1, u1 + iw, T, T + it, zb, zt)
-    B(u0 - iw, u1 + iw, T, T + it, zt, zt + iw)
+    iw, it = 0.07, 0.016                                     # casings flush with the liner, as in window()
+    B(u0 - iw, u0 + L, T, T + it, zb, zt - L)
+    B(u1 - L, u1 + iw, T, T + it, zb, zt - L)
+    B(u0 - iw, u1 + iw, T, T + it, zt - L, zt + iw)
     if ext:
         cw, ct = 0.085, 0.022
-        B(u0 - cw, u0, -ct, 0, zb, zt)
-        B(u1, u1 + cw, -ct, 0, zb, zt)
-        B(u0 - cw - 0.02, u1 + cw + 0.02, -ct - 0.01, 0, zt, zt + 0.11)
+        B(u0 - cw, u0 + L, -ct, 0, zb, zt - L)
+        B(u1 - L, u1 + cw, -ct, 0, zb, zt - L)
+        B(u0 - cw - 0.02, u1 + cw + 0.02, -ct - 0.01, 0, zt - L, zt + 0.11)
         B(u0, u1, -0.035, T + 0.012, zb - 0.03, zb + 0.012, mat="Deck")
     else:
-        B(u0 - iw, u0, -it, 0, zb, zt)
-        B(u1, u1 + iw, -it, 0, zb, zt)
-        B(u0 - iw, u1 + iw, -it, 0, zt, zt + iw)
+        B(u0 - iw, u0 + L, -it, 0, zb, zt - L)
+        B(u1 - L, u1 + iw, -it, 0, zb, zt - L)
+        B(u0 - iw, u1 + iw, -it, 0, zt - L, zt + iw)
 
 
 def glazed_panel(P, box, glass, u0, u1, z0, z1, st=0.055, bottom=0.07):
@@ -722,7 +966,7 @@ def make_materials():
         m.use_nodes = True
         nt = m.node_tree
         bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-        if name == "Glass":
+        if name in GLASS:
             _in(bsdf, "Base Color").default_value = (0.55, 0.70, 0.75, 1)
             _in(bsdf, "Roughness").default_value = 0.05
             _in(bsdf, "Alpha").default_value = 0.22
@@ -960,11 +1204,11 @@ def tris(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
 
 
-def split_part(P, mat, name):
-    """Move the faces using `mat` into a new Part (glass gets its own mesh: translucent, no Nanite)."""
+def split_part(P, mats, name):
+    """Move the faces using one of `mats` into a new Part (glass gets its own mesh: translucent, no Nanite)."""
     rest, picked = Part(P.name), Part(name)
-    for f, m, uv, s in zip(P.f, P.fm, P.fuv, P.fs):
-        (picked if m == mat else rest).face([P.v[i] for i in f], m, uv=uv, smooth=s)
+    for f, m, uv, s, x in zip(P.f, P.fm, P.fuv, P.fs, P.fx):
+        (picked if m in mats else rest).face([P.v[i] for i in f], m, uv=uv, smooth=s, extra=x)
     return rest, picked
 
 
@@ -1034,7 +1278,7 @@ def main():
     k.setup_scene()
     os.makedirs(PREVIEW, exist_ok=True)
     make_materials()
-    walls, glass = split_part(build_walls(), "Glass", "SM_House_Glass")
+    walls, glass = split_part(build_walls(), GLASS, "SM_House_Glass")
     shell = [build(p) for p in (walls, glass, build_floor(), build_roof(), build_ceiling(), build_porch(), build_deck())]
     doors = [build(p, "House_Doors") for p in (leaf_front(), leaf_interior(), leaf_slider())]
     for o in doors:
@@ -1052,6 +1296,12 @@ def main():
         for name, v in VIEWS.items():
             if not only or name in only[0]:
                 render(name, **v)
+    if "--walls" in argv:                                    # walls and glass only: reimport without touching the rest of the shell
+        folder = argv[argv.index("--walls") + 1]
+        os.makedirs(folder, exist_ok=True)
+        for o in shell[:2]:                                  # walls and the panes that sit in them
+            export_fbx(f"{folder}/{o.name}.fbx", [o])
+
     if "--export" in argv:
         for o in doors:
             bb = [Vector(c) for c in o.bound_box]

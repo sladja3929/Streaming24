@@ -12,9 +12,11 @@ from mathutils import Vector, Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import furniture_living as fl
+import furniture_mats as fm
 from furniture_living import k, T, RZ, box, cyl, rbox, panel, pull, tube, cut, basin, new_obj
 
 VIEW = (0.75, -1.0, 0.55)
+SIZE_BOOK = fl.SIZE.get("Bookshelf", 2048)
 
 
 def RX(deg):
@@ -42,25 +44,25 @@ def dome(name, r, h, loc, mat):
 
 
 def walnut(name, axis="X"):
-    return k.pbr(name, "wood", (0.2, 0.105, 0.055), color2=(0.15, 0.075, 0.04), scale=1.2, wear=0.3, grime=0.4,
+    return fm.pbr(name, "wood", (0.2, 0.105, 0.055), color2=(0.15, 0.075, 0.04), scale=1.2, wear=0.3, grime=0.4,
                  edge=0.002, axis=axis)
 
 
 def oak(name, axis="X"):
-    return k.pbr(name, "wood", (0.5, 0.31, 0.16), color2=(0.4, 0.24, 0.12), scale=1.2, wear=0.25, grime=0.35,
+    return fm.pbr(name, "wood", (0.5, 0.31, 0.16), color2=(0.4, 0.24, 0.12), scale=1.2, wear=0.25, grime=0.35,
                  edge=0.002, axis=axis)
 
 
 def brass(name):
-    return k.pbr(name, "metal", (0.5, 0.36, 0.16), rough=0.38, wear=0.3, grime=0.4, edge=0.001)
+    return fm.pbr(name, "metal", (0.5, 0.36, 0.16), rough=0.38, wear=0.3, grime=0.4, edge=0.001)
 
 
 def chrome(name):
-    return k.pbr(name, "metal", (0.62, 0.62, 0.63), rough=0.25, wear=0.15, grime=0.3, edge=0.001)
+    return fm.pbr(name, "metal", (0.62, 0.62, 0.63), rough=0.25, wear=0.15, grime=0.3, edge=0.001)
 
 
 def white(name):
-    return k.pbr(name, "ceramic", (0.82, 0.81, 0.78), rough=0.18, grime=0.3, edge=0.004)
+    return fm.pbr(name, "ceramic", (0.82, 0.81, 0.78), rough=0.18, grime=0.3, edge=0.004)
 
 
 # ------------------------------------------------------------------ RecordDesk 2.20 x 1.13 x 0.75 (깊이 1.5배)
@@ -94,7 +96,7 @@ def build_recorddesk():
 
 # ------------------------------------------------------------------ Armchair 0.80 x 0.80 x 0.85
 def build_armchair():
-    fab = k.pbr("P_Arm_Fabric", "fabric", (0.2, 0.26, 0.2), scale=0.35, grime=0.35, edge=0.004, bump=0.3)
+    fab = fm.pbr("P_Arm_Fabric", "fabric", (0.2, 0.26, 0.2), scale=0.35, grime=0.35, edge=0.004, bump=0.3)
     wood = walnut("P_Arm_Wood", "Z")
     P = []
 
@@ -124,7 +126,7 @@ def build_bookshelf():
     wx, wz = walnut("P_Book_Wood"), walnut("P_Book_WoodV", "Z")
     cols = [(0.32, 0.07, 0.05), (0.07, 0.16, 0.24), (0.1, 0.22, 0.12), (0.55, 0.42, 0.2), (0.06, 0.06, 0.07),
             (0.6, 0.55, 0.45)]
-    bm_ = [k.pbr(f"P_Book_C{i}", "painted", c, rough=0.7, wear=0.0, grime=0.35, edge=0.0015) for i, c in enumerate(cols)]
+    bm_ = [fm.pbr(f"P_Book_C{i}", "painted", c, rough=0.7, wear=0.0, grime=0.35, edge=0.0015) for i, c in enumerate(cols)]
     P = [box("plinth", (-0.98, -0.14, 0.0), (0.98, 0.175, 0.08), wz, 0.002),
          box("backpanel", (-0.98, 0.155, 0.08), (0.98, 0.175, 1.88), wz),
          box("top", (-1.0, -0.175, 1.86), (1.0, 0.175, 1.9), wx, 0.004, 3)]
@@ -156,12 +158,97 @@ def build_bookshelf():
     return P, None
 
 
+#면 종류마다 글자·나뭇결이 필요한 만큼 텍셀을 나눔 (나무 = 1)
+BOOK_UV = {"spine": 3.2, "top": 1.3, "side": 1.0, "hidden": 0.3, "back": 0.12}
+
+
+def unwrap_bookshelf(obj):
+    """책등에 텍셀을 몰아 준 UV. 옆 책에 가린 옆면과 벽 쪽 뒷면은 작게 넣음"""
+    from mathutils.bvhtree import BVHTree
+    k.unwrap(obj)
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    uv = bm.loops.layers.uv["UVMap"]
+    tree = BVHTree.FromBMesh(bm)
+    back = max(v.co.y for v in bm.verts)
+
+    def kind(f):
+        n, c = f.normal, f.calc_center_median()
+
+        if n.y > 0.9 and c.y > back - 0.03 and c.y > 0.17:
+            return "back"
+
+        if not me.materials[f.material_index].name.startswith("P_Book_C"):
+            return "wood"
+
+        if n.y < -0.9:
+            return "spine"
+
+        if n.y > 0.9:
+            return "back"
+
+        if n.z > 0.9:
+            return "top"
+
+        pts = [c.lerp(v.co, t) for v in f.verts for t in (0.3, 0.6, 0.9)] + [c]
+        hit = sum(tree.ray_cast(p + n * 1e-4, n, 0.004)[0] is not None for p in pts)
+        return "hidden" if hit >= 0.6 * len(pts) else "side"
+
+    seen, count = set(), {}
+
+    for f0 in bm.faces:
+        if f0.index in seen:
+            continue
+
+        isle, stack = [], [f0]
+        seen.add(f0.index)
+
+        while stack:
+            f = stack.pop()
+            isle.append(f)
+
+            for lp in f.loops:
+                o = lp.link_loop_radial_next
+
+                if o.face.index in seen:
+                    continue
+
+                if (lp[uv].uv - o.link_loop_next[uv].uv).length < 1e-5 and (lp.link_loop_next[uv].uv - o[uv].uv).length < 1e-5:
+                    seen.add(o.face.index)
+                    stack.append(o.face)
+
+        kd = kind(max(isle, key=lambda f: f.calc_area()))
+        s = BOOK_UV.get(kd, 1.0)
+        count[kd] = count.get(kd, 0) + 1
+        loops = [lp for f in isle for lp in f.loops]
+        c = sum((lp[uv].uv for lp in loops), Vector((0.0, 0.0))) / len(loops)
+
+        for lp in loops:
+            lp[uv].uv = c + (lp[uv].uv - c) * s
+
+    bm.to_mesh(me)
+    bm.free()
+    k._activate(obj)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, rotate_method="CARDINAL", scale=True, margin_method="FRACTION", margin=0.0022)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    spine = [f for f in me.polygons if me.materials[f.material_index].name.startswith("P_Book_C") and f.normal.y < -0.9]
+    f = max(spine, key=lambda f: f.area)
+    p, q = (me.uv_layers["UVMap"].data[i].uv for i in f.loop_indices[:2])
+    a, b = (me.vertices[me.loops[i].vertex_index].co for i in f.loop_indices[:2])
+    print(f"BOOKUV {count} 책등 {(p - q).length * SIZE_BOOK / (a - b).length / 1000:.2f} px/mm")
+
+
 # ------------------------------------------------------------------ Bed 1.50 x 2.05 x 1.00 (머리 +Y)
 def build_bed():
     wx, wz = oak("P_Bed_Wood"), oak("P_Bed_WoodV", "Z")
     wy = oak("P_Bed_WoodY", "Y")
-    sheet = k.pbr("P_Bed_Sheet", "fabric", (0.75, 0.73, 0.68), scale=0.3, grime=0.2, edge=0.004, bump=0.2)
-    duvet = k.pbr("P_Bed_Duvet", "fabric", (0.2, 0.27, 0.33), scale=0.3, grime=0.25, edge=0.004, bump=0.3)
+    sheet = fm.pbr("P_Bed_Sheet", "fabric", (0.75, 0.73, 0.68), scale=0.3, grime=0.2, edge=0.004, bump=0.2)
+    duvet = fm.pbr("P_Bed_Duvet", "fabric", (0.2, 0.27, 0.33), scale=0.3, grime=0.25, edge=0.004, bump=0.3)
     P = [box("head", (-0.75, 0.97, 0.0), (0.75, 1.025, 1.0), wx, 0.006, 3),
          box("headcap", (-0.76, 0.955, 0.985), (0.76, 1.025, 1.0), wx, 0.004),
          box("foot", (-0.75, -1.025, 0.0), (0.75, -0.985, 0.42), wx, 0.006, 3)]
@@ -227,7 +314,7 @@ def build_wardrobe():
 def build_workbench():
     wx, wz = oak("P_Bench_Wood"), oak("P_Bench_WoodV", "Z")
     wy = oak("P_Bench_WoodY", "Y")
-    steel = k.pbr("P_Bench_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.4,
+    steel = fm.pbr("P_Bench_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.4,
                   grime=0.35, edge=0.002)
     P = [box("top", (-0.95, -0.325, 0.79), (0.95, 0.325, 0.85), wx, 0.006, 3),
          box("shelf", (-0.86, -0.25, 0.2), (0.86, 0.25, 0.225), wx, 0.002),
@@ -259,7 +346,7 @@ def build_workbench():
 # ------------------------------------------------------------------ Stool 지름 0.36, 높이 0.63
 def build_stool():
     wx, wz = oak("P_Stool_Wood"), oak("P_Stool_WoodV", "Z")
-    steel = k.pbr("P_Stool_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.35,
+    steel = fm.pbr("P_Stool_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.35,
                   grime=0.3, edge=0.001)
     P = [cyl("seat", 0.165, 0.17, 0.035, (0, 0, 0.6125), wx, segs=32, bev=0.006)]
     L, tilt = 0.61, 9.0
@@ -278,10 +365,10 @@ def build_stool():
 # ------------------------------------------------------------------ Shelf 0.90 x 0.40 x 1.80
 def build_shelf():
     wx = oak("P_Shelf_Wood")
-    steel = k.pbr("P_Shelf_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.4,
+    steel = fm.pbr("P_Shelf_Steel", "painted", (0.03, 0.03, 0.034), color2=(0.45, 0.45, 0.46), rough=0.5, wear=0.4,
                   grime=0.35, edge=0.002)
-    card = k.pbr("P_Shelf_Card", "painted", (0.42, 0.3, 0.17), rough=0.85, wear=0.0, grime=0.4, edge=0.002)
-    tin = k.pbr("P_Shelf_Tin", "painted", (0.3, 0.07, 0.05), color2=(0.5, 0.5, 0.5), rough=0.4, wear=0.3, grime=0.3,
+    card = fm.pbr("P_Shelf_Card", "painted", (0.42, 0.3, 0.17), rough=0.85, wear=0.0, grime=0.4, edge=0.002)
+    tin = fm.pbr("P_Shelf_Tin", "painted", (0.3, 0.07, 0.05), color2=(0.5, 0.5, 0.5), rough=0.4, wear=0.3, grime=0.3,
                 edge=0.002)
     P = []
 
@@ -352,11 +439,11 @@ def build_toilet():
 
 # ------------------------------------------------------------------ Vanity 0.80 x 0.48 x 0.85, 거울 상단 1.90
 def build_vanity():
-    paint = k.pbr("P_Van_Paint", "painted", (0.62, 0.64, 0.6), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
-    kick = k.pbr("P_Van_Kick", "painted", (0.05, 0.05, 0.05), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
+    paint = fm.pbr("P_Van_Paint", "painted", (0.62, 0.64, 0.6), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
+    kick = fm.pbr("P_Van_Kick", "painted", (0.05, 0.05, 0.05), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
     cer, met = white("P_Van_Ceramic"), chrome("P_Van_Metal")
     wood = walnut("P_Van_Wood")
-    mirror = k.pbr("P_Van_Mirror", "metal", (0.85, 0.87, 0.88), rough=0.03, wear=0.0, grime=0.15, edge=0.0005)
+    mirror = fm.pbr("P_Van_Mirror", "metal", (0.85, 0.87, 0.88), rough=0.03, wear=0.0, grime=0.15, edge=0.0005)
     P = [box("kick", (-0.38, -0.17, 0.0), (0.38, 0.24, 0.1), kick),
          box("carcass", (-0.4, -0.2, 0.1), (0.4, 0.24, 0.81), paint, 0.002)]
     top = box("top", (-0.4, -0.24, 0.81), (0.4, 0.24, 0.85), cer)
@@ -384,8 +471,8 @@ def build_vanity():
 
 # ------------------------------------------------------------------ PCChair 0.62 x 0.62 x 0.98
 def build_pcchair():
-    fab = k.pbr("P_Chair_Fabric", "fabric", (0.06, 0.065, 0.075), scale=0.3, grime=0.3, edge=0.003, bump=0.3)
-    pla = k.pbr("P_Chair_Plastic", "plastic", (0.03, 0.03, 0.03), rough=0.45, wear=0.15, grime=0.3, edge=0.002)
+    fab = fm.pbr("P_Chair_Fabric", "fabric", (0.06, 0.065, 0.075), scale=0.3, grime=0.3, edge=0.003, bump=0.3)
+    pla = fm.pbr("P_Chair_Plastic", "plastic", (0.03, 0.03, 0.03), rough=0.45, wear=0.15, grime=0.3, edge=0.002)
     met = chrome("P_Chair_Metal")
     P = [cyl("hub", 0.04, 0.035, 0.07, (0, 0, 0.1), pla, segs=20),
          cyl("gas", 0.022, 0.022, 0.26, (0, 0, 0.26), met, segs=20),
@@ -423,11 +510,11 @@ def build_pcchair():
 
 # ------------------------------------------------------------------ KitchenIsland 1.30 x 0.75 x 0.90 (걸터앉는 쪽 -Y)
 def build_kitchenisland():
-    paint = k.pbr("P_Isl_Paint", "painted", (0.25, 0.32, 0.24), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
-    kick = k.pbr("P_Isl_Kick", "painted", (0.04, 0.045, 0.04), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
-    topx = k.pbr("P_Isl_Top", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3,
+    paint = fm.pbr("P_Isl_Paint", "painted", (0.25, 0.32, 0.24), rough=0.5, wear=0.0, grime=0.4, edge=0.002)
+    kick = fm.pbr("P_Isl_Kick", "painted", (0.04, 0.045, 0.04), rough=0.6, wear=0.0, grime=0.4, edge=0.002)
+    topx = fm.pbr("P_Isl_Top", "wood", (0.5, 0.3, 0.14), color2=(0.39, 0.225, 0.1), scale=1.4, wear=0.25, grime=0.3,
                  edge=0.003, axis="X")
-    dark = k.pbr("P_Isl_Dark", "metal", (0.1, 0.075, 0.05), rough=0.4, wear=0.3, grime=0.3, edge=0.001)
+    dark = fm.pbr("P_Isl_Dark", "metal", (0.1, 0.075, 0.05), rough=0.4, wear=0.3, grime=0.3, edge=0.001)
     P = [box("kick", (-0.6, -0.04, 0.0), (0.6, 0.31, 0.1), kick),
          box("carcass", (-0.62, -0.075, 0.1), (0.62, 0.335, 0.86), paint, 0.002),
          box("top", (-0.65, -0.375, 0.86), (0.65, 0.375, 0.9), topx, 0.005, 3)]
@@ -467,7 +554,7 @@ def build_kitchenisland():
 
 # ------------------------------------------------------------------ CeilingLight 지름 0.36, 높이 0.10
 def build_ceilinglight():
-    met = k.pbr("P_CLight_Metal", "metal", (0.5, 0.36, 0.16), rough=0.4, wear=0.25, grime=0.35, edge=0.001)
+    met = fm.pbr("P_CLight_Metal", "metal", (0.5, 0.36, 0.16), rough=0.4, wear=0.25, grime=0.35, edge=0.001)
     glow = k.flat("M_Glow", (1.0, 0.93, 0.8), rough=0.4, emit=(1.0, 0.8, 0.55), emit_strength=6.0)
     P = [cyl("base", 0.17, 0.18, 0.028, (0, 0, 0.086), met, segs=32),
          cyl("ring", 0.172, 0.166, 0.016, (0, 0, 0.066), met, segs=32)]
@@ -477,10 +564,10 @@ def build_ceilinglight():
 
 # ------------------------------------------------------------------ PendantLight 지름 0.34, 높이 0.65
 def build_pendantlight():
-    enamel = k.pbr("P_PLight_Enamel", "painted", (0.05, 0.11, 0.09), color2=(0.3, 0.3, 0.3), rough=0.35, wear=0.15,
+    enamel = fm.pbr("P_PLight_Enamel", "painted", (0.05, 0.11, 0.09), color2=(0.3, 0.3, 0.3), rough=0.35, wear=0.15,
                    grime=0.3, edge=0.002)
-    met = k.pbr("P_PLight_Metal", "metal", (0.5, 0.36, 0.16), rough=0.4, wear=0.25, grime=0.35, edge=0.001)
-    cord = k.pbr("P_PLight_Cord", "rubber", (0.02, 0.02, 0.02), grime=0.2, edge=0.0005)
+    met = fm.pbr("P_PLight_Metal", "metal", (0.5, 0.36, 0.16), rough=0.4, wear=0.25, grime=0.35, edge=0.001)
+    cord = fm.pbr("P_PLight_Cord", "rubber", (0.02, 0.02, 0.02), grime=0.2, edge=0.0005)
     glow = k.flat("M_Glow", (1.0, 0.93, 0.8), rough=0.4, emit=(1.0, 0.8, 0.55), emit_strength=6.0)
     P = [cyl("canopy", 0.05, 0.055, 0.025, (0, 0, 0.6375), met, segs=24),
          cyl("cord", 0.004, 0.004, 0.41, (0, 0, 0.42), cord, segs=8),
@@ -494,11 +581,11 @@ def build_pendantlight():
 
 # ------------------------------------------------------------------ GardenBench 1.80 x 0.50 x 0.45
 def build_gardenbench():
-    wx = k.pbr("P_GBench_Wood", "wood", (0.3, 0.24, 0.18), color2=(0.22, 0.17, 0.125), scale=1.2, wear=0.5, grime=0.6,
+    wx = fm.pbr("P_GBench_Wood", "wood", (0.3, 0.24, 0.18), color2=(0.22, 0.17, 0.125), scale=1.2, wear=0.5, grime=0.6,
                edge=0.003, axis="X")
-    wz = k.pbr("P_GBench_WoodV", "wood", (0.28, 0.22, 0.165), color2=(0.2, 0.155, 0.115), scale=1.2, wear=0.5,
+    wz = fm.pbr("P_GBench_WoodV", "wood", (0.28, 0.22, 0.165), color2=(0.2, 0.155, 0.115), scale=1.2, wear=0.5,
                grime=0.6, edge=0.003, axis="Z")
-    wy = k.pbr("P_GBench_WoodY", "wood", (0.28, 0.22, 0.165), color2=(0.2, 0.155, 0.115), scale=1.2, wear=0.5,
+    wy = fm.pbr("P_GBench_WoodY", "wood", (0.28, 0.22, 0.165), color2=(0.2, 0.155, 0.115), scale=1.2, wear=0.5,
                grime=0.6, edge=0.003, axis="Y")
     P = []
 
@@ -520,8 +607,8 @@ def build_gardenbench():
 
 # ------------------------------------------------------------------ Monitor 0.62 x 0.18 x 0.46 (27인치)
 def build_monitor():
-    pla = k.pbr("P_Mon_Plastic", "plastic", (0.025, 0.025, 0.028), rough=0.42, wear=0.1, grime=0.25, edge=0.002)
-    met = k.pbr("P_Mon_Metal", "metal", (0.3, 0.3, 0.31), rough=0.35, wear=0.1, grime=0.25, edge=0.001)
+    pla = fm.pbr("P_Mon_Plastic", "plastic", (0.025, 0.025, 0.028), rough=0.42, wear=0.1, grime=0.25, edge=0.002)
+    met = fm.pbr("P_Mon_Metal", "metal", (0.3, 0.3, 0.31), rough=0.35, wear=0.1, grime=0.25, edge=0.001)
     scr = k.flat("M_Screen", (0.01, 0.012, 0.016), rough=0.15, emit=(0.05, 0.08, 0.14), emit_strength=0.5)
     P = [box("base", (-0.13, -0.09, 0.0), (0.13, 0.09, 0.012), met, 0.004, 3),
          box("neck", (-0.025, 0.03, 0.012), (0.025, 0.055, 0.3), met, 0.004),
@@ -541,11 +628,11 @@ def build_monitor():
 
 # ------------------------------------------------------------------ PCTower 0.20 x 0.45 x 0.45
 def build_pctower():
-    pla = k.pbr("P_Tower_Case", "painted", (0.03, 0.03, 0.033), color2=(0.25, 0.25, 0.25), rough=0.45, wear=0.1,
+    pla = fm.pbr("P_Tower_Case", "painted", (0.03, 0.03, 0.033), color2=(0.25, 0.25, 0.25), rough=0.45, wear=0.1,
                 grime=0.3, edge=0.002)
-    front = k.pbr("P_Tower_Front", "plastic", (0.05, 0.05, 0.055), rough=0.5, wear=0.1, grime=0.3, edge=0.002)
-    met = k.pbr("P_Tower_Metal", "metal", (0.45, 0.45, 0.46), rough=0.35, wear=0.15, grime=0.3, edge=0.001)
-    dark = k.pbr("P_Tower_Dark", "rubber", (0.01, 0.01, 0.01), grime=0.2, edge=0.0005)
+    front = fm.pbr("P_Tower_Front", "plastic", (0.05, 0.05, 0.055), rough=0.5, wear=0.1, grime=0.3, edge=0.002)
+    met = fm.pbr("P_Tower_Metal", "metal", (0.45, 0.45, 0.46), rough=0.35, wear=0.15, grime=0.3, edge=0.001)
+    dark = fm.pbr("P_Tower_Dark", "rubber", (0.01, 0.01, 0.01), grime=0.2, edge=0.0005)
     P = [box("case", (-0.1, -0.22, 0.012), (0.1, 0.22, 0.45), pla, 0.004, 3),
          box("front", (-0.092, -0.227, 0.03), (0.092, -0.22, 0.44), front, 0.003),
          cyl("power", 0.011, 0.011, 0.004, (0.06, -0.229, 0.41), met, axis="Y", segs=20),
@@ -575,8 +662,8 @@ def build_pctower():
 
 # ------------------------------------------------------------------ Keyboard 0.44 x 0.135 x 0.025
 def build_keyboard():
-    pla = k.pbr("P_Key_Base", "plastic", (0.03, 0.03, 0.033), rough=0.5, wear=0.1, grime=0.3, edge=0.002)
-    cap = k.pbr("P_Key_Cap", "plastic", (0.07, 0.07, 0.075), rough=0.55, wear=0.2, grime=0.35, edge=0.0015)
+    pla = fm.pbr("P_Key_Base", "plastic", (0.03, 0.03, 0.033), rough=0.5, wear=0.1, grime=0.3, edge=0.002)
+    cap = fm.pbr("P_Key_Cap", "plastic", (0.07, 0.07, 0.075), rough=0.55, wear=0.2, grime=0.35, edge=0.0015)
     P = [box("base", (-0.22, -0.0675, 0.0), (0.22, 0.0675, 0.015), pla, 0.003, 3)]
 
     for r in range(5):
@@ -593,13 +680,81 @@ def build_keyboard():
 
 
 # ------------------------------------------------------------------ Mouse 0.062 x 0.11 x 0.037
+def mouse_top(y):
+    """앞이 낮고 손바닥 자리가 솟은 등 높이 (m). y = -0.055(앞) ~ 0.055(뒤)"""
+    t = (y + 0.055) / 0.11
+    pts = ((0.0, 0.0225), (0.25, 0.0300), (0.58, 0.0358), (0.8, 0.0330), (1.0, 0.0255))
+
+    for (t0, h0), (t1, h1) in zip(pts, pts[1:]):
+        if t <= t1:
+            s = min(max((t - t0) / (t1 - t0), 0.0), 1.0)
+            return h0 + (h1 - h0) * s
+
+    return pts[-1][1]
+
+
 def build_mouse():
-    pla = k.pbr("P_Mouse_Body", "plastic", (0.03, 0.03, 0.033), rough=0.45, wear=0.15, grime=0.3, edge=0.001)
-    rub = k.pbr("P_Mouse_Wheel", "rubber", (0.01, 0.01, 0.01), grime=0.2, edge=0.0005)
-    P = [rbox("body", (-0.031, -0.055, 0.0), (0.031, 0.055, 0.034), 0.014, pla, puff=[(2, 1, 0.004)]),
-         cyl("wheel", 0.009, 0.009, 0.007, (0.0, -0.028, 0.031), rub, axis="X", segs=16),
-         box("split", (-0.0006, -0.055, 0.02), (0.0006, -0.012, 0.0355), rub)]
-    return P, None
+    pla = fm.pbr("P_Mouse_Body", "plastic", (0.03, 0.03, 0.033), rough=0.45, wear=0.15, grime=0.3, edge=0.001)
+    rub = fm.pbr("P_Mouse_Wheel", "rubber", (0.01, 0.01, 0.01), grime=0.2, edge=0.0005)
+    body = rbox("body", (-0.031, -0.055, 0.0), (0.031, 0.055, 0.034), 0.013, pla, n=3, mid=(4, 8, 2))
+    body.data.materials.append(rub)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+
+    def cuts(ax, vals, keep=lambda f: True):
+        for v in vals:
+            co, no = Vector((0, 0, 0)), Vector((0, 0, 0))
+            co[ax], no[ax] = v, 1.0
+            fs = [f for f in bm.faces if keep(f)]
+            geom = list({e for f in fs for e in f.edges} | {w for f in fs for w in f.verts}) + fs
+            bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=co, plane_no=no)
+
+    #등 모양을 매끈하게 하려고 세로로 더 나눈 뒤 높이와 옆선을 줌
+    y0, y1 = -0.0410, -0.0150
+    cuts(1, (y0, y1))
+
+    for v in bm.verts:
+        x, y, z = v.co
+        t = (y + 0.055) / 0.11
+        x *= 0.94 - 0.05 * math.sin(math.pi * min(t / 0.8, 1.0)) + 0.06 * max(0.0, (t - 0.45) / 0.55)
+        z *= 1.0 + (mouse_top(y) / 0.034 - 1.0) * (z / 0.034)
+        end = max(0.0, abs(y) / 0.055 - 0.55) / 0.45
+        y -= math.copysign(0.011 * (x / 0.031) ** 2 * end, y)                    #앞뒤 끝을 둥글게
+        v.co = (x, y, z)
+
+    #두 버튼 사이 홈과 휠 자리를 파냄
+    cuts(0, (-0.0006, 0.0006), lambda f: max(v.co.y for v in f.verts) < y0 + 1e-4 and f.normal.z > -0.2)
+    well = 0.0060                                      #휠과 2 mm 넘게 띄움. 더 좁으면 k.cull이 휠 옆면을 가려진 면으로 보고 지움
+    cuts(0, (-well, well), lambda f: y0 - 1e-4 < f.calc_center_median().y < y1 + 1e-4 and f.normal.z > 0.3)
+
+    def sink(pick, offset):
+        fs = [f for f in bm.faces if pick(f, f.calc_center_median())]
+        ret = bmesh.ops.extrude_face_region(bm, geom=fs)["geom"]
+        vs = [g for g in ret if isinstance(g, bmesh.types.BMVert)]
+        moved = {v: offset(v) for v in vs}
+        bmesh.ops.delete(bm, geom=[f for f in fs if f.is_valid], context="FACES")
+
+        for v, d in moved.items():
+            v.co += d
+
+        inner = set(vs)
+
+        for f in bm.faces:
+            if any(v in inner for v in f.verts):
+                f.material_index = 1
+
+    sink(lambda f, c: y0 < c.y < y1 and abs(c.x) < well and f.normal.z > 0.3, lambda v: Vector((0, 0, -0.008)))
+    sink(lambda f, c: c.y < y0 and abs(c.x) < 0.0006 and c.z > 0.011, lambda v: Vector((0, 0.0013, -0.0013)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    #앉은 사람 쪽(-Y)에 손바닥, 화면 쪽(+Y)에 버튼이 오게 돌림
+    half = Matrix.Rotation(math.pi, 4, "Z")
+    bm.transform(half)
+    print("MOUSE 열린 모서리", sum(len(e.link_faces) != 2 for e in bm.edges))
+    bm.to_mesh(body.data)
+    bm.free()
+    k.shade(body, 40)
+    wheel = cyl("wheel", 0.0095, 0.0095, 0.0072, (0.0, 0.028, mouse_top(-0.028) - 0.0068), rub, axis="X", segs=28, bev=0.0012)
+    return [body, wheel], None
 
 
 REST = {"RecordDesk": build_recorddesk, "Armchair": build_armchair, "Bookshelf": build_bookshelf, "Bed": build_bed,
@@ -612,6 +767,7 @@ VIEWS = {"Bed": (0.8, -1.0, 0.7), "KitchenIsland": (0.75, 1.0, 0.55), "CeilingLi
          "PendantLight": (0.75, -1.0, -0.25), "Wardrobe": (0.75, -1.0, 0.3), "Bookshelf": (0.6, -1.0, 0.3),
          "Shelf": (0.75, -1.0, 0.3)}
 fl.BUILDERS.update({n: (fn, VIEWS.get(n, VIEW)) for n, fn in REST.items()})
+fl.UNWRAP["Bookshelf"] = unwrap_bookshelf
 fl.NOCOL.update({"CeilingLight", "PendantLight", "Keyboard", "Mouse"})
 
 if __name__ == "__main__":

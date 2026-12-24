@@ -13,3 +13,4 @@
 - [머티리얼 HLSL 검수 점검점](material-shader-review-checks.md) — 픽셀별 주파수×Time 잡음, 마스크 sin 등고선, 층 문턱값, 굴절의 화면 비율 배율, UTF-16 코드 검색
 - [카메라·입력 검수 점검점](camera-input-review-checks.md) — Enhanced Input에는 FOV 감도 보정 없음, 컬 거리·든 물체
 - [Nanite 플래그·팩 추적 해제 점검점](nanite-usage-and-pack-untrack-checks.md) — 로그의 missing usage flag, 파생 산출물·이력·제외 폴더의 자작 에셋
+- [텍스처 재베이크 검수 점검점](retexture-review-checks.md) — UV 마스크 평균색 대조, 주석이 주장하는 머티리얼 기능 확인

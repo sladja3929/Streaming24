@@ -41,10 +41,11 @@ VIEWS = {
     'forest': ((-300, -1700, 170), (0, 200, 0)),
     'east': ((1350, -890, 170), (0, 0, 0)),
 }
-GROUPS = ['view_distance', 'anti_aliasing', 'shadow', 'global_illumination', 'reflection', 'post_processing', 'texture', 'visual_effect', 'foliage', 'shading']
+GROUPS = ['view_distance', 'anti_aliasing', 'shadow', 'global_illumination', 'reflection', 'post_processing', 'texture', 'visual_effect', 'foliage', 'shading', 'landscape']
 SG = {'view_distance': 'sg.ViewDistanceQuality', 'anti_aliasing': 'sg.AntiAliasingQuality', 'shadow': 'sg.ShadowQuality',
       'global_illumination': 'sg.GlobalIlluminationQuality', 'reflection': 'sg.ReflectionQuality', 'post_processing': 'sg.PostProcessQuality',
-      'texture': 'sg.TextureQuality', 'visual_effect': 'sg.EffectsQuality', 'foliage': 'sg.FoliageQuality', 'shading': 'sg.ShadingQuality'}
+      'texture': 'sg.TextureQuality', 'visual_effect': 'sg.EffectsQuality', 'foliage': 'sg.FoliageQuality', 'shading': 'sg.ShadingQuality',
+      'landscape': 'sg.LandscapeQuality'}
 NAMES = {0: 'low', 1: 'medium', 2: 'high', 3: 'epic'}
 COLS = {'FrameTime': 'frame', 'GameThreadTime': 'game', 'GPUTime': 'gpu', 'GPUMem/LocalUsedMB': 'vram'}
 WATCH = ['r.Nanite', 'r.Nanite.AllowMaskedMaterials', 'r.RayTracing', 'r.Lumen.HardwareRayTracing', 'r.DynamicGlobalIlluminationMethod', 'r.ShadowQuality']
@@ -201,11 +202,25 @@ def read_scale():
     return unreal.SystemLibrary.get_console_variable_float_value('sg.ResolutionQuality') / 100.0
 
 
-def write_levels(gus, levels):
+def read_max_fps():
+    #적용 중인 프레임 제한 (0은 무제한)
+    return unreal.SystemLibrary.get_console_variable_float_value('t.MaxFPS')
+
+
+def apply_settings(gus, max_fps):
+    #게임 설정을 적용하면 프레임 제한도 저장된 값으로 덮이므로 원하는 값을 잠깐 넣어 적용하고 설정값은 되돌린다
+    stored = gus.get_frame_rate_limit()
+    gus.set_frame_rate_limit(max_fps)
+    gus.apply_non_resolution_settings()
+    gus.set_frame_rate_limit(stored)
+
+
+def write_levels(gus, levels, max_fps=None):
+    #max_fps를 주지 않으면 지금 프레임 제한을 유지
     for g, v in levels.items():
         getattr(gus, 'set_' + g + '_quality')(v)
 
-    gus.apply_non_resolution_settings()
+    apply_settings(gus, read_max_fps() if max_fps is None else max_fps)
 
 
 def read_cvars():
@@ -218,7 +233,7 @@ async def measure(call_tool, levels=(0, 1, 2, 3), views=None, shots_dir=None, pr
                   force=None, restore_cvars=None, res=None):
     """그래픽 단계를 있는 그대로 적용해 시점별 [GPU ms, VRAM MB]와 그 단계의 콘솔 변수 값을 잰다 (PIE 안에서).
 
-    해상도 배율은 100%로 고정한다. 끝나면 원래 단계·배율·폰 위치로 되돌리고 설정 파일에는 저장하지 않는다.
+    해상도 배율은 100%로 고정하고 프레임 제한은 푼다. 끝나면 원래 단계·배율·프레임 제한·폰 위치로 되돌리고 설정 파일에는 저장하지 않는다.
     views: {이름: (위치, 회전)}. None이면 VIEWS 전부. res: 캡처 폭(None이면 화면 폭 그대로).
     force: {'r.Nanite': 0}처럼 콘솔로 강제할 값. 콘솔로 넣은 변수는 그 에디터 세션에서 그래픽 단계가 다시 바꾸지 못하므로
            자연 상태 측정을 먼저 하고, force를 쓴 뒤에는 에디터를 다시 띄운다 (restore_cvars로 값은 되돌려 둔다).
@@ -226,6 +241,7 @@ async def measure(call_tool, levels=(0, 1, 2, 3), views=None, shots_dir=None, pr
     gus = unreal.GameUserSettings.get_game_user_settings()
     before = read_levels(gus)
     scale_before = read_scale()
+    fps_before = read_max_fps()
     views = views or VIEWS
     out = {'viewport': viewport_size(), 'rows': []}
 
@@ -233,7 +249,7 @@ async def measure(call_tool, levels=(0, 1, 2, 3), views=None, shots_dir=None, pr
         for lv in levels:
             gus.set_overall_scalability_level(lv)
             gus.set_resolution_scale_normalized(1.0)
-            gus.apply_non_resolution_settings()
+            apply_settings(gus, 0.0)
 
             for name, value in (force or {}).items():
                 cmd('%s %s' % (name, value))
@@ -254,7 +270,7 @@ async def measure(call_tool, levels=(0, 1, 2, 3), views=None, shots_dir=None, pr
     finally:
         #단계 복원이 먼저다 (PIE가 도중에 꺼지면 아래 명령들이 예외를 내므로)
         gus.set_resolution_scale_normalized(scale_before)
-        write_levels(gus, before)
+        write_levels(gus, before, fps_before)
 
         for name, value in (restore_cvars or {}).items():
             cmd('%s %s' % (name, value))
@@ -290,6 +306,7 @@ async def instance_cost(found, view, levels=(0, 3), rounds=4, settle=3.0, span=4
     gus = unreal.GameUserSettings.get_game_user_settings()
     before = read_levels(gus)
     scale_before = read_scale()
+    fps_before = read_max_fps()
     out = {}
     present = True
 
@@ -297,7 +314,7 @@ async def instance_cost(found, view, levels=(0, 3), rounds=4, settle=3.0, span=4
         for lv in levels:
             gus.set_overall_scalability_level(lv)
             gus.set_resolution_scale_normalized(1.0)
-            gus.apply_non_resolution_settings()
+            apply_settings(gus, 0.0)
             look(*view)
             await asyncio.sleep(settle + 2.0)
             row = {'with': [], 'without': []}
@@ -315,7 +332,7 @@ async def instance_cost(found, view, levels=(0, 3), rounds=4, settle=3.0, span=4
             out[NAMES[lv]] = row
     finally:
         gus.set_resolution_scale_normalized(scale_before)
-        write_levels(gus, before)
+        write_levels(gus, before, fps_before)
 
         if not present:
             comp.add_instance(transform, True)

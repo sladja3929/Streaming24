@@ -496,3 +496,59 @@ FString UStreaming24EditorScriptLibrary::CreateFontFromFaces(const FString& Font
 	DEBUG_LOG(TEXT("CreateFontFromFaces: %s (%s, %d typefaces)"), *ObjectPath, bCreated ? TEXT("Created") : TEXT("Updated"), AppliedFonts.Num());
 	return FString();
 }
+
+FString UStreaming24EditorScriptLibrary::CopyPropertyValue(UObject* Source, UObject* Target, FName PropertyName)
+{
+	if (!Source || !Target)
+	{
+		return TEXT("Source or Target is null");
+	}
+
+	if (Source == Target)
+	{
+		return TEXT("Source and Target are the same object");
+	}
+
+	if (!Target->IsA(Source->GetClass()))
+	{
+		return FString::Printf(TEXT("Target class %s is not %s or a subclass of it"), *Target->GetClass()->GetName(), *Source->GetClass()->GetName());
+	}
+
+	FProperty* Property = FindFProperty<FProperty>(Source->GetClass(), PropertyName);
+
+	if (!Property)
+	{
+		return FString::Printf(TEXT("Property %s not found on %s (use the C++ property name)"), *PropertyName.ToString(), *Source->GetClass()->GetName());
+	}
+
+	//그대로 복사하면 두 오브젝트가 같은 서브오브젝트를 함께 가리키게 됨
+	if (Property->ContainsInstancedObjectProperty())
+	{
+		return FString::Printf(TEXT("Property %s holds instanced subobjects and cannot be copied by value"), *PropertyName.ToString());
+	}
+
+	//고정 배열 프로퍼티는 원소마다 비교
+	bool bSame = true;
+
+	for (int32 Index = 0; Index < Property->ArrayDim && bSame; ++Index)
+	{
+		bSame = Property->Identical_InContainer(Source, Target, Index);
+	}
+
+	if (bSame)
+	{
+		return FString();
+	}
+
+	//대상이 블루프린트가 만든 컴포넌트면 아래 변경 알림에서 다시 만들어질 수 있어 경로를 먼저 받아 둠
+	const FString TargetPath = Target->GetPathName();
+	Target->Modify();
+	Target->PreEditChange(Property);
+	Property->CopyCompleteValue_InContainer(Target, Source);
+
+	FPropertyChangedEvent ChangedEvent(Property, EPropertyChangeType::ValueSet);
+	Target->PostEditChangeProperty(ChangedEvent);
+
+	DEBUG_LOG(TEXT("CopyPropertyValue: %s.%s -> %s"), *Source->GetName(), *PropertyName.ToString(), *TargetPath);
+	return FString();
+}

@@ -22,6 +22,7 @@ import importlib, ue5kit as k; importlib.reload(k); k.setup_scene()
    - kind: `wood`(axis=결 방향) `metal` `painted`(color2=드러나는 금속) `plastic` `fabric` `ceramic` `rubber` `stone`
    - `edge`: 노멀맵으로 굽는 둥근 모서리 반경(m). 소형 0.0005–0.001, 일반 0.002–0.004
    - 유리·발광 화면은 `k.flat(...)`으로 별도 슬롯(굽지 않을 파트는 별도 오브젝트로 두고 bake 대상에서 제외)
+   - 텍스처를 만들거나 고칠 때는 필요한 노멀 맵도 같은 작업에서 만든다(기준: `docs/ArtGuide.md` "노멀 맵"). 스캔 노멀을 UV와 다른 좌표로 입힐 때는 방향이 틀어지므로 `campfire_props.py`의 `slopes`·`log_normal`처럼 결·둘레 방향 기울기로 다시 조합한다
 3. **형태 다듬기.** `k.bevel(part, width, segments)`(실루엣 모서리), `k.subd(part, 1)`(유기적 파트), `k.shade/weighted`
 4. **합치기.** `k.join(parts, "Name")` → `k.link(obj, "Name")` → `k.finalize(obj)` → `k.cull(obj)`(숨은 면 삭제)
 5. **검사.** `k.stats(["Name"], budget="hero")`

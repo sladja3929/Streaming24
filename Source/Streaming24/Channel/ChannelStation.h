@@ -33,6 +33,9 @@ public:
 	//개설 여부에 맞춰 표시와 콜리전 전환. 개설·로드 뒤 시뮬레이션이 호출
 	void RefreshOpened();
 
+	//저장을 불러온 뒤 시뮬레이션이 호출. 상태는 이미 불러온 값
+	void NotifyProgressLoaded() { OnProgressLoaded(); }
+
 	//저장된 재고와 어긋나지 않도록 꺼내 둔 재료를 모두 제거
 	void DiscardTakenMaterials();
 
@@ -87,6 +90,18 @@ protected:
 #pragma region "Protected Functions"
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	//재료를 채널에 쓴 직후 호출. 상태는 이미 바뀌어 있음. 채널별 연출용
+	virtual void OnMaterialUsed(const UChannelMaterialDefinition& Material) {}
+
+	//게임 안에서 저장을 불러온 직후 호출 (레벨은 다시 열리지 않음). 저장하지 않는 채널별 연출 값을 되돌리는 용도
+	virtual void OnProgressLoaded() {}
+
+	//개설되지 않았으면 nullptr. 포인터는 보관하지 않고 쓸 때마다 다시 얻음
+	const FChannelState* GetChannelState() const { return FindState(); }
+
+	//BeginPlay 전에는 nullptr
+	UStreamProgressSubsystem* GetProgress() const { return Progress; }
 #pragma endregion
 
 private:

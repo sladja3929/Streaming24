@@ -234,6 +234,7 @@ bool AChannelStation::UseMaterialItem(AChannelMaterialItem& Item)
 	--*Stock;
 	BroadcastSimulation::RefreshBroadcastState(Context, *State);
 	DEBUG_LOG(TEXT("%s 보충: %s, 남은 재고 %d"), *Definition->ChannelId.ToString(), *Material->MaterialId.ToString(), *Stock);
+	OnMaterialUsed(*Material);
 	Item.Destroy();
 	return true;
 }

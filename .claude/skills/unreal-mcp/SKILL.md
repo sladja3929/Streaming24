@@ -68,6 +68,7 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
 -BP 기본값(CDO·컴포넌트 템플릿)은 BlueprintDefaultsTools.set_blueprint_defaults로만 바꾼다 (레벨 배치 인스턴스 전파 + BP·액터 패키지 저장). 결과를 검증할 때는 배치 인스턴스 값까지 확인한 뒤 결론을 낸다
   -ObjectToolset.SetProperties로 BP CDO·컴포넌트 템플릿을 직접 바꾸지 않는다. 열린 레벨의 배치 인스턴스에 전파되지 않아 PIE에 반영 안 되고, 이 상태로 레벨을 저장하면 이전 값이 인스턴스 오버라이드로 굳는다
   -ObjectToolset.ResetProperties를 BP 인스턴스·컴포넌트에 쓰지 않는다. BP 값이 아닌 네이티브 클래스 기본값으로 되돌린다 (인스턴스를 BP 값으로 맞출 때는 sync_blueprint_instances)
+  -EditDefaultsOnly 프로퍼티도 배치 인스턴스까지 전파된다. 인스턴스에서는 set_editor_property가 거부되므로("cannot be edited on instances") 툴이 C++ `UStreaming24EditorScriptLibrary::CopyPropertyValue`로 템플릿 값을 복사한다. 인스턴스 서브오브젝트를 담은 프로퍼티는 복사하지 않고 failed_instances로 돌려준다. 이 함수가 없다는 오류가 나오면 Streaming24Editor 모듈을 빌드하고 에디터를 다시 띄운다
   -BP 값을 바꿨는데 PIE 동작이 그대로면 check_blueprint_instances로 배치 인스턴스 값부터 확인한다. 결과의 unloaded_map_references(로드 안 된 맵)는 해당 맵을 열었을 때 다시 확인한다
   -결과의 failed_instances·kept_overrides가 비어 있지 않거나 호출이 중간에 실패하면 check_blueprint_instances → sync_blueprint_instances(force=True)로 복구한다 (재호출은 이전 값이 이미 바뀌어 전파 안 됨)
 -배열: 크기 변경과 기존 원소 변경을 한 호출에 넣으면 "ArrayAdd/ArrayRemove: elements changed alongside the size change"로 거부된다 (5.9에서도 동일함을 확인)

@@ -69,6 +69,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Streaming24|Editor|UI")
 	static FString CreateFontFromFaces(const FString& FontAssetPath, const TArray<FName>& TypefaceNames, const TArray<UFontFace*>& FontFaces);
 
+	//Source의 프로퍼티 값을 Target의 같은 프로퍼티에 그대로 복사. Target은 Source의 클래스거나 그 파생이어야 함
+	//EditDefaultsOnly 프로퍼티는 Python set_editor_property가 배치 인스턴스에서 거부하므로, BP 기본값을 인스턴스에 맞출 때 사용
+	//Instanced 서브오브젝트가 든 프로퍼티는 거부. 저장은 하지 않음. 실패 시 에러 메시지 반환, 성공 시 빈 문자열
+	UFUNCTION(BlueprintCallable, Category = "Streaming24|Editor|Blueprint")
+	static FString CopyPropertyValue(UObject* Source, UObject* Target, FName PropertyName);
+
 #pragma endregion
 
 protected:

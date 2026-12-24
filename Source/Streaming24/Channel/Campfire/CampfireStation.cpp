@@ -1,0 +1,464 @@
+//Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Channel/Campfire/CampfireStation.h"
+#include "Channel/BroadcastCameraComponent.h"
+#include "Components/AudioComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Data/FirewoodDefinition.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
+#include "Progress/ChannelState.h"
+#include "Progress/StreamProgressSubsystem.h"
+#include "Shop/ShopItemDefinition.h"
+
+#define ENABLE_DEBUG_LOG 1
+
+#if ENABLE_DEBUG_LOG
+	DEFINE_LOG_CATEGORY_STATIC(LogCampfireStation, Log, All);
+#define DEBUG_LOG(Format, ...) UE_LOG(LogCampfireStation, Warning, Format, ##__VA_ARGS__)
+#else
+#define DEBUG_LOG(Format, ...)
+#endif
+
+static TAutoConsoleVariable<float> CVarCampfireFuelOverride(TEXT("Stream.Campfire.FuelOverride"), -1.f, TEXT("모닥불이 보여 주는 연료량 강제 (0~1, -1이면 실제 게이지). 화면만 바뀌고 게이지는 그대로"), ECVF_Cheat);
+static TAutoConsoleVariable<int32> CVarCampfireStageOverride(TEXT("Stream.Campfire.StageOverride"), 0, TEXT("화로 단계 강제 (1부터, 0이면 구매 기록대로)"), ECVF_Cheat);
+static TAutoConsoleVariable<float> CVarCampfireEffectDensity(TEXT("Stream.Campfire.EffectDensity"), 1.f, TEXT("모닥불 불·연기·불똥 입자 수 비율 (0~1)"), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarCampfireLightShadows(TEXT("Stream.Campfire.LightShadows"), 1, TEXT("모닥불 불빛이 그림자를 드리울지 여부 (0 끔, 1 켬)"), ECVF_Scalability);
+
+namespace
+{
+	//나이아가라 시스템의 사용자 파라미터. 세 이펙트가 같은 이름을 씀
+	//Amount는 0~MaxEffectAmount (1이 불이 한창일 때의 양), Density는 그래픽 단계의 입자 수 비율 0~1
+	const FName EffectAmountName = TEXT("Amount");
+	const FName EffectDensityName = TEXT("Density");
+
+	//장작·숯불 재질이 읽는 Custom Primitive Data 칸
+	constexpr int32 BurnDataIndex = 0;
+	constexpr int32 LogHeatDataIndex = 1;
+	//불이 붙는 점(장작 로컬 좌표 xyz)과 그 점에서 장작까지의 가장 가까운 거리(w). 2~5번 칸
+	constexpr int32 BurnOriginDataIndex = 2;
+	//1 / (가장 먼 거리 - 가장 가까운 거리)
+	constexpr int32 BurnReachDataIndex = 6;
+	constexpr int32 EmberHeatDataIndex = 0;
+
+	//이 값 아래의 변화는 화면에서 구분되지 않아 반영하지 않음
+	constexpr float BurnStep = 0.002f;
+	constexpr float HeatStep = 0.004f;
+
+	//이 양 아래면 이펙트와 소리를 끔
+	constexpr float EffectCutoff = 0.01f;
+
+	//수종 배율과 보충 직후 증가분을 더한 이펙트 양의 상한
+	constexpr float MaxEffectAmount = 2.f;
+
+	//연료가 바닥났을 때의 숯불 열기 (가득일 때 1)
+	constexpr float LowFuelHeat = 0.6f;
+
+	void DriveEffect(UNiagaraComponent& Effect, bool& bOn, float Amount, float Density)
+	{
+		const bool bWanted = Amount > EffectCutoff && Effect.GetAsset();
+
+		if (bWanted)
+		{
+			Effect.SetVariableFloat(EffectAmountName, Amount);
+			Effect.SetVariableFloat(EffectDensityName, Density);
+		}
+
+		if (bWanted == bOn)
+		{
+			return;
+		}
+
+		bOn = bWanted;
+
+		if (bWanted)
+		{
+			Effect.Activate();
+		}
+		else
+		{
+			//이미 나온 입자는 수명대로 사라지게 둠
+			Effect.Deactivate();
+		}
+	}
+
+	void DriveAudio(UAudioComponent& Audio, float Volume)
+	{
+		if (!Audio.Sound)
+		{
+			return;
+		}
+
+		if (Volume > EffectCutoff)
+		{
+			Audio.SetVolumeMultiplier(Volume);
+
+			if (!Audio.IsPlaying())
+			{
+				Audio.Play();
+			}
+		}
+		else if (Audio.IsPlaying())
+		{
+			Audio.Stop();
+		}
+	}
+}
+
+ACampfireStation::ACampfireStation()
+{
+	//불빛 흔들림과 장작 변화를 매 프레임 반영
+	PrimaryActorTick.bCanEverTick = true;
+
+	PitMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PitMesh"));
+	PitMesh->SetupAttachment(SceneRoot);
+	PitMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+
+	//화로 테두리가 보충 지점을 가리지 않도록 상호작용 조준은 통과
+	PitMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	PitMesh->CanCharacterStepUpOn = ECB_No;
+
+	FireRoot = CreateDefaultSubobject<USceneComponent>(TEXT("FireRoot"));
+	FireRoot->SetupAttachment(SceneRoot);
+
+	EmberBed = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EmberBed"));
+	EmberBed->SetupAttachment(FireRoot);
+	EmberBed->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+
+	FlameEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("FlameEffect"));
+	FlameEffect->SetupAttachment(FireRoot);
+	FlameEffect->bAutoActivate = false;
+
+	SmokeEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("SmokeEffect"));
+	SmokeEffect->SetupAttachment(FireRoot);
+	SmokeEffect->bAutoActivate = false;
+
+	SparkEffect = CreateDefaultSubobject<UNiagaraComponent>(TEXT("SparkEffect"));
+	SparkEffect->SetupAttachment(FireRoot);
+	SparkEffect->bAutoActivate = false;
+
+	//위치를 흔들면 그림자 캐시가 매 프레임 무효가 되므로 세기만 흔듦
+	FireLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FireLight"));
+	FireLight->SetupAttachment(FireRoot);
+	FireLight->SetRelativeLocation(FVector(0.f, 0.f, 55.f));
+
+	//거리 제곱 감쇠는 화로 안(0.5 m)과 주변 땅(3 m)의 밝기 차가 수십 배라 화로가 하얗게 날아감. 완만한 감쇠 사용
+	FireLight->bUseInverseSquaredFalloff = false;
+	FireLight->LightFalloffExponent = 4.f;
+	FireLight->Intensity = 0.f;
+	FireLight->LightColor = FColor(255, 142, 56);
+	FireLight->AttenuationRadius = 900.f;
+	FireLight->SourceRadius = 10.f;
+	FireLight->SoftSourceRadius = 18.f;
+
+	FireLoopAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("FireLoopAudio"));
+	FireLoopAudio->SetupAttachment(FireRoot);
+	FireLoopAudio->bAutoActivate = false;
+
+	CrackleAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("CrackleAudio"));
+	CrackleAudio->SetupAttachment(FireRoot);
+	CrackleAudio->bAutoActivate = false;
+}
+
+void ACampfireStation::BeginPlay()
+{
+	Super::BeginPlay();
+
+	BaseCameraHeight = BroadcastCamera->GetRelativeLocation().Z;
+	BaseLightRadius = FireLight->AttenuationRadius;
+	LogMeshes.Reserve(LogSlots.Num());
+
+	for (const FCampfireLogSlot& Slot : LogSlots)
+	{
+		UStaticMeshComponent* Log = NewObject<UStaticMeshComponent>(this);
+		Log->SetStaticMesh(Slot.Mesh);
+		Log->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+		Log->SetupAttachment(FireRoot);
+		Log->SetRelativeTransform(Slot.Transform);
+		SetBurnOriginData(Log, Slot);
+		Log->RegisterComponent();
+		LogMeshes.Add(Log);
+	}
+
+	ShownBurns.Init(-1.f, LogSlots.Num());
+
+	//조건 없는 첫 단계가 없으면 구매 전에는 화로가 정해지지 않음
+	if (!PitStages.IsValidIndex(0) || PitStages[0].RequiredItem)
+	{
+		DEBUG_LOG(TEXT("%s: PitStages의 첫 단계는 RequiredItem을 비운 기본 단계여야 함"), *GetName());
+	}
+}
+
+void ACampfireStation::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const FChannelState* State = GetChannelState();
+
+	if (!State)
+	{
+		StopEffects();
+		return;
+	}
+
+	const int32 NewStage = FindStageIndex();
+	bool bForce = ShownFuel < 0.f;
+
+	if (NewStage != StageIndex)
+	{
+		ApplyStage(NewStage);
+		bForce = true;
+	}
+
+	const float FuelOverride = CVarCampfireFuelOverride.GetValueOnGameThread();
+	const float Gauge = State->Gauges.IsValidIndex(FuelGaugeIndex) ? State->Gauges[FuelGaugeIndex] : 0.f;
+	const float Fuel = FMath::Clamp(FuelOverride >= 0.f ? FuelOverride : Gauge, 0.f, 1.f);
+	LastGauge = Gauge;
+
+	//처음에는 지금 상태에서 바로 시작하고, 그 뒤로는 따라가며 바뀜
+	const bool bFirst = ShownFuel < 0.f;
+	ShownFuel = bFirst ? Fuel : FMath::FInterpTo(ShownFuel, Fuel, DeltaSeconds, FuelFollowSpeed);
+
+	//연료가 바닥나기 직전에 불이 잦아듦
+	const float Lit = FMath::SmoothStep(0.f, 0.03f, ShownFuel);
+	const float Flame = Lit * FMath::Lerp(MinFlame, 1.f, FMath::Pow(ShownFuel, 0.7f));
+	const float HeatTarget = Lit * FMath::Lerp(LowFuelHeat, 1.f, ShownFuel);
+
+	if (bFirst)
+	{
+		EmberHeat = HeatTarget;
+	}
+	else if (HeatTarget > EmberHeat)
+	{
+		EmberHeat = FMath::FInterpTo(EmberHeat, HeatTarget, DeltaSeconds, 1.5f);
+	}
+	else
+	{
+		//숯불은 불이 꺼진 뒤에도 천천히 식음. 꺼질 때의 열기에서 0까지 EmberCoolTime
+		EmberHeat = FMath::FInterpConstantTo(EmberHeat, HeatTarget, DeltaSeconds, LowFuelHeat / EmberCoolTime);
+	}
+
+	RefillBurst = FMath::Max(RefillBurst - DeltaSeconds / RefillBurstTime, 0.f);
+
+	UpdateLogs(bForce);
+	UpdateEffects(Flame);
+}
+
+void ACampfireStation::OnMaterialUsed(const UChannelMaterialDefinition& Material)
+{
+	const UFirewoodDefinition* Wood = Cast<UFirewoodDefinition>(&Material);
+	SmokeScale = Wood ? Wood->SmokeScale : 1.f;
+	SparkScale = Wood ? Wood->SparkScale : 1.f;
+	RefillBurst = 1.f;
+
+	const FChannelState* State = GetChannelState();
+
+	if (!State || !State->Gauges.IsValidIndex(FuelGaugeIndex) || LastGauge < 0.f)
+	{
+		return;
+	}
+
+	//이번 보충으로 덜 탄 상태로 돌아가는 자리는 새로 넣은 장작이므로 그 수종으로 바꿈
+	//화면용 연료량은 늦게 따라오므로 실제 게이지끼리 비교
+	const float OldFuel = LastGauge;
+	const float NewFuel = State->Gauges[FuelGaugeIndex];
+	LastGauge = NewFuel;
+
+	//수종 재질이 없으면 메시의 기본 재질로 되돌림
+	UMaterialInterface* SpeciesMaterial = Wood ? Wood->LogMaterial.Get() : nullptr;
+	const int32 Count = FMath::Min(LogMeshes.Num(), LogSlots.Num());
+
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (GetBurn(LogSlots[Index], NewFuel) < GetBurn(LogSlots[Index], OldFuel))
+		{
+			LogMeshes[Index]->SetMaterial(0, SpeciesMaterial);
+		}
+	}
+}
+
+void ACampfireStation::OnProgressLoaded()
+{
+	//저장하지 않는 연출 값은 불러온 상태와 무관하므로 기본으로 되돌리고, 불러온 게이지에서 바로 시작
+	SmokeScale = 1.f;
+	SparkScale = 1.f;
+	RefillBurst = 0.f;
+	ShownFuel = -1.f;
+	LastGauge = -1.f;
+
+	for (UStaticMeshComponent* Log : LogMeshes)
+	{
+		Log->SetMaterial(0, nullptr);
+	}
+}
+
+int32 ACampfireStation::FindStageIndex() const
+{
+	const int32 Override = CVarCampfireStageOverride.GetValueOnGameThread();
+
+	if (Override > 0)
+	{
+		return FMath::Min(Override, PitStages.Num()) - 1;
+	}
+
+	const UStreamProgressSubsystem* Purchases = GetProgress();
+	int32 Found = INDEX_NONE;
+
+	for (int32 Index = 0; Index < PitStages.Num(); ++Index)
+	{
+		const UShopItemDefinition* Item = PitStages[Index].RequiredItem;
+
+		if (!Item || (Purchases && Purchases->GetPurchaseCount(Item->ItemId) > 0))
+		{
+			Found = Index;
+		}
+	}
+
+	return Found;
+}
+
+void ACampfireStation::ApplyStage(int32 NewIndex)
+{
+	StageIndex = NewIndex;
+
+	if (!PitStages.IsValidIndex(NewIndex))
+	{
+		return;
+	}
+
+	const FCampfirePitStage& Stage = PitStages[NewIndex];
+	PitMesh->SetStaticMesh(Stage.PitMesh);
+	FireRoot->SetRelativeLocation(FVector(0.f, 0.f, Stage.FireHeight));
+	FireRoot->SetRelativeScale3D(FVector(Stage.FireScale));
+	FireLight->SetAttenuationRadius(BaseLightRadius * Stage.FireScale);
+
+	FVector CameraLocation = BroadcastCamera->GetRelativeLocation();
+	CameraLocation.Z = BaseCameraHeight + Stage.CameraRaise;
+	BroadcastCamera->SetRelativeLocation(CameraLocation);
+
+	DEBUG_LOG(TEXT("화로 단계 %d 적용"), NewIndex + 1);
+}
+
+float ACampfireStation::GetBurn(const FCampfireLogSlot& Slot, float Fuel) const
+{
+	return FMath::Clamp((Slot.BurnStart - Fuel) / FMath::Max(Slot.BurnStart - Slot.BurnEnd, 0.01f), 0.f, 1.f);
+}
+
+void ACampfireStation::SetBurnOriginData(UStaticMeshComponent* Log, const FCampfireLogSlot& Slot) const
+{
+	if (!Slot.Mesh)
+	{
+		return;
+	}
+
+	//재질은 메시 로컬 좌표로 거리를 재므로 타면서 줄어드는 배율과 무관하게 무늬가 고정됨
+	const FVector Origin = Slot.Transform.InverseTransformPositionNoScale(BurnOrigin);
+	const FBox Box = Slot.Mesh->GetBoundingBox();
+	const double Nearest = FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Origin));
+	double FarthestSquared = 0.;
+
+	for (int32 Corner = 0; Corner < 8; ++Corner)
+	{
+		const FVector Point((Corner & 1) ? Box.Max.X : Box.Min.X, (Corner & 2) ? Box.Max.Y : Box.Min.Y, (Corner & 4) ? Box.Max.Z : Box.Min.Z);
+		FarthestSquared = FMath::Max(FarthestSquared, FVector::DistSquared(Point, Origin));
+	}
+
+	const double Reach = FMath::Max(FMath::Sqrt(FarthestSquared) - Nearest, 1.);
+	Log->SetCustomPrimitiveDataVector4(BurnOriginDataIndex, FVector4(Origin.X, Origin.Y, Origin.Z, Nearest));
+	Log->SetCustomPrimitiveDataFloat(BurnReachDataIndex, static_cast<float>(1. / Reach));
+}
+
+void ACampfireStation::UpdateLogs(bool bForce)
+{
+	const bool bHeatChanged = bForce || FMath::Abs(EmberHeat - ShownEmberHeat) > HeatStep || (EmberHeat <= 0.f && ShownEmberHeat > 0.f);
+
+	if (bHeatChanged)
+	{
+		ShownEmberHeat = EmberHeat;
+		EmberBed->SetCustomPrimitiveDataFloat(EmberHeatDataIndex, EmberHeat);
+	}
+
+	//플레이 중 자리 데이터가 바뀌어 개수가 달라져도 범위를 넘지 않게 함
+	const int32 Count = FMath::Min3(LogMeshes.Num(), LogSlots.Num(), ShownBurns.Num());
+
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		UStaticMeshComponent* Log = LogMeshes[Index];
+		const FCampfireLogSlot& Slot = LogSlots[Index];
+		const float Burn = GetBurn(Slot, ShownFuel);
+
+		if (bHeatChanged)
+		{
+			Log->SetCustomPrimitiveDataFloat(LogHeatDataIndex, EmberHeat);
+		}
+
+		//양 끝 값(새 장작, 다 탄 장작)은 작은 변화라도 정확히 반영
+		const bool bReachedEnd = (Burn <= 0.f || Burn >= 1.f) && Burn != ShownBurns[Index];
+
+		if (!bForce && !bReachedEnd && FMath::Abs(Burn - ShownBurns[Index]) < BurnStep)
+		{
+			continue;
+		}
+
+		ShownBurns[Index] = Burn;
+		Log->SetVisibility(Burn < 1.f);
+		Log->SetCustomPrimitiveDataFloat(BurnDataIndex, Burn);
+
+		//숯이 된 뒤부터 가늘어지며 숯불 쪽으로 내려앉음. 장작의 길이 방향은 X
+		const float Shrink = FMath::SmoothStep(0.45f, 1.f, Burn);
+		const float Thickness = FMath::Lerp(1.f, BurntThickness, Shrink);
+		FTransform Transform = Slot.Transform;
+		Transform.SetScale3D(FVector(FMath::Lerp(1.f, BurntLength, Shrink), Thickness, Thickness));
+		Transform.AddToTranslation(FVector(0.f, 0.f, -BurntSink * Shrink));
+		Log->SetRelativeTransform(Transform);
+	}
+}
+
+void ACampfireStation::UpdateEffects(float Flame)
+{
+	const float Density = FMath::Clamp(CVarCampfireEffectDensity.GetValueOnGameThread(), 0.f, 1.f);
+
+	//불이 꺼져도 숯불이 식을 때까지 연기가 남고, 새 장작을 넣은 직후에는 연기와 불똥이 늚
+	const float Smoke = FMath::Min(SmokeScale * FMath::Max(Flame, 0.4f * EmberHeat) + 0.6f * RefillBurst, MaxEffectAmount);
+	const float Sparks = FMath::Min(SparkScale * Flame + RefillBurst, MaxEffectAmount);
+
+	DriveEffect(*FlameEffect, bFlameOn, Flame, Density);
+	DriveEffect(*SmokeEffect, bSmokeOn, Smoke, Density);
+	DriveEffect(*SparkEffect, bSparkOn, Sparks, Density);
+
+	//노이즈는 256마다 되풀이되므로 그 주기로 접어, 오래 켜 둬도 float 정밀도가 떨어지지 않게 함
+	const double Seconds = GetWorld()->GetTimeSeconds() * FlickerSpeed;
+	const float SlowTime = static_cast<float>(FMath::Fmod(Seconds, 256.0));
+	const float FastTime = static_cast<float>(FMath::Fmod(Seconds * 2.7 + 31.4, 256.0));
+	const float Flicker = 1.f + FlickerAmount * (0.65f * FMath::PerlinNoise1D(SlowTime) + 0.35f * FMath::PerlinNoise1D(FastTime));
+	const float Level = FMath::Max(Flame, EmberLightRatio * EmberHeat);
+	const float Size = PitStages.IsValidIndex(StageIndex) ? PitStages[StageIndex].FireScale : 1.f;
+	FireLight->SetIntensity(LightIntensity * Size * Level * Flicker);
+	FireLight->SetCastShadows(CVarCampfireLightShadows.GetValueOnGameThread() != 0);
+
+	DriveAudio(*FireLoopAudio, Flame);
+	DriveAudio(*CrackleAudio, FMath::Min(SparkScale * Flame, 1.f));
+}
+
+void ACampfireStation::StopEffects()
+{
+	if (ShownFuel < 0.f && !bFlameOn && !bSmokeOn && !bSparkOn)
+	{
+		return;
+	}
+
+	//다시 열리면 그때의 상태에서 바로 시작
+	ShownFuel = -1.f;
+	LastGauge = -1.f;
+	DriveEffect(*FlameEffect, bFlameOn, 0.f, 0.f);
+	DriveEffect(*SmokeEffect, bSmokeOn, 0.f, 0.f);
+	DriveEffect(*SparkEffect, bSparkOn, 0.f, 0.f);
+	FireLight->SetIntensity(0.f);
+	DriveAudio(*FireLoopAudio, 0.f);
+	DriveAudio(*CrackleAudio, 0.f);
+}

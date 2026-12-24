@@ -206,6 +206,7 @@ void UBroadcastSimSubsystem::HandleProgressLoaded()
 
 		Station->DiscardTakenMaterials();
 		Station->RefreshOpened();
+		Station->NotifyProgressLoaded();
 	}
 
 	RefreshClipEvents();

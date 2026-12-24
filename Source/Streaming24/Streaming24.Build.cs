@@ -16,7 +16,7 @@ public class Streaming24 : ModuleRules
 		//Player/, Interaction/ 하위 폴더 헤더를 모듈 기준 경로로 포함
 		PublicIncludePaths.Add(ModuleDirectory);
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "Niagara" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

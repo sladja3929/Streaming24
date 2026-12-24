@@ -185,6 +185,21 @@ def _template_owned_object(value, template: unreal.Object):
     return None
 
 
+def _copy_from_template(template: unreal.Object, target: unreal.Object, name: str) -> str:
+    #템플릿의 프로퍼티 값을 인스턴스에 그대로 복사 (편집 지정자 검사를 거치지 않는 C++ 경로). 반환: 실패 원인, 성공이면 빈 문자열
+    library = getattr(unreal, 'Streaming24EditorScriptLibrary', None)
+    copy = getattr(library, 'copy_property_value', None) if library else None
+
+    if copy is None:
+        return ('property is EditDefaultsOnly and Streaming24EditorScriptLibrary.CopyPropertyValue is missing; '
+                'build the Streaming24Editor module and restart the editor')
+
+    try:
+        return str(copy(template, target, name))
+    except Exception as error:  # pylint: disable=broad-except
+        return str(error)
+
+
 def _apply_to_instance(actor: unreal.Actor, template: unreal.Object, values: dict) -> tuple:
     #템플릿 값을 프로퍼티 단위로 통째 복사한 뒤 다시 읽어 검증
     #반환: (적용되지 않은 프로퍼티 이름 목록, 프로퍼티별 실패 원인)
@@ -225,6 +240,12 @@ def _apply_to_instance(actor: unreal.Actor, template: unreal.Object, values: dic
                 applied = True
             except Exception as error:  # pylint: disable=broad-except
                 last_error = str(error)
+
+                #EditDefaultsOnly 프로퍼티는 배치 인스턴스에서 set_editor_property가 거부됨. C++ 값 복사로 맞춤
+                if 'cannot be edited on instances' in last_error:
+                    copy_error = _copy_from_template(template, target, name)
+                    applied = not copy_error
+                    last_error = copy_error or last_error
 
             break
 

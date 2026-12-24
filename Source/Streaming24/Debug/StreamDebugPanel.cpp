@@ -48,6 +48,10 @@ namespace
 	const TCHAR* const WetnessOverrideName = TEXT("Stream.WetnessOverride");
 	const TCHAR* const SnowCoverOverrideName = TEXT("Stream.SnowCoverOverride");
 
+	//CampfireStation.cpp의 강제 값
+	const TCHAR* const CampfireFuelOverrideName = TEXT("Stream.Campfire.FuelOverride");
+	const TCHAR* const CampfireStageOverrideName = TEXT("Stream.Campfire.StageOverride");
+
 	//게임 화면 위젯보다 앞
 	constexpr int32 PanelZOrder = 1000;
 
@@ -91,6 +95,7 @@ namespace
 
 		FText GetStatusText() const;
 		FText GetQualityText() const;
+		FText GetFrameLimitText() const;
 
 		void SkipToHour(int32 Hour) const;
 		void AdvanceMinutes(int32 Minutes) const;
@@ -102,6 +107,9 @@ namespace
 		void SetAllBroadcasting(bool bOn) const;
 		void ForceClipEvent(FName ChannelId, FName EventId) const;
 		void SetQuality(int32 Level) const;
+
+		//0은 무제한
+		void SetFrameLimit(int32 MaxFps) const;
 #pragma endregion
 	};
 
@@ -209,6 +217,22 @@ namespace
 			++HandheldViews;
 		}
 
+		//화로 단계는 구매 기록과 관계없이 화면만 바꿈
+		const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
+		int32 PitStage = 0;
+
+		for (const TCHAR* PitName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
+		{
+			AddButton(PitButtons, FText::FromString(PitName), [PitStage]()
+			{
+				if (IConsoleVariable* Stage = IConsoleManager::Get().FindConsoleVariable(CampfireStageOverrideName))
+				{
+					Stage->Set(PitStage, ECVF_SetByConsole);
+				}
+			});
+			++PitStage;
+		}
+
 		const TSharedRef<SWrapBox> QualityButtons = MakeButtonBox();
 		int32 QualityLevel = 0;
 
@@ -216,6 +240,13 @@ namespace
 		{
 			AddButton(QualityButtons, FText::FromString(QualityName), [this, QualityLevel]() { SetQuality(QualityLevel); });
 			++QualityLevel;
+		}
+
+		const TSharedRef<SWrapBox> FrameLimitButtons = MakeButtonBox();
+
+		for (const int32 MaxFps : { 30, 60, 120, 0 })
+		{
+			AddButton(FrameLimitButtons, MaxFps > 0 ? FText::AsNumber(MaxFps) : INVTEXT("무제한"), [this, MaxFps]() { SetFrameLimit(MaxFps); });
 		}
 
 		const TSharedRef<SWrapBox> ViewButtons = MakeButtonBox();
@@ -289,8 +320,11 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName))]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("방송"), BroadcastButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("클립"), ClipContent)]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("모닥불"), MakeConsoleSlider(CampfireFuelOverrideName))]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("화로"), PitButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("휴대 화면"), HandheldButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("그래픽"), QualityButtons)]
+					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("FPS 제한"), FrameLimitButtons)]
 					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("표시"), ViewButtons)]
 				]
 			]
@@ -418,12 +452,18 @@ namespace
 			return INVTEXT("플레이 중에만 사용할 수 있음");
 		}
 
-		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s"),
+		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s"),
 			Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()),
 			Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" 정지") : TEXT(""),
 			*EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT("강제") : TEXT("자동"),
 			*EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT("강제") : TEXT("자동"),
-			*GetQualityText().ToString()));
+			*GetQualityText().ToString(), *GetFrameLimitText().ToString()));
+	}
+
+	FText SStreamDebugPanel::GetFrameLimitText() const
+	{
+		const float MaxFps = GEngine ? GEngine->GetMaxFPS() : 0.f;
+		return MaxFps > 0.f ? FText::AsNumber(FMath::RoundToInt32(MaxFps)) : INVTEXT("무제한");
 	}
 
 	FText SStreamDebugPanel::GetQualityText() const
@@ -533,6 +573,16 @@ namespace
 		Levels.SetFromSingleQualityLevel(Level);
 		Scalability::SetQualityLevels(Levels);
 		DEBUG_LOG(TEXT("그래픽 품질 단계 %d 적용"), Level);
+	}
+
+	void SStreamDebugPanel::SetFrameLimit(int32 MaxFps) const
+	{
+		//t.MaxFPS만 바꾸고 저장하지 않음. 에디터에서는 에디터 화면에도 함께 적용
+		if (GEngine)
+		{
+			GEngine->SetMaxFPS(MaxFps);
+			DEBUG_LOG(TEXT("프레임 제한 %d 적용 (0은 무제한)"), MaxFps);
+		}
 	}
 
 	//포커스가 게임·화면·패널 어디에 있어도 F9를 받도록 Slate 입력 앞단에서 처리

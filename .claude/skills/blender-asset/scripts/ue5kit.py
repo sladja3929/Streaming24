@@ -7,8 +7,8 @@ Load once per Blender session (MCP execute_blender_code):
 
 All functions print compact one-line reports. 1 Blender unit = 1 m (FBX -> UE cm automatic).
 """
-import bpy, math, os
-from mathutils import Vector
+import bmesh, bpy, math, os
+from mathutils import Matrix, Vector
 
 ROOT = "D:/unreal/Streaming24/ArtSource"
 EXPORT_DIR = ROOT + "/Export"      # Export/<Asset>/SM_<Asset>.fbx + T_<Asset>_*.png
@@ -127,6 +127,66 @@ def shade(obj, angle=30):
     except AttributeError:
         pass
     return obj
+
+
+def lathe(name, profile, mat=None, segs=48, angle=40):
+    """Solid of revolution: closed (r, z) profile spun around Z (rings, rims, liners, platters).
+    Profile points with r=0 are welded on the axis (solid discs)."""
+    bm = bmesh.new()
+    rings = [[bm.verts.new((r * math.cos(math.tau * i / segs), r * math.sin(math.tau * i / segs), z)) for r, z in profile]
+             for i in range(segs)]
+    n = len(profile)
+    for i in range(segs):
+        a, c = rings[i], rings[(i + 1) % segs]
+        for j in range(n):
+            j2 = (j + 1) % n
+            bm.faces.new((a[j], c[j], c[j2], a[j2]))
+    on_axis = [ring[j] for ring in rings for j, (r, _) in enumerate(profile) if abs(r) < 1e-6]
+    if on_axis:
+        bmesh.ops.remove_doubles(bm, verts=on_axis, dist=1e-6)
+        bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    if mat:
+        assign(o, mat)
+    shade(o, angle)
+    return o
+
+
+def dup(obj, name, collection):
+    """Independent copy (own mesh data) linked to a collection."""
+    c = obj.copy()
+    c.data = obj.data.copy()
+    c.name = c.data.name = name
+    coll(collection).objects.link(c)
+    return c
+
+
+def import_scan_mesh(folder, uv="scan"):
+    """Import the glTF scan in folder, apply transforms, rename its UV layer to uv.
+    bake() unwraps into its own UVMap layer and drops this one afterwards.
+    Returns mesh objects sorted by name; copy them, then remove the originals before joining.
+    glTF splits vertices along UV seams: without welding, decimate opens the seams into black hairline cracks."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=next(f"{folder}/{f}" for f in sorted(os.listdir(folder)) if f.endswith(".gltf")))
+    out = []
+    for o in sorted(set(bpy.data.objects) - before, key=lambda o: o.name):
+        if o.type != "MESH":
+            continue
+        o.data.transform(o.matrix_world)
+        o.matrix_world = Matrix()
+        o.data.uv_layers[0].name = uv
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.to_mesh(o.data)
+        bm.free()
+        out.append(o)
+    return out
 
 
 def join(objs, name):
@@ -607,7 +667,11 @@ def bake(obj, size=None, cat="prop", samples=24, margin=16, keep_uv=False):
     tm.keep_custom_normals = True
     tm.quad_method, tm.ngon_method = "BEAUTY", "BEAUTY"
     bpy.ops.object.modifier_apply(modifier=tm.name)
+    uvs = obj.data.uv_layers
     if not keep_uv:
+        if uvs.get("scan"):              # materials read this layer: never unwrap over it
+            uvs.active = uvs.get("UVMap") or uvs.new(name="UVMap")
+            uvs["UVMap"].active_render = True
         unwrap(obj)
     mats = [m for m in obj.data.materials if m and m.use_nodes]
     dev = _cycles(samples)
@@ -693,6 +757,8 @@ def bake(obj, size=None, cat="prop", samples=24, margin=16, keep_uv=False):
     nt.links.new(cn.outputs[0], nmap.inputs["Color"])
     nt.links.new(nmap.outputs[0], b.inputs["Normal"])
     assign(obj, bm)
+    if not keep_uv and uvs.get("scan"):
+        uvs.remove(uvs["scan"])          # UE needs the baked UV as channel 0; _src keeps it
 
     for o in others:
         o.hide_render = False
@@ -708,7 +774,8 @@ def bake(obj, size=None, cat="prop", samples=24, margin=16, keep_uv=False):
 
 
 def collision_box(obj, name=None):
-    """UCX_ box from bounds. For complex shapes call per part with name UCX_SM_<Asset>_01..."""
+    """UCX_ box from bounds. Exported, but the current UE import path ignores UCX_: set collision with
+    ue_import.import_mesh(collision=) instead. For complex shapes call per part with name UCX_SM_<Asset>_01..."""
     obj = _o(obj)
     ws = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
     mn = Vector((min(v.x for v in ws), min(v.y for v in ws), min(v.z for v in ws)))
@@ -743,7 +810,7 @@ def export(asset, objs=None, save_blend=True):
     folder = f"{EXPORT_DIR}/{asset}"
     os.makedirs(folder, exist_ok=True)
     path = f"{folder}/SM_{asset}.fbx"
-    # UE pairs UCX_<MeshNodeName>_NN with the mesh node, so render meshes go out as SM_<name>
+    # render meshes go out as SM_<name>: import names the asset after the mesh node
     renamed = [(o, o.name) for o in objs if not o.name.startswith(("UCX_", "SM_"))]
     for o, n in renamed:
         o.name = "SM_" + n
@@ -760,6 +827,27 @@ def export(asset, objs=None, save_blend=True):
             bpy.ops.wm.save_mainfile()
     print(f"exported {path} | objs {[o.name for o in objs]}")
     return path
+
+
+def export_objs(objs, path):
+    """Export these objects as they are named to one FBX. Use when several meshes share a texture set (export() is one asset).
+    Does not save a .blend."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _objmode()
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    _export_fbx(path)
+
+
+def ue_transform(M):
+    """Blender matrix (m) -> UE location (cm) and quaternion (x, y, z, w). FBX import flips Y, so mirror Y on both sides."""
+    flip = Matrix.Diagonal((1.0, -1.0, 1.0, 1.0))
+    U = flip @ M @ flip
+    q = U.to_quaternion()
+    return dict(loc=[round(v * 100.0, 2) for v in U.to_translation()], quat=[round(v, 5) for v in (q.x, q.y, q.z, q.w)])
 
 
 def _export_fbx(path):
@@ -808,3 +896,14 @@ def frame(objs=None, pad=1.9, direction=(0.75, -1.0, 0.55)):
     dist = rad * pad / math.tan(cam.data.angle / 2)
     cam.location = ctr + Vector(direction).normalized() * dist
     cam.rotation_euler = (ctr - cam.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def shot(objs, path, direction=(0.75, -1.0, 0.55), pad=1.6, size=(1280, 800)):
+    """Studio render of objs to a PNG (headless scripts; in a live session use look instead)."""
+    studio()
+    frame(objs, direction=direction, pad=pad)
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = size
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)

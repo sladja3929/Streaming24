@@ -21,10 +21,13 @@ from mathutils import Matrix, Vector, noise as mnoise
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import campfire_char
 import furniture_living as fl
-from furniture_living import k, T, cyl, tube
+from furniture_living import k, T, cyl
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../.claude/skills/texture-material/scripts"))
+from matkit import (SCAN_DIR, ao_mul, around_axis, attr, bake_mask, channels, combine, finish, load_scan, mapping, mix1, mul, new_mat,
+                    normal_z, perturb, radial, scale_col, scan_mean, slopes, tex, tint_scan, voronoi_cell)
 
 PREVIEW_DIR = "D:/unreal/Streaming24/WorkData/Campfire/preview"
-SCAN_DIR = "D:/unreal/Streaming24/ArtSource/Scans"
 CHAR_SCALE = 1.1                                         #장작에 입히는 숯 무늬 배율 (방송 카메라 거리에서 조각이 읽히는 크기)
 KIT_JSON = f"{k.EXPORT_DIR}/Campfire_kit.json"
 TAU = math.tau
@@ -59,202 +62,8 @@ def save_kit(key, value):
 
 
 # ------------------------------------------------------------------ 재질 공통
-def new_mat(name):
-    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    m.use_nodes = True
-    nt = m.node_tree
-    nt.nodes.clear()
-    N = k._NT(m)
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    out.location = (900, 0)
-    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    b.location = (600, 0)
-    N.l(b.outputs[0], out.inputs["Surface"])
-    vec = N.n("ShaderNodeTexCoord").outputs["Object"]
-    return m, N, b, vec
-
-
-def mapping(N, vec, scale):
-    mp = N.n("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = scale
-    N.l(vec, mp.inputs["Vector"])
-    return mp.outputs["Vector"]
-
-
-def attr(N, name):
-    att = N.n("ShaderNodeVertexColor")
-    att.layer_name = name
-    cs = N.n("ShaderNodeSeparateColor")
-    N.l(att.outputs["Color"], cs.inputs["Color"])
-    return cs.outputs[0], cs.outputs[1], cs.outputs[2]
-
-
-def voronoi_edge(N, vec):
-    v = N.n("ShaderNodeTexVoronoi", Scale=1.0)
-    v.feature = "DISTANCE_TO_EDGE"
-    N.l(vec, v.inputs["Vector"])
-    return v.outputs["Distance"]
-
-
-def voronoi_cell(N, vec):
-    """(중심까지 거리, 칸마다 다른 무작위 값)"""
-    v = N.n("ShaderNodeTexVoronoi", Scale=1.0)
-    N.l(vec, v.inputs["Vector"])
-    cs = N.n("ShaderNodeSeparateColor")
-    N.l(v.outputs["Color"], cs.inputs["Color"])
-    return v.outputs["Distance"], cs.outputs[0]
-
-
-def radial(N, vec):
-    """(중심축까지 수평 거리, 높이)"""
-    sep = N.n("ShaderNodeSeparateXYZ")
-    N.l(vec, sep.inputs["Vector"])
-    cmb = N.n("ShaderNodeCombineXYZ")
-    N.l(sep.outputs["X"], cmb.inputs["X"])
-    N.l(sep.outputs["Y"], cmb.inputs["Y"])
-    ln = N.n("ShaderNodeVectorMath")
-    ln.operation = "LENGTH"
-    N.l(cmb.outputs["Vector"], ln.inputs[0])
-    return ln.outputs["Value"], sep.outputs["Z"]
-
-
-def normal_z(N):
-    geo = N.n("ShaderNodeNewGeometry")
-    sep = N.n("ShaderNodeSeparateXYZ")
-    N.l(geo.outputs["Normal"], sep.inputs["Vector"])
-    return sep.outputs["Z"]
-
-
-def ao_mul(N, col, dist=0.05, lo=0.35):
-    ao = N.n("ShaderNodeAmbientOcclusion", Distance=dist)
-    ao.only_local = True
-    ao.samples = 8
-    return N.mix(1.0, col, N.maprange(ao.outputs["AO"], 0.25, 1.0, lo, 1.0), "MULTIPLY")
-
-
-def mul(N, a, b):
-    return N.math("MULTIPLY", a, b)
-
-
-# ------------------------------------------------------------------ 스캔 재질
-def scan_file(asset, kind):
-    """스캔 원본 경로. kind: color normal rough height ao"""
-    folder = f"{SCAN_DIR}/{asset}"
-
-    if os.path.exists(f"{folder}/diff.jpg"):                                    #Poly Haven 재질
-        return f"{folder}/" + dict(color="diff.jpg", normal="nor.jpg", rough="rough.jpg", height="disp.png", ao="ao.jpg")[kind]
-
-    if os.path.isdir(f"{folder}/textures"):                                     #Poly Haven 모델
-        return f"{folder}/textures/{asset}_" + dict(color="diff", normal="nor_gl", rough="rough")[kind] + "_2k.jpg"
-
-    return f"{folder}/{asset}_2K-JPG_" + dict(color="Color", normal="NormalGL", rough="Roughness", height="Displacement")[kind] + ".jpg"
-
-
-def load_scan(asset, kind):
-    img = bpy.data.images.load(scan_file(asset, kind), check_existing=True)
-
-    if kind != "color":
-        img.colorspace_settings.name = "Non-Color"
-
-    return img
-
-
-def scan_mean(asset):
-    """스캔 색의 선형 평균 (수종 색에 맞춰 밝기를 옮길 때 나누는 값)"""
-    import numpy as np
-    img = load_scan(asset, "color")
-    a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
-    img.pixels.foreach_get(a)
-    a = a.reshape(-1, 4)[::97, :3]
-    a = a[a.max(axis=1) > 0.05]                                                 #절단면 스캔의 검은 배경 제외
-    return tuple(float(v) for v in (a ** 2.2).mean(axis=0))
-
-
-def combine(N, x, y):
-    c = N.n("ShaderNodeCombineXYZ")
-    N.l(x, c.inputs["X"])
-    N.l(y, c.inputs["Y"])
-    return c.outputs["Vector"]
-
-
-def tex(N, img, vec, box=0.0):
-    t = N.n("ShaderNodeTexImage")
-    t.image = img
-
-    if box:
-        t.projection, t.projection_blend = "BOX", box
-
-    N.l(vec, t.inputs["Vector"])
-    return t.outputs["Color"]
-
-
-def channels(N, col):
-    cs = N.n("ShaderNodeSeparateColor")
-    N.l(col, cs.inputs["Color"])
-    return cs.outputs[0], cs.outputs[1], cs.outputs[2]
-
-
-def slopes(N, col, strength):
-    """노멀 맵 색 → 텍스처 가로·세로 방향 기울기 (서로 다른 노멀을 더할 수 있는 형태)"""
-    x, y, z = channels(N, col)
-    z = N.math("MAXIMUM", N.math("SUBTRACT", mul(N, z, 2.0), 1.0), 0.25)
-    return tuple(mul(N, N.math("DIVIDE", N.math("SUBTRACT", mul(N, c, 2.0), 1.0), z), strength) for c in (x, y))
-
-
-def mix1(N, fac, a, b):
-    """숫자 섞기"""
-    return N.math("ADD", mul(N, a, N.math("SUBTRACT", 1.0, fac)), mul(N, b, fac))
-
-
-def tint_scan(N, col, mean, target, contrast=1.0):
-    """스캔의 무늬는 두고 평균색을 target으로 옮김"""
-    col = N.mix(1.0, col, tuple(1.0 / max(m, 0.01) * 0.25 for m in mean), "MULTIPLY")
-
-    if contrast != 1.0:
-        g = N.n("ShaderNodeGamma", Gamma=contrast)
-        N.l(col, g.inputs["Color"])
-        col = g.outputs["Color"]
-
-    return N.mix(1.0, col, tuple(t / 0.25 ** contrast for t in target), "MULTIPLY")
-
-
-def perturb(N, tx, ty, axis_x, axis_y):
-    """면의 노멀에 두 축 방향 기울기를 더한 노멀"""
-    out = N.n("ShaderNodeNewGeometry").outputs["Normal"]
-
-    for t, axis in ((tx, axis_x), (ty, axis_y)):
-        sc = N.n("ShaderNodeVectorMath")
-        sc.operation = "SCALE"
-
-        if isinstance(axis, tuple):
-            sc.inputs[0].default_value = axis
-        else:
-            N.l(axis, sc.inputs[0])
-
-        N.l(t, sc.inputs["Scale"])
-        add = N.n("ShaderNodeVectorMath")
-        add.operation = "ADD"
-        N.l(out, add.inputs[0])
-        N.l(sc.outputs["Vector"], add.inputs[1])
-        out = add.outputs["Vector"]
-
-    nrm = N.n("ShaderNodeVectorMath")
-    nrm.operation = "NORMALIZE"
-    N.l(out, nrm.inputs[0])
-    return nrm.outputs["Vector"]
-
-
-def around_axis(N):
-    """장작의 결(X축)에 수직인 표면 방향. split_log의 scan 좌표 v가 커지는 쪽"""
-    cr = N.n("ShaderNodeVectorMath")
-    cr.operation = "CROSS_PRODUCT"
-    cr.inputs[0].default_value = (1.0, 0.0, 0.0)
-    N.l(N.n("ShaderNodeNewGeometry").outputs["Normal"], cr.inputs[1])
-    return cr.outputs["Vector"]
-
-
 def log_normal(N, endf, side_t, end_t):
-    """옆면(결 방향·둘레 방향)과 절단면(Y·Z)의 기울기를 한 노멀로"""
+    """옆면(결 방향·둘레 방향)과 절단면(Y·Z)의 기울기를 한 노멀로. 둘레 방향은 split_log의 scan 좌표 G가 커지는 쪽"""
     lateral = perturb(N, side_t[0], side_t[1], (1.0, 0.0, 0.0), around_axis(N))
     cut = perturb(N, end_t[0], end_t[1], (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
     return N.mix(endf, lateral, cut)
@@ -291,30 +100,6 @@ def char_images():
         out.append(imgs)
 
     return out
-
-
-def finish(N, b, col, rough, height, strength=0.6, dist=0.004, metal=None, normal=None):
-    bp = N.n("ShaderNodeBump", Strength=strength, Distance=dist)
-
-    if normal is not None:
-        N.l(normal, bp.inputs["Normal"])
-
-    N.l(height, bp.inputs["Height"])
-    N.l(col, b.inputs["Base Color"])
-    N.l(bp.outputs["Normal"], b.inputs["Normal"])
-
-    for sock, v in (("Roughness", rough), ("Metallic", metal)):
-        if v is None:
-            continue
-
-        if isinstance(v, (int, float)):
-            b.inputs[sock].default_value = v
-        else:
-            N.l(v, b.inputs[sock])
-
-
-def scale_col(c, f):
-    return tuple(min(1.0, v * f) for v in c[:3])
 
 
 # ------------------------------------------------------------------ 재질
@@ -781,27 +566,6 @@ def wedge_block(name, r0, r1, a0, a1, z0, z1, mat, seed, cuts=4, bev=0.006, roug
     return o
 
 
-def lathe(name, profile, mat, segs=48):
-    """닫힌 단면 (r, z) 목록을 Z축으로 돌린 회전체"""
-    bm = bmesh.new()
-    rings = [[bm.verts.new((r * math.cos(TAU * i / segs), r * math.sin(TAU * i / segs), z)) for r, z in profile]
-             for i in range(segs)]
-    n = len(profile)
-
-    for i in range(segs):
-        a, c = rings[i], rings[(i + 1) % segs]
-
-        for j in range(n):
-            j2 = (j + 1) % n
-            bm.faces.new((a[j], c[j], c[j2], a[j2]))
-
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    o = fl.new_obj(name, bm)
-    k.assign(o, mat)
-    k.shade(o, 40)
-    return o
-
-
 def split_log(name, length, radius, sweep, seed, mat, v0, arc=20, rings=40, flat=7):
     """X 방향 쪼갠 장작. 단면은 중심각 sweep(도)의 부채꼴: 호가 껍질, 두 평면이 쪼갠 면. 피벗은 무게중심 축의 길이 중앙.
     굵기 변화·휨·비틀림·옹이·껍질 골·결을 따라 뜯긴 단차를 형태에 넣어 윤곽이 반듯하지 않게 한다 (잔 요철은 노멀 맵).
@@ -936,31 +700,6 @@ def split_log(name, length, radius, sweep, seed, mat, v0, arc=20, rings=40, flat
 ROCKS = "rock_moss_set_02"
 
 
-def load_rocks():
-    """스캔 바위 원본 (숨겨 두고 scan_rock이 복제해 씀)"""
-    before = set(bpy.data.objects)
-    folder = f"{SCAN_DIR}/{ROCKS}"
-    bpy.ops.import_scene.gltf(filepath=next(f"{folder}/{f}" for f in sorted(os.listdir(folder)) if f.endswith(".gltf")))
-    out = []
-
-    for o in sorted(set(bpy.data.objects) - before, key=lambda o: o.name):
-        if o.type != "MESH":
-            continue
-
-        o.data.transform(o.matrix_world)
-        o.matrix_world = Matrix()
-        o.data.uv_layers[0].name = "scan"
-        #glTF는 UV 이음매마다 정점이 갈라져 있음. 붙이지 않고 면을 줄이면 이음매가 벌어져 검은 실금이 보임
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-        bm.to_mesh(o.data)
-        bm.free()
-        out.append(o)
-
-    return out
-
-
 def scan_rock(name, size, seed, mat, sources, tris, stretch=1.3, top=None, avoid=None):
     """size (x, y, z)에 맞춘 스캔 바위. 밑면 z=0, xy 중앙이 원점. 비율이 비슷한 원본을 골라 옆이나 위로 돌려 쓰고
     축별 배율 차이는 stretch까지만 허용한다. top: 이 높이(비율) 위와 그만큼의 밑을 눌러 위아래로 쌓을 수 있게 함.
@@ -1086,23 +825,13 @@ def build_pit_t3(rocks):
                              stone, 450 + i, bev=0.009))
 
     #강철 라이너: 갓돌 안쪽 위로 살짝 올라온 테와 바깥으로 접힌 턱
-    P.append(lathe("t3liner", [(0.503, 0.1), (0.513, -0.02), (0.513, 0.304), (0.535, 0.304), (0.535, 0.314), (0.503, 0.314)],
+    P.append(k.lathe("t3liner", [(0.503, 0.1), (0.513, -0.02), (0.513, 0.304), (0.535, 0.304), (0.535, 0.314), (0.503, 0.314)],
                    steel, 64))
     P += ring_stones("t3pav", paver, rng, 13, 0.79, -0.03, (0.27, 0.31), (0.075, 0.09), 480, rocks, 900, stretch=2.2, top=0.8)
     return P, dict(rim_r=0.79, rim_h=0.31, fire_z=0.22, fire_scale=1.45, cam_dz=0.08)
 
 
 PITS = {"T1": build_pit_t1, "T2": build_pit_t2, "T3": build_pit_t3}
-
-
-def shot(objs, path, direction=(0.75, -1.0, 0.55), pad=1.6):
-    k.studio()
-    k.frame(objs, direction=direction, pad=pad)
-    sc = bpy.context.scene
-    sc.render.resolution_x, sc.render.resolution_y = 1280, 800
-    os.makedirs(PREVIEW_DIR, exist_ok=True)
-    sc.render.filepath = path
-    bpy.ops.render.render(write_still=True)
 
 
 def drop_hidden(obj, tag):
@@ -1203,7 +932,7 @@ def make_pit(tag, do_bake):
     name = f"FirePit_{tag}"
     fl.reset()
     k.setup_scene()
-    rocks = load_rocks()
+    rocks = k.import_scan_mesh(f"{SCAN_DIR}/{ROCKS}")
     parts, info = PITS[tag](rocks)
 
     for o in rocks:
@@ -1229,55 +958,15 @@ def make_pit(tag, do_bake):
         k.export(name)
 
     save_kit(name, info)
-    shot([obj], f"{PREVIEW_DIR}/{name}.png")
-    shot([obj], f"{PREVIEW_DIR}/{name}_low.png", direction=(1.0, -0.65, 0.16), pad=1.25)
+    k.shot([obj], f"{PREVIEW_DIR}/{name}.png")
+    k.shot([obj], f"{PREVIEW_DIR}/{name}_low.png", direction=(1.0, -0.65, 0.16), pad=1.25)
     print(f"DONE {name} {json.dumps(info)}")
 
 
 # ------------------------------------------------------------------ 장작
-def dup(obj, name, collection):
-    c = obj.copy()
-    c.data = obj.data.copy()
-    c.name = c.data.name = name
-    k.coll(collection).objects.link(c)
-    return c
-
-
-def bake_mask(obj, mat, path, size):
-    """UV가 이미 있는 오브젝트에 mat의 Base Color를 선형 값 그대로 굽고, 원래 재질로 되돌림"""
-    old = list(obj.data.materials)
-    k.assign(obj, mat)
-    k._cycles(8)
-    sc = bpy.context.scene
-    others = [o for o in sc.objects if o != obj and not o.hide_render]
-
-    for o in others:
-        o.hide_render = True
-
-    k._activate(obj)
-    sc.render.bake.use_selected_to_active = False
-    img = bpy.data.images.new(os.path.basename(path)[:-4], size, size, alpha=False)
-    img.colorspace_settings.name = "Non-Color"
-    k._emit_bake(obj, [mat], "Base Color", img, 16)
-    img.filepath_raw = path
-    img.file_format = "PNG"
-    img.save()
-    node = mat.node_tree.nodes.get("_bake")
-
-    if node:
-        mat.node_tree.nodes.remove(node)
-
-    k.assign(obj, *old)
-
-    for o in others:
-        o.hide_render = False
-
-    print(f"mask {path}")
-
-
 def split(obj, name, y_mid, collection):
     """키트 오브젝트에서 한 조각만 남긴 사본을 원점으로 옮겨 돌려줌"""
-    o = dup(obj, "SM_" + name, collection)
+    o = k.dup(obj, "SM_" + name, collection)
     bm = bmesh.new()
     bm.from_mesh(o.data)
     kill = [f for f in bm.faces if abs(f.calc_center_median().y - y_mid) > GAP / 2]
@@ -1288,18 +977,6 @@ def split(obj, name, y_mid, collection):
     return o
 
 
-def export_objs(objs, path):
-    k._objmode()
-    bpy.ops.object.select_all(action="DESELECT")
-
-    for o in objs:
-        o.hide_set(False)
-        o.select_set(True)
-
-    bpy.context.view_layer.objects.active = objs[0]
-    k._export_fbx(path)
-
-
 def build_stack(pieces):
     """장작 9개를 4·3·2로 쌓은 더미. 피벗은 밑면 중앙"""
     rng = random.Random(55)
@@ -1308,7 +985,7 @@ def build_stack(pieces):
     for row, (n, z) in enumerate(((4, 0.05), (3, 0.135), (2, 0.215))):
         for j in range(n):
             src = pieces[rng.randrange(len(pieces))]
-            c = dup(src, f"stack{row}{j}", "Firewood")
+            c = k.dup(src, f"stack{row}{j}", "Firewood")
             M = (T((rng.uniform(-0.015, 0.015), (j - (n - 1) / 2.0) * 0.118 + rng.uniform(-0.006, 0.006), z))
                  @ R("Z", rng.uniform(-4.0, 4.0) + (180.0 if rng.random() < 0.5 else 0.0)) @ R("X", rng.uniform(-50.0, 50.0)))
             parts.append(place(c, M))
@@ -1339,10 +1016,10 @@ def make_wood(do_bake):
     kits = {}
 
     for sp_name, sp in SPECIES.items():
-        c = kits[sp_name] = dup(obj, f"Firewood_{sp_name}", "Firewood")
+        c = kits[sp_name] = k.dup(obj, f"Firewood_{sp_name}", "Firewood")
         k.assign(c, wood_material(f"P_{sp_name}", sp))
 
-    c = kits["Char"] = dup(obj, "Firewood_Char", "Firewood")
+    c = kits["Char"] = k.dup(obj, "Firewood_Char", "Firewood")
     k.assign(c, char_material("P_Char"))
 
     if do_bake:
@@ -1363,14 +1040,14 @@ def make_wood(do_bake):
         pieces.append(o)
 
         if do_bake:
-            export_objs([o], f"{folder}/SM_Firewood_{tag}.fbx")
+            k.export_objs([o], f"{folder}/SM_Firewood_{tag}.fbx")
 
     stack = build_stack(pieces)
     info["FirewoodStack"] = dict(size=[round(v, 4) for v in stack.dimensions], tris=len(stack.data.polygons))
 
     if do_bake:
         box = k.collision_box(stack, "UCX_SM_FirewoodStack_00")
-        export_objs([stack, box], f"{folder}/SM_FirewoodStack.fbx")
+        k.export_objs([stack, box], f"{folder}/SM_FirewoodStack.fbx")
 
     save_kit("Firewood", info)
 
@@ -1390,14 +1067,14 @@ def make_wood(do_bake):
         o.hide_render = True
 
     stack.location = (0.6, -0.55, 0.0)
-    shot(show + [stack], f"{PREVIEW_DIR}/Firewood.png", direction=(0.3, -1.0, 0.8), pad=1.15)
+    k.shot(show + [stack], f"{PREVIEW_DIR}/Firewood.png", direction=(0.3, -1.0, 0.8), pad=1.15)
     #근접: 수종별·숯, 더미
     per = len(LOGS) * 2
 
     for ci, kind in enumerate(kits):
-        shot(show[ci * per:(ci + 1) * per], f"{PREVIEW_DIR}/Firewood_{kind}.png", direction=(0.9, -0.35, 0.7), pad=0.8)
+        k.shot(show[ci * per:(ci + 1) * per], f"{PREVIEW_DIR}/Firewood_{kind}.png", direction=(0.9, -0.35, 0.7), pad=0.8)
 
-    shot([stack], f"{PREVIEW_DIR}/Firewood_stack.png", direction=(0.8, -0.8, 0.5), pad=1.1)
+    k.shot([stack], f"{PREVIEW_DIR}/Firewood_stack.png", direction=(0.8, -0.8, 0.5), pad=1.1)
     stack.location = (0.0, 0.0, 0.0)
 
     for o in show:
@@ -1445,7 +1122,7 @@ def make_ember(do_bake):
         k.export(name)
 
     save_kit(name, info)
-    shot([obj], f"{PREVIEW_DIR}/{name}.png", direction=(0.5, -1.0, 0.8), pad=1.3)
+    k.shot([obj], f"{PREVIEW_DIR}/{name}.png", direction=(0.5, -1.0, 0.8), pad=1.3)
     print(f"DONE {name} {json.dumps(info)}")
 
 
@@ -1470,17 +1147,9 @@ def slot_matrices():
     return S
 
 
-def ue_transform(M):
-    """Blender 행렬(m) → UE 위치(cm)와 회전 쿼터니언(x, y, z, w). FBX 임포트가 Y를 뒤집으므로 양쪽에서 Y 반전"""
-    flip = Matrix.Diagonal((1.0, -1.0, 1.0, 1.0))
-    U = flip @ M @ flip
-    q = U.to_quaternion()
-    return dict(loc=[round(v * 100.0, 2) for v in U.to_translation()], quat=[round(v, 5) for v in (q.x, q.y, q.z, q.w)])
-
-
 def save_slots():
     S = slot_matrices()
-    save_kit("Slots", [dict(mesh="ABCABCAB"[i], **ue_transform(M)) for i, M in enumerate(S)])
+    save_kit("Slots", [dict(mesh="ABCABCAB"[i], **k.ue_transform(M)) for i, M in enumerate(S)])
     return S
 
 
@@ -1521,7 +1190,7 @@ def make_assembly():
         for o in logs.values():
             o.hide_render = True
 
-        shot(objs, f"{PREVIEW_DIR}/Assembly_{tag}_top.png", direction=(0.6, -1.0, 0.7), pad=1.3)
+        k.shot(objs, f"{PREVIEW_DIR}/Assembly_{tag}_top.png", direction=(0.6, -1.0, 0.7), pad=1.3)
         sc = bpy.context.scene
         cam = sc.camera
         cam.data.lens = 20.0

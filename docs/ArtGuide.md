@@ -12,6 +12,8 @@
   → 채널 장비는 근접 품질(디테일 형태, 텍스처 마모·결)이 필요하고, 배경은 무료 에셋으로 충분.
 
 ## 에셋 소싱 원칙 (1인 개발)
+만들기 전에 실물 참고 자료를 찾고, 직접 만들지 계산할지 가져올지 정하는 절차는 `asset-reference` 스킬.
+
 | 종류 | 출처 |
 |---|---|
 | 채널 장비·업그레이드 단계별 모델 (게임 고유) | **직접 제작 (Blender)** |
@@ -35,7 +37,7 @@
   원기둥은 소형 24–32, 중형 48, 대형·회전체(플래터 등) 64 세그먼트.
 - **표면:** 모든 소품에 결·마모·오염이 있어야 함 (완전 단색 금지). 유리·화면·물 같은 특수 재질만 UE에서 따로 만든다.
 - **노멀 맵:** 텍스처를 새로 만들거나 고칠 때 색만 바꾸고 끝내지 않는다. 결·틈·요철·마모처럼 빛에 따라 달라 보여야 하는 것은 노멀 맵을 같은 무늬에서 함께 만들고, 색·거칠기와 자리가 맞는지 비스듬한 빛에서 확인한다. 요철이 없는 표면(화면, 유리, 매끈한 도장)이나 멀리서만 보이는 것은 뺀다.
-- **스캔 재질:** 껍질·나뭇결·돌처럼 절차 생성으로 어색한 표면은 CC0 스캔(Poly Haven, ambientCG)을 재료로 섞어 굽는다. 원본은 `ArtSource/Scans/`, 출처는 `docs/AssetLicenses.md`.
+- **스캔 재질:** 껍질·나뭇결·돌처럼 절차 생성으로 어색한 표면은 CC0 스캔(Poly Haven, ambientCG)을 재료로 섞어 굽는다. 원본은 `ArtSource/Scans/`, 출처는 `docs/AssetLicenses.md`, 받는 도구는 `asset-reference` 스킬, 섞는 방법은 `texture-material` 스킬.
 - **실측 크기:** 1 unit = 1 m (UE에서는 cm). 문 2.1 m, 책상 0.75 m, 눈높이 1.6 m, LP 30 cm, 7인치 싱글 17.5 cm.
 - **피벗:** 바닥 중앙(벽 부착물은 부착면). 회전·스케일 적용 완료 상태로 내보낸다.
 - **보이지 않는 면은 삭제**해서 텍스처 공간을 아낀다.
@@ -47,7 +49,7 @@
 | 스태틱 메시 | `SM_<Name>` | `SM_Turntable_T2` |
 | 텍스처 | `T_<Name>_BC` / `_N` (DirectX) / `_ORM` (AO·Roughness·Metallic) | `T_Turntable_ORM` |
 | 머티리얼 | `M_<Name>`, 인스턴스는 `MI_<Name>` | `MI_Turntable` |
-| 콜리전 | `UCX_SM_<Name>_00` | |
+| 콜리전 | UE에서 단순 형태로 넣는다 (`ue_import.py`의 `collision=`) | |
 - 원본 아트: `ArtSource/Blender/<Name>.blend`, 내보낸 파일: `ArtSource/Export/<Name>/` (UE `Content/` 밖에 둔다).
 - UE 경로 제안: `Content/Channels/<Channel>/Meshes|Textures|Materials`, 공용 소품은 `Content/Props/`.
 - 환경(집 밖 풍경·하늘)은 `Content/Environment/` 한 곳에 둔다. 마켓 팩은 팩 폴더째 두지 않고 **실제로 쓰는 에셋만** 여기로 옮긴 뒤 팩 폴더를 지운다.
@@ -62,7 +64,8 @@
 | `Environment/Yard`, `Environment/House` | 울타리·대문, 집 |
 
 ## UE5 임포트
-- FBX: Import Normals and Tangents, Combine Meshes 끔, Auto Generate Collision 끔 (`UCX_`가 있을 때).
+아래의 FBX·압축·색 공간·Nanite 설정은 `texture-material` 스킬의 `scripts/ue_import.py`가 넣는다.
+- FBX: Import Normals and Tangents, Combine Meshes 끔, Auto Generate Collision 끔 (단순 충돌은 임포트한 뒤 따로 넣는다. FBX의 `UCX_`는 지금 임포트 경로에서 들어오지 않는다).
 - `_N`: Normal Map 압축. 이미 DirectX 방향이라 Flip Green 끔.
 - `_ORM`: Masks 압축, sRGB 끔. 마스터 머티리얼 `M_PropMaster` 하나를 만들고 에셋마다 `MI_`로 연결한다.
 - 야외에 놓는 에셋의 BaseColor: `Main` 레벨의 풀·흙·나무는 sRGB 0.15~0.2로 어둡고 그만큼 노출이 올라가 있다. 넓은 면을 sRGB 0.6 이상으로 두면 햇빛에서 하얗게 뜬다. 어둡고 거친 면(지붕 등)이 햇빛에 밝게 뜨면 `MI_`의 `Specular`(기본 0.5)를 낮춘다.

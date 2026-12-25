@@ -33,6 +33,12 @@ EDataValidationResult UShopCatalog::IsDataValid(FDataValidationContext& Context)
 			Context.AddError(FText::FromString(Item ? FString::Printf(TEXT("ItemId가 같으면 구매 횟수를 함께 쓰게 됨: %s"), *Item->ItemId.ToString()) : FString(TEXT("Items에 빈 항목이 있음"))));
 			Result = EDataValidationResult::Invalid;
 		}
+
+		if (Item && Item->RequiredItem && !Items.Contains(Item->RequiredItem))
+		{
+			Context.AddError(FText::FromString(FString::Printf(TEXT("먼저 필요한 상품이 목록에 없어 살 수 없음: %s"), *Item->ItemId.ToString())));
+			Result = EDataValidationResult::Invalid;
+		}
 	}
 
 	return Result;

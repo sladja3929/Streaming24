@@ -39,6 +39,9 @@ public:
 	//저장된 재고와 어긋나지 않도록 꺼내 둔 재료를 모두 제거
 	void DiscardTakenMaterials();
 
+	//꺼내 둔 그 재료를 모두 보관함으로 되돌림. 재고에 포함되어 있으므로 물체만 제거
+	void ReturnTakenMaterial(const UChannelMaterialDefinition& Material);
+
 	//진행 중인 클립 이벤트에 맞춰 연출 액터 생성·제거. 이미 맞으면 아무것도 하지 않음
 	void RefreshClipEvent();
 
@@ -58,10 +61,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Channel")
 	bool Refill(int32 GaugeIndex, float Amount);
 
-	//재고 중 보관함에 남아 있는 수량 (꺼내 놓은 재료 제외)
+	//재고 중 보관함에 남아 있는 수량 (꺼내 놓은 재료와 채널에 놓인 재료 제외)
 	int32 GetAvailableStock(const UChannelMaterialDefinition& Material) const;
 
-	//남은 재고가 없으면 nullptr. 재고는 실제로 쓸 때 줄어듦
+	//꺼내 둔 것까지 더한 재고
+	int32 GetTotalStock(const UChannelMaterialDefinition& Material) const;
+
+	//써도 없어지지 않는 재료 중 지금 채널에 놓여 있는 것. 없으면 nullptr
+	const UChannelMaterialDefinition* FindLoadedMaterial() const;
+
+	//남은 재고가 없으면 nullptr. 재고는 실제로 쓸 때 줄어듦 (bReusable이면 줄지 않음)
 	AChannelMaterialItem* TakeOutMaterial(const UChannelMaterialDefinition& Material, const FTransform& SpawnTransform);
 
 	//채널 규칙이 지금 이 재료를 받아들이는지 여부
@@ -72,6 +81,9 @@ public:
 
 	//재료를 채널에 쓰고 물체를 제거. 받아들이지 않으면 그대로 두고 false 반환
 	bool UseMaterialItem(AChannelMaterialItem& Item);
+
+	//채널에 놓여 있는 재료를 다시 씀. 없거나 받아들이지 않으면 false 반환
+	bool ReuseLoadedMaterial();
 #pragma endregion
 
 protected:
@@ -127,6 +139,12 @@ private:
 #pragma endregion
 
 #pragma region "Private Functions"
+	//상점의 꾸미기 중 이 공간에 놓을 자리가 없는 것을 로그로 알림
+	void CheckDecorSlots() const;
+
+	//재고가 있고 채널 규칙이 받아들이면 쓰고 true 반환
+	bool UseMaterial(const UChannelMaterialDefinition& Material);
+
 	//개설되지 않았으면 nullptr
 	FChannelState* FindState() const;
 

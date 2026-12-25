@@ -25,11 +25,6 @@ FChannelGaugeDefinition::FChannelGaugeDefinition()
 	Curve->AddKey(1.f, 1.f);
 }
 
-float FDayPhaseMultipliers::Blend(const FDayPhaseWeights& Weights) const
-{
-	return Morning * Weights[EDayPhase::Morning] + Day * Weights[EDayPhase::Day] + Evening * Weights[EDayPhase::Evening] + Night * Weights[EDayPhase::Night];
-}
-
 float FWeatherMultipliers::Get(EStreamWeather Weather) const
 {
 	switch (Weather)
@@ -74,9 +69,19 @@ void UChannelDefinition::PrepareState(FChannelState& State) const
 
 	for (const UChannelMaterialDefinition* Material : Materials)
 	{
-		if (Material && !State.MaterialStock.Contains(Material->MaterialId))
+		if (!Material)
 		{
-			State.MaterialStock.Add(Material->MaterialId, Material->InitialStock);
+			continue;
+		}
+
+		if (int32* Stock = State.MaterialStock.Find(Material->MaterialId))
+		{
+			//처음부터 가진 재료를 소모품이던 때 다 쓴 저장도 다시 가진 상태로 맞춤
+			*Stock = Material->bReusable ? FMath::Clamp(FMath::Max(*Stock, Material->InitialStock), 0, 1) : *Stock;
+		}
+		else
+		{
+			State.MaterialStock.Add(Material->MaterialId, Material->bReusable ? FMath::Min(Material->InitialStock, 1) : Material->InitialStock);
 		}
 	}
 

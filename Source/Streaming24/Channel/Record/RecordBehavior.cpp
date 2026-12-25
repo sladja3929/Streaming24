@@ -16,14 +16,11 @@
 
 void URecordBehavior::PrepareState(const UChannelDefinition& Definition, FChannelState& State) const
 {
-	if (!State.LoadedMaterialId.IsNone())
-	{
-		return;
-	}
-
 	if (const URecordDefinition* Record = FindLoadedRecord(Definition, State))
 	{
+		//턴테이블에 있는 판은 항상 가진 판
 		State.LoadedMaterialId = Record->MaterialId;
+		State.MaterialStock.Add(Record->MaterialId, 1);
 	}
 }
 
@@ -34,15 +31,7 @@ bool URecordBehavior::UseMaterial(const FChannelContext& Context, FChannelState&
 		return false;
 	}
 
-	float& Gauge = State.Gauges[Material.GaugeIndex];
-
-	//같은 장르는 재생 시간이 많이 남았으면 거부. 다른 장르로는 언제든 바꿀 수 있음
-	if (FindLoadedRecord(Context.Definition, State) == &Material && Gauge > Material.RefillAmount * ReplayLimit)
-	{
-		return false;
-	}
-
-	Gauge = FMath::Min(Material.RefillAmount, 1.f);
+	State.Gauges[Material.GaugeIndex] = FMath::Min(Material.RefillAmount, 1.f);
 	State.LoadedMaterialId = Material.MaterialId;
 	return true;
 }

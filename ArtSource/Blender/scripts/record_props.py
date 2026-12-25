@@ -20,6 +20,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import furniture_living as fl
 import furniture_mats as fm
+import prop_common as pc
 from furniture_living import k, T, box, cyl, tube, new_obj
 
 ROOT = "D:/unreal/Streaming24"
@@ -285,7 +286,7 @@ def fine_unwrap(obj, weights=None):
     print(f"UV {obj.name}: 채움 {a2:.2f}, 1K당 {1024 * math.sqrt(a2 / a3):.0f} px/m")
 
 
-def wrap_veneer(obj, mat):
+def wrap_veneer(obj, mat, w=W, d=D):
     """본체 옆면의 결을 앞면에서 옆면으로 이어지게 감음. scan_layers는 짧은 옆면에 나이테 단면을 넣는데, 실물은 무늬목이 둘레를 감는다"""
     me = obj.data
     uv, part = me.uv_layers["scan"].data, me.color_attributes["part"].data
@@ -300,8 +301,8 @@ def wrap_veneer(obj, mat):
 
         for li in f.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
-            side = co.y + D / 2
-            u = sx * (W / 2 + side) + W / 2 * sx - co.x if n.y > 0.01 else co.x + sx * side
+            side = co.y + d / 2
+            u = sx * (w / 2 + side) + w / 2 * sx - co.x if n.y > 0.01 else co.x + sx * side
             uv[li].uv = (u + 0.31, co.z + 0.17)
             c = part[li].color
             part[li].color = (c[0], 0.0, c[2], c[3])
@@ -325,8 +326,9 @@ def split(obj, name, y_mid, collection, baked=False):
     return o
 
 
-def make_kit(name, builders, budget, size, do_bake, weights=None):
-    """여러 조각을 한 텍스처로 굽고 SM_<조각>으로 나눠 내보냄. builders: [(조각 이름, 부품 목록)]"""
+def make_kit(name, builders, budget, size, do_bake, weights=None, wrap=None, glow=None):
+    """여러 조각을 한 텍스처로 굽고 SM_<조각>으로 나눠 내보냄. builders: [(조각 이름, 부품 목록)]
+    wrap: 결을 둘레로 감을 본체의 (재질 이름, 폭, 깊이), 또는 scan 층을 고치는 함수(obj). glow: 발광 마스크 값(prop_common.glow_layer)"""
     parts = []
 
     for i, (_, P) in enumerate(builders):
@@ -338,14 +340,20 @@ def make_kit(name, builders, budget, size, do_bake, weights=None):
     k.cull(obj, ground=False)
 
     if do_bake:
+        if glow:
+            pc.glow_layer(obj, glow)
+
         fm.scan_layers(obj)
 
-        if name == "RecordTurntable":
-            wrap_veneer(obj, "P_TT_Wood")
+        if wrap:
+            wrap(obj) if callable(wrap) else wrap_veneer(obj, *wrap)
 
         fine_unwrap(obj, weights)
         k.bake(obj, size=size, samples=32, keep_uv=True)
         fm.drop_layers(obj)
+
+        if glow:
+            pc.bake_glow(obj, name, size)
 
     out = []
 
@@ -366,7 +374,7 @@ def make_kit(name, builders, budget, size, do_bake, weights=None):
 def make_turntable(do_bake):
     M = mats()
     body, platter, arm = make_kit("RecordTurntable", [("RecordTurntable_Body", build_body(M)), ("RecordTurntable_Platter", build_platter(M)),
-                                                      ("RecordTurntable_Arm", build_arm(M))], "hero", 2048, do_bake)
+                                                      ("RecordTurntable_Arm", build_arm(M))], "hero", 2048, do_bake, wrap=("P_TT_Wood", W, D))
     save_kit(platter=k.ue_transform(T((*SPIN, PLATTER_Z)))["loc"], disc=k.ue_transform(T((*SPIN, DISC_Z)))["loc"],
              arm=k.ue_transform(T(PIVOT))["loc"], arm_yaw_lead_in=round(-arm_yaw(0.1455), 2), arm_yaw_lead_out=round(-arm_yaw(0.0600), 2),
              note="톤암 각도는 UE Yaw(도), 거치대 0")
@@ -461,9 +469,9 @@ def make_jacket(do_bake):
 
 
 # ------------------------------------------------------------------ 책장 칸막이와 받침대
-#서재 책장(SM_Bookshelf)의 3번째 선반 왼쪽 칸, 책 옆의 빈자리(폭 0.154, 높이 0.335, 깊이 0.315)에 넣는 장르 5칸
-SHELF_W, SHELF_D, SHELF_N = 0.150, 0.300, 5
-SHELF_AT = Vector((-0.4265, -0.0040, 0.855))             #책장 기준 자리 (밑면 중앙)
+#서재 책장(SM_Bookshelf)의 4번째 선반 왼쪽 칸(폭 0.630, 높이 0.335, 깊이 0.315)을 통째로 쓰는 장르 5칸
+SHELF_W, SHELF_D, SHELF_H, SHELF_N = 0.620, 0.300, 0.300, 5
+SHELF_AT = Vector((-0.6600, -0.0040, 1.215))             #책장 기준 자리 (밑면 중앙)
 PLATE = 0.0014
 SHELF_STEP = (SHELF_W - PLATE) / SHELF_N
 STAND_LEAN = 16.0
@@ -481,7 +489,7 @@ def stand_slot():
 def build_shelf_rack(metal):
     """ㄷ자로 접은 얇은 철판. 앞쪽 위 모서리는 둥글게 낮춤"""
     P = [box("tray", (-SHELF_W / 2, -SHELF_D / 2, 0.0), (SHELF_W / 2, SHELF_D / 2, PLATE), metal, 0.0004, 1)]
-    y0, y1, h, r = -SHELF_D / 2, SHELF_D / 2, 0.205, 0.10
+    y0, y1, h, r = -SHELF_D / 2, SHELF_D / 2, SHELF_H, 0.12
     side = [(y1, PLATE), (y1, h), (y0 + r, h)]
     side += [(y0 + r - r * math.sin(math.radians(a)), h - r * 1.25 + r * 1.25 * math.cos(math.radians(a))) for a in range(10, 91, 10)] + [(y0, PLATE)]
 
@@ -521,7 +529,7 @@ def make_rack(do_bake):
     metal = fm.pbr("P_RRack_Metal", "painted", (0.030, 0.030, 0.032), color2=(0.30, 0.30, 0.31), rough=0.5, wear=0.25, grime=0.3, edge=0.0004)
     wx, wz = oak("P_RRack_Wood"), oak("P_RRack_WoodV", "Z")
     rack, stand = make_kit("RecordRack", [("RecordShelfRack", build_shelf_rack(metal)), ("RecordStand", build_stand(wx, wz))], "prop", 1024, do_bake,
-                           {"Metal": 0.45})
+                           {"Metal": 0.3})
     save_kit(shelf_slots=[k.ue_transform(shelf_slot(i)) for i in range(SHELF_N)], shelf_at=k.ue_transform(T(SHELF_AT))["loc"],
              stand_slot=k.ue_transform(stand_slot()))
     k.shot([rack], f"{SHOTS}/shelfrack.png", direction=(-0.5, -1.0, 0.6), pad=1.2)

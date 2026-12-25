@@ -65,24 +65,34 @@ bool FRecordSwapTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("목록 순서가 바뀌어도 튼 장르 유지"), State.LoadedMaterialId, FName(TEXT("Ambient")));
 	Fixture.Definition->Materials = { Fixture.Ambient, Fixture.Jazz };
 
-	TestFalse(TEXT("가득 찬 같은 장르는 거부"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Ambient));
-	TestEqual(TEXT("거부하면 기록도 그대로"), State.LoadedMaterialId, FName(TEXT("Ambient")));
+	TestTrue(TEXT("가득 찬 같은 장르도 다시 올림"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Ambient));
+	TestEqual(TEXT("다시 올려도 같은 장르"), State.LoadedMaterialId, FName(TEXT("Ambient")));
 
 	State.Gauges[0] = 0.6f;
 	TestTrue(TEXT("남았어도 다른 장르로 교체"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
 	TestEqual(TEXT("새 판은 처음부터"), State.Gauges[0], 1.f);
 	TestEqual(TEXT("튼 장르 기록"), State.LoadedMaterialId, FName(TEXT("Jazz")));
 
-	State.Gauges[0] = 0.51f;
-	TestFalse(TEXT("절반 넘게 남은 같은 장르는 거부"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
-	TestEqual(TEXT("거부하면 남은 시간도 그대로"), State.Gauges[0], 0.51f);
-
-	State.Gauges[0] = 0.5f;
-	TestTrue(TEXT("절반 남은 같은 장르는 다시 올림"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
+	State.Gauges[0] = 0.9f;
+	TestTrue(TEXT("많이 남은 같은 장르도 다시 올림"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
+	TestEqual(TEXT("많이 남았어도 처음부터"), State.Gauges[0], 1.f);
 
 	State.Gauges[0] = 0.f;
 	TestTrue(TEXT("다 튼 같은 장르는 다시 올림"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
 	TestEqual(TEXT("다시 처음부터"), State.Gauges[0], 1.f);
+
+	TestEqual(TEXT("올려 둔 판은 가진 판"), State.MaterialStock.FindRef(TEXT("Ambient")), 1);
+	TestEqual(TEXT("사지 않은 판은 없음"), State.MaterialStock.FindRef(TEXT("Jazz")), 0);
+
+	//소모품이던 때의 저장: 여러 장 남은 판은 1장으로, 처음부터 가진 판은 다 썼어도 다시 가짐
+	FChannelState Old = State;
+	Fixture.Ambient->InitialStock = 1;
+	Old.LoadedMaterialId = TEXT("Jazz");
+	Old.MaterialStock.Add(TEXT("Ambient"), 0);
+	Old.MaterialStock.Add(TEXT("Jazz"), 5);
+	Fixture.Definition->PrepareState(Old);
+	TestEqual(TEXT("처음부터 가진 판 복구"), Old.MaterialStock.FindRef(TEXT("Ambient")), 1);
+	TestEqual(TEXT("여러 장은 1장으로"), Old.MaterialStock.FindRef(TEXT("Jazz")), 1);
 
 	State.LoadedMaterialId = TEXT("Removed");
 	TestTrue(TEXT("없어진 장르는 첫 장르로 봄"), URecordBehavior::FindLoadedRecord(*Fixture.Definition, State) == Fixture.Ambient);

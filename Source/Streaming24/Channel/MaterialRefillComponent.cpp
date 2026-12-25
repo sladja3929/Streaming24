@@ -25,26 +25,26 @@ UMaterialRefillComponent::UMaterialRefillComponent()
 bool UMaterialRefillComponent::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	//지금 보충할 수 없어도 이유를 프롬프트로 보여 주기 위해 대상에서 제외하지 않음
-	return GetUsableItem(Interactor) != nullptr;
+	return GetUsableMaterial(Interactor) != nullptr;
 }
 
 FText UMaterialRefillComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const AChannelMaterialItem* Item = GetUsableItem(Interactor);
+	const UChannelMaterialDefinition* Material = GetUsableMaterial(Interactor);
 
-	if (!Item)
+	if (!Material)
 	{
 		return FText::GetEmpty();
 	}
 
-	const bool bCanUse = GetStation()->CanUseMaterial(*Item->GetMaterial());
-	return FText::Format(bCanUse ? Item->GetMaterial()->UsePrompt : Item->GetMaterial()->BlockedPrompt, Item->GetMaterial()->DisplayName);
+	const FText& Prompt = GetUsableItem(Interactor) ? Material->UsePrompt : Material->ReusePrompt;
+	return FText::Format(GetStation()->CanUseMaterial(*Material) ? Prompt : Material->BlockedPrompt, Material->DisplayName);
 }
 
 float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const AChannelMaterialItem* Item = GetUsableItem(Interactor);
-	return Item ? GetStation()->GetRefillHoldTime(*Item->GetMaterial()) : 0.f;
+	const UChannelMaterialDefinition* Material = GetUsableMaterial(Interactor);
+	return Material ? GetStation()->GetRefillHoldTime(*Material) : 0.f;
 }
 
 void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
@@ -52,6 +52,10 @@ void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* I
 	if (AChannelMaterialItem* Item = GetUsableItem(Interactor))
 	{
 		GetStation()->UseMaterialItem(*Item);
+	}
+	else if (GetUsableMaterial(Interactor))
+	{
+		GetStation()->ReuseLoadedMaterial();
 	}
 }
 
@@ -64,4 +68,15 @@ AChannelMaterialItem* UMaterialRefillComponent::GetUsableItem(const AStreamPlaye
 {
 	AChannelMaterialItem* Item = Interactor ? Cast<AChannelMaterialItem>(Interactor->GetCarryComponent()->GetCarriedItem()) : nullptr;
 	return Item && Item->GetMaterial() && Item->GetStation() && Item->GetStation() == GetStation() ? Item : nullptr;
+}
+
+const UChannelMaterialDefinition* UMaterialRefillComponent::GetUsableMaterial(const AStreamPlayerCharacter* Interactor) const
+{
+	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
+	{
+		return Item->GetMaterial();
+	}
+
+	const AChannelStation* Station = GetStation();
+	return Station && Interactor && !Interactor->GetCarryComponent()->IsCarrying() ? Station->FindLoadedMaterial() : nullptr;
 }

@@ -3,13 +3,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Channel/AccentLight.h"
 #include "Channel/ChannelStation.h"
 #include "RecordStation.generated.h"
 
+class UDecorSlotComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialRefillComponent;
-class UMaterialStorageComponent;
+class UPointLightComponent;
 class URecordDefinition;
+class URecordShelfComponent;
+class UShopItemDefinition;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -18,14 +22,69 @@ enum class ERecordSwapPhase : uint8
 {
 	None,
 	TakeOff,
-	PutOn
+	PutOn,
+	//기다리던 다음 판이 플래터로 떨어짐
+	Drop
 };
 
-//판을 트는 기계 하나의 움직이는 부품 자리. 위치는 모두 기계 본체 기준이며 값은 record_kit.json과 같음
+//판을 트는 기계 한 단계. 부품 자리는 모두 데크(플래터와 톤암이 놓이는 면) 기준이며, 세 단계가 같은 데크 치수를 씀
+//값은 record_kit.json, machine_kit.json과 같음
 USTRUCT(BlueprintType)
 struct FRecordMachine
 {
 	GENERATED_BODY()
+
+	//이 단계가 되는 상점 항목. 첫 단계는 비움
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UShopItemDefinition> RequiredItem;
+
+	//비우면 이 단계의 메시와 놓는 자리를 바꾸지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> BodyMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> PlatterMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> ArmMesh;
+
+	//주크박스의 빛나는 관과 앞유리. 없는 기계는 비움
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> TubesMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> GlassMesh;
+
+	//본체가 놓이는 자리 (공간 기준)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FVector Location = FVector(-55., -4.5, 0.);
+
+	//본체 기준 데크 자리. 주크박스는 판이 앞을 보고 서며 작은 판을 씀
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FTransform Deck;
+
+	//가득 찬 게이지 동안 이어서 트는 판의 수
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "1"))
+	int32 DiscCount = 1;
+
+	//판 하나를 되풀이하는 횟수. 톤암이 이 횟수만큼 안쪽까지 갔다가 돌아옴
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "1"))
+	int32 RepeatCount = 4;
+
+	//다음 판이 매달려 기다리는 자리(아래부터). 있으면 판이 플래터 위로 떨어져 쌓이고, 없으면 한 장씩 치우고 새로 올림
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TArray<FVector> WaitingDiscs;
+
+	//치운 판이 향하는 곳 (플래터에 놓인 판 기준). 방송 화면 밖이거나 보관함 안이어야 사라지는 순간이 보이지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FTransform DiscAway = FTransform(FVector(45., 35., 30.));
+
+	//판을 바꿀 때 축에서 빠질 때까지 먼저 똑바로 드는 높이
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "cm"))
+	float DiscRise = 6.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FAccentLight Light;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
 	FVector PlatterLocation = FVector(-4.5, 0., 7.);
@@ -58,6 +117,9 @@ public:
 	ARecordStation();
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	//지금 틀고 있는 판. 멈췄거나 개설되지 않았으면 nullptr. 화면 강제 값은 반영하지 않음
+	const URecordDefinition* FindPlayingRecord() const;
 #pragma endregion
 
 protected:
@@ -69,12 +131,44 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> PlatterMesh;
 
+	//플래터, 판, 톤암의 기준면
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<USceneComponent> DeckRoot;
+
 	//재질 칸 0은 비닐, 1은 라벨
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> DiscMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> ArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> TubesMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> GlassMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UPointLightComponent> MachineLight;
+
+	//처음부터 놓여 있는 화분
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UStaticMeshComponent> PlantMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UDecorSlotComponent> CandleDecor;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UDecorSlotComponent> IncenseDecor;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UDecorSlotComponent> CatMotherDecor;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UDecorSlotComponent> CatKittenDecor;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
+	TObjectPtr<UDecorSlotComponent> SnowGlobeDecor;
 
 	//틀고 있는 판의 재킷을 세워 두는 받침대
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
@@ -87,16 +181,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Shelf")
 	TObjectPtr<UStaticMeshComponent> ShelfRackMesh;
 
+	//조준하면 판을 고르는 화면을 여는 상자. 칸막이 전체를 덮음
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Shelf")
+	TObjectPtr<URecordShelfComponent> ShelfPick;
+
+	//업그레이드 순서대로. 산 것 중 가장 뒤의 단계를 씀
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record")
-	FRecordMachine Machine;
+	TArray<FRecordMachine> Machines;
 
 	//남은 재생 시간으로 쓰는 게이지
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0"))
 	int32 PlayGaugeIndex = 0;
-
-	//가득 찬 게이지 동안 판을 되풀이하는 횟수. 톤암이 이 횟수만큼 안쪽까지 갔다가 돌아옴
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "1"))
-	int32 RepeatCount = 4;
 
 	//33과 1/3 rpm
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look", meta = (ClampMin = "0"))
@@ -122,9 +217,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look", meta = (ClampMin = "0.1", Units = "s"))
 	float SwapTime = 1.1f;
 
-	//치운 판이 향하는 곳 (기계 기준). 방송 화면 밖이어야 사라지는 순간이 보이지 않음
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look")
-	FVector DiscSwapOffset = FVector(45., 35., 30.);
+	//매달린 판이 플래터까지 떨어지는 데 걸리는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look", meta = (ClampMin = "0.05", Units = "s"))
+	float DropTime = 0.3f;
 
 	//치운 재킷이 향하는 곳 (받침대 기준). 방송 화면 밖
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look")
@@ -136,23 +231,27 @@ protected:
 
 	//칸 하나의 폭
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "0.1", Units = "cm"))
-	float ShelfSlotPitch = 2.97f;
+	float ShelfSlotPitch = 12.37f;
 
-	//칸 가운데에 꽂은 재킷의 자리 (칸막이 가운데 칸 기준)
+	//칸 가운데에 똑바로 꽂은 재킷의 자리 (칸막이 가운데 칸 기준)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf")
 	FTransform JacketInSlot = FTransform(FRotator(0., -90., 0.), FVector(0., 0.1, 0.16));
 
 	//한 칸에 보여 주는 재킷 수의 상한. 재고가 더 많아도 칸을 넘지 않게 함
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "1"))
-	int32 MaxJacketsPerSlot = 5;
+	int32 MaxJacketsPerSlot = 20;
 
 	//칸에 꽂은 재킷 사이의 간격
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "0", Units = "cm"))
 	float ShelfJacketGap = 0.46f;
 
-	//칸마다 조준을 받는 보이지 않는 상자. 한 변이 100인 상자 메시
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf")
-	TObjectPtr<UStaticMesh> ShelfPickMesh;
+	//재킷이 왼쪽 칸막이에 기댄 각도
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "0", ClampMax = "15", Units = "deg"))
+	float ShelfJacketLean = 4.f;
+
+	//칸막이 철판의 두께
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "0", Units = "cm"))
+	float ShelfPlateThickness = 0.14f;
 #pragma endregion
 
 #pragma region "Protected Functions"
@@ -172,13 +271,32 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ShelfJackets;
 
+	//지금 틀고 있지 않은 판(플래터에 쌓였거나 매달린 판). 이어 트는 순서에서 DiscMesh의 판만 뺀 것
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> StackDiscs;
+
+	//지금 쓰는 단계. 아직 정하지 않았으면 INDEX_NONE
+	int32 MachineIndex = INDEX_NONE;
+
+	//지금 플래터에 올라 있는 판이 이어 트는 순서에서 몇 번째인지
+	int32 DiscIndex = 0;
+
+	//주크박스 불빛이 흔들리는 시간
+	double LightTime = 0.0;
+
 	//칸마다 보여 주고 있는 재킷 수
 	TArray<int32> ShownStocks;
 
 	ERecordSwapPhase SwapPhase = ERecordSwapPhase::None;
 
-	//0은 기계와 받침대 위, 1은 화면 밖
+	//0은 플래터와 받침대 위, 1은 치운 자리(떨어지는 중이면 매달린 자리)
 	float SwapAlpha = 0.f;
+
+	//앨범을 새로 넣어 재킷도 바꿔야 함
+	bool bJacketRequested = false;
+
+	//지금 판을 바꾸면서 재킷도 함께 바꾸는 중
+	bool bJacketMoves = false;
 
 	//같은 장르의 새 판으로 바꿀 때도 연출을 보여 주기 위한 요청
 	bool bSwapRequested = false;
@@ -199,6 +317,14 @@ private:
 #pragma region "Private Functions"
 	void BuildShelf();
 
+	//지금 단계. 단계가 없으면 기본값
+	const FRecordMachine& GetMachine() const;
+
+	//화면 강제 값과 구매 기록에 맞는 단계
+	int32 FindMachineIndex() const;
+
+	void ApplyMachine(int32 NewIndex);
+
 	//화면 강제 값을 반영한 남은 재생 시간 (0~1)
 	float GetPlayGauge() const;
 
@@ -207,6 +333,9 @@ private:
 
 	void ApplyRecord(const URecordDefinition* Record);
 
+	//남은 재생 시간에 맞는 판의 순서
+	int32 GetWantedDiscIndex(float Gauge) const;
+
 	//되풀이까지 반영해 바늘이 있어야 할 각도
 	float GetPlayYaw(float Gauge) const;
 
@@ -214,9 +343,15 @@ private:
 
 	void UpdateSwap(float DeltaSeconds);
 
+	//축에서 빠진 판이 치운 자리로 옮겨 간 비율
+	float GetDiscMove() const;
+
 	void UpdateMachine(float DeltaSeconds);
 
 	void UpdateShelf();
+
+	//왼쪽 칸막이에 기대어 꽂은 재킷의 자리 (칸 가운데 기준). Order는 왼쪽부터 0
+	FTransform GetShelfJacketTransform(int32 Order) const;
 
 	//판과 재킷을 SwapAlpha에 맞는 자리에 둠
 	void PlaceSwapMeshes();

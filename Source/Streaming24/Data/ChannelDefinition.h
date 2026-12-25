@@ -6,6 +6,7 @@
 #include "Clock/DayPhase.h"
 #include "Curves/CurveFloat.h"
 #include "Data/ClipEventDefinition.h"
+#include "Data/DayPhaseMultipliers.h"
 #include "Engine/DataAsset.h"
 #include "Weather/StreamWeather.h"
 #include "ChannelDefinition.generated.h"
@@ -13,28 +14,6 @@
 class UChannelBehavior;
 class UChannelMaterialDefinition;
 struct FChannelState;
-
-//구간별 배율 (시청자 수, 모닥불 불빛)
-USTRUCT(BlueprintType)
-struct STREAMING24_API FDayPhaseMultipliers
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Multiplier", meta = (ClampMin = "0"))
-	float Morning = 1.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Multiplier", meta = (ClampMin = "0"))
-	float Day = 1.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Multiplier", meta = (ClampMin = "0"))
-	float Evening = 1.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Multiplier", meta = (ClampMin = "0"))
-	float Night = 1.f;
-
-	//구간 경계에서는 두 구간 배율을 비중대로 섞음
-	float Blend(const FDayPhaseWeights& Weights) const;
-};
 
 //기후별 시청자 배율
 USTRUCT(BlueprintType)

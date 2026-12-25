@@ -6,6 +6,7 @@
 #include "Data/ChannelMaterialDefinition.h"
 #include "Misc/AutomationTest.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "Shop/DecorShopItem.h"
 #include "Shop/ShopItemDefinition.h"
 #include "Shop/ShopTransaction.h"
 
@@ -95,6 +96,28 @@ bool FShopPurchaseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopReusableMaterialTest, "Streaming24.Shop.ReusableMaterial", ShopTestFlags)
+
+bool FShopReusableMaterialTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Fixture.Material->bReusable = true;
+	Fixture.Material->InitialStock = 0;
+	UMaterialShopItem* Record = Fixture.MakeItem<UMaterialShopItem>(TEXT("Record"), 10.0);
+	Record->Material = Fixture.Material;
+	Record->Quantity = 5;
+	Progress.AddMoney(100.0);
+
+	TestTrue(TEXT("개설 전에는 구매 불가"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::NotUsable);
+	Progress.OpenChannel(*Fixture.Channel);
+	TestTrue(TEXT("구매"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::Available);
+	TestEqual(TEXT("수량과 관계없이 하나"), Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 1);
+	TestTrue(TEXT("한 번만 구매 가능"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::SoldOut);
+	TestEqual(TEXT("거부하면 돈 유지"), Progress.GetMoney(), 90.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopModifierTest, "Streaming24.Shop.Modifiers", ShopTestFlags)
 
 bool FShopModifierTest::RunTest(const FString& Parameters)
@@ -144,6 +167,83 @@ bool FShopModifierTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("1시간 뒤 게이지"), State.Gauges[0], 0.75f, 0.001f);
 	TestTrue(TEXT("재료 사용"), Fixture.Channel->GetBehavior().UseMaterial(Context, State, *Fixture.Material));
 	TestEqual(TEXT("재료로 채운 게이지"), State.Gauges[0], 1.f, 0.001f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopRequiredItemTest, "Streaming24.Shop.RequiredItem", ShopTestFlags)
+
+bool FShopRequiredItemTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	UModifierShopItem* Second = Fixture.MakeItem<UModifierShopItem>(TEXT("Second"), 10.0);
+	UModifierShopItem* Third = Fixture.MakeItem<UModifierShopItem>(TEXT("Third"), 20.0);
+	Third->RequiredItem = Second;
+
+	TestTrue(TEXT("채널이 없으면 채널부터 안내"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::NotUsable);
+	Progress.OpenChannel(*Fixture.Channel);
+	TestTrue(TEXT("돈이 없어도 앞 단계부터 안내"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::RequiredItemMissing);
+
+	Progress.AddMoney(100.0);
+	TestTrue(TEXT("앞 단계 없이는 구매 불가"), ShopTransaction::Purchase(*Third, Progress) == EPurchaseResult::RequiredItemMissing);
+	TestEqual(TEXT("거부하면 돈 유지"), Progress.GetMoney(), 100.0);
+	TestEqual(TEXT("거부하면 기록 없음"), Progress.GetPurchaseCount(TEXT("Third")), 0);
+
+	TestTrue(TEXT("앞 단계 구매"), ShopTransaction::Purchase(*Second, Progress) == EPurchaseResult::Available);
+	TestTrue(TEXT("다음 단계 구매"), ShopTransaction::Purchase(*Third, Progress) == EPurchaseResult::Available);
+	TestTrue(TEXT("산 뒤에는 구매 완료"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::SoldOut);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopDecorTest, "Streaming24.Shop.Decor", ShopTestFlags)
+
+bool FShopDecorTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Progress.OpenChannel(*Fixture.Channel);
+	Progress.AddMoney(1000.0);
+
+	UDecorShopItem* Candle = Fixture.MakeItem<UDecorShopItem>(TEXT("Candle"), 10.0);
+	Candle->Modifiers.BaseInflowBonus = 5.f;
+	Candle->Modifiers.PhaseMultipliers.Night = 1.5f;
+	UDecorShopItem* Kitten = Fixture.MakeItem<UDecorShopItem>(TEXT("Kitten"), 10.0);
+	Kitten->Modifiers.BaseInflowBonus = 8.f;
+	Kitten->Modifiers.PhaseMultipliers.Night = 0.5f;
+	const TArray<TObjectPtr<UShopItemDefinition>> Items = { Candle, Kitten };
+
+	TestFalse(TEXT("사기 전에는 놓이지 않음"), Candle->IsPlaced(Progress));
+	Candle->SetPlaced(Progress, true);
+	Candle->SetPlaced(Progress, false);
+	TestTrue(TEXT("사지 않은 물건은 놓거나 치울 수 없음"), !Candle->IsPlaced(Progress) && Progress.FindChannel(TEXT("Test"))->HiddenDecor.IsEmpty());
+
+	TestTrue(TEXT("캔들 구매"), ShopTransaction::Purchase(*Candle, Progress) == EPurchaseResult::Available);
+	TestTrue(TEXT("사면 바로 놓임"), Candle->IsPlaced(Progress));
+	TestTrue(TEXT("한 번만 구매 가능"), ShopTransaction::Purchase(*Candle, Progress) == EPurchaseResult::SoldOut);
+
+	const FChannelModifiers CandleModifiers = ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test"));
+	TestEqual(TEXT("산 물건의 유입"), CandleModifiers.BaseInflowBonus, 5.f);
+
+	Fixture.Channel->BaseInflow = 20.f;
+	FDayPhaseWeights Weights;
+	Weights[EDayPhase::Night] = 1.f;
+	const FChannelContext Context{ *Fixture.Channel, Weights, EStreamWeather::Clear, CandleModifiers };
+	TestEqual(TEXT("밤 배율"), BroadcastSimulation::CalculateViewerTarget(Context, *Progress.FindChannel(TEXT("Test"))).Viewers, 25.0 * 1.5, 0.001);
+
+	ShopTransaction::Purchase(*Kitten, Progress);
+	TestTrue(TEXT("다른 물건을 사도 그대로 놓여 있음"), Candle->IsPlaced(Progress) && Kitten->IsPlaced(Progress));
+
+	Candle->SetPlaced(Progress, false);
+	TestFalse(TEXT("치우기"), Candle->IsPlaced(Progress));
+	TestTrue(TEXT("다른 물건은 그대로"), Kitten->IsPlaced(Progress));
+	TestTrue(TEXT("치운 물건은 다시 살 수 없음"), ShopTransaction::Purchase(*Candle, Progress) == EPurchaseResult::SoldOut);
+
+	const FChannelModifiers BothModifiers = ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test"));
+	TestEqual(TEXT("치워도 유입 유지"), BothModifiers.BaseInflowBonus, 13.f);
+	TestEqual(TEXT("치워도 밤 배율 유지"), BothModifiers.PhaseMultipliers.Night, 0.75f, 0.001f);
+
+	Candle->SetPlaced(Progress, true);
+	TestTrue(TEXT("다시 놓기"), Candle->IsPlaced(Progress));
 	return true;
 }
 

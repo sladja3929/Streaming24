@@ -37,7 +37,7 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> OwnedText;
 
-	//가격 또는 살 수 없는 이유
+	//가격, 살 수 없는 이유, 산 꾸미기를 놓거나 치우는 문구 중 하나
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> BuyText;
 

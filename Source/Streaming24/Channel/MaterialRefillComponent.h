@@ -9,6 +9,7 @@
 
 class AChannelMaterialItem;
 class AChannelStation;
+class UChannelMaterialDefinition;
 
 //재료를 들고 상호작용하면 채널에 보충하는 지점 (화로, 턴테이블 등)
 UCLASS(ClassGroup = (Streaming24), meta = (BlueprintSpawnableComponent))
@@ -32,5 +33,8 @@ private:
 
 	//플레이어가 이 채널의 재료를 들고 있으면 반환
 	AChannelMaterialItem* GetUsableItem(const AStreamPlayerCharacter* Interactor) const;
+
+	//들고 있는 이 채널의 재료. 빈손이면 채널에 놓여 있어 다시 쓸 수 있는 재료
+	const UChannelMaterialDefinition* GetUsableMaterial(const AStreamPlayerCharacter* Interactor) const;
 #pragma endregion
 };

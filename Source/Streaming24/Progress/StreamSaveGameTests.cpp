@@ -58,6 +58,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.NextClipEventMinutes = 12600;
 	Channel.ClipCounts.Add(TEXT("Event"), 3);
 	Channel.ClipInflow = 12.25;
+	Channel.HiddenDecor.Add(TEXT("Candle"));
 	Source->Purchases.Add(TEXT("Item"), 2);
 	Source->bGoalReached = true;
 	Source->WeatherSeed = -987654321;
@@ -90,6 +91,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("다음 이벤트 가능 시각"), LoadedChannel.NextClipEventMinutes, 12600);
 	TestEqual(TEXT("클립 수"), LoadedChannel.ClipCounts.FindRef(TEXT("Event")), 3);
 	TestEqual(TEXT("유입 보너스"), LoadedChannel.ClipInflow, 12.25);
+	TestTrue(TEXT("치워 둔 꾸미기"), LoadedChannel.HiddenDecor.Num() == 1 && LoadedChannel.HiddenDecor.Contains(TEXT("Candle")));
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
 	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);

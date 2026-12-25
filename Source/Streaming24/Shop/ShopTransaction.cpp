@@ -32,6 +32,11 @@ EPurchaseResult ShopTransaction::Check(const UShopItemDefinition& Item, const US
 		return EPurchaseResult::NotUsable;
 	}
 
+	if (!Item.HasRequiredItem(Progress))
+	{
+		return EPurchaseResult::RequiredItemMissing;
+	}
+
 	return Progress.GetMoney() >= Item.Price ? EPurchaseResult::Available : EPurchaseResult::NotEnoughMoney;
 }
 

@@ -13,6 +13,8 @@ enum class EPurchaseResult : uint8
 	Available,
 	NotEnoughMoney,
 	SoldOut,
+	//앞 단계 항목을 먼저 사야 하는 경우
+	RequiredItemMissing,
 	//채널이 개설되지 않았거나 데이터·레벨 구성이 맞지 않아 효과를 낼 수 없는 경우
 	NotUsable
 };
@@ -25,6 +27,6 @@ namespace ShopTransaction
 	//Available이면 돈을 빼고 효과를 적용한 뒤 Available 반환. 그 외에는 상태를 바꾸지 않고 이유 반환
 	STREAMING24_API EPurchaseResult Purchase(const UShopItemDefinition& Item, UStreamProgressSubsystem& Progress);
 
-	//산 항목이 채널에 주는 보정의 합
+	//산 항목이 채널에 주는 보정의 합. 치운 꾸미기도 포함
 	STREAMING24_API FChannelModifiers CollectModifiers(TConstArrayView<TObjectPtr<UShopItemDefinition>> Items, const UStreamProgressSubsystem& Progress, FName ChannelId);
 }

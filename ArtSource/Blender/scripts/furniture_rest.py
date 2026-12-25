@@ -135,8 +135,10 @@ def build_bookshelf():
     for i, x in enumerate(xs):
         P.append(box(f"side{i}", (x, -0.165, 0.08), (x + 0.025, 0.175, 1.86), wz, 0.002))
 
-    zs = (0.08, 0.47, 0.83, 1.19, 1.53)
+    zs = (0.08, 0.47, 0.83, 1.19, 1.55)
     rnd = random.Random(7)
+    records, extra = (3, 0), (4, 0)                      #레코드 칸막이(record_props.py의 SHELF_AT)가 들어갈 빈칸, 대신 책을 채우는 칸
+    rnd_extra = random.Random(11)                        #다른 칸의 책이 바뀌지 않도록 난수를 따로 씀
 
     for j, z in enumerate(zs):
         P.append(box(f"shelf{j}", (-0.975, -0.16, z), (0.975, 0.155, z + 0.025), wx, 0.0015))
@@ -146,13 +148,21 @@ def build_bookshelf():
             x, x1 = xs[b] + 0.03, xs[b + 1] - 0.005
             skip = rnd.random() < 0.2                    #칸 일부는 비워 둠
             fill = x + (x1 - x) * rnd.uniform(0.55, 1.0)
+            r = rnd
+
+            if (j, b) == extra:
+                r, skip, fill = rnd_extra, False, x + (x1 - x) * 0.93
 
             while not skip and x < fill - 0.05:
-                t = rnd.uniform(0.02, 0.048)
-                h = min(room - 0.02, rnd.uniform(0.2, 0.3))
-                d = rnd.uniform(0.17, 0.23)
-                y0 = -0.13 + rnd.uniform(0.0, 0.02)
-                P.append(box(f"bk{j}{b}{len(P)}", (x, y0, z + 0.025), (x + t, y0 + d, z + 0.025 + h), rnd.choice(bm_)))
+                t = r.uniform(0.02, 0.048)
+                h = min(room - 0.02, r.uniform(0.2, 0.3))
+                d = r.uniform(0.17, 0.23)
+                y0 = -0.13 + r.uniform(0.0, 0.02)
+                mat = r.choice(bm_)
+
+                if (j, b) != records:
+                    P.append(box(f"bk{j}{b}{len(P)}", (x, y0, z + 0.025), (x + t, y0 + d, z + 0.025 + h), mat))
+
                 x += t + 0.0015
 
     return P, None

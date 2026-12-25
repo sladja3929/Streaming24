@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/DayPhaseMultipliers.h"
 #include "ChannelModifiers.generated.h"
 
 //업그레이드·꾸미기가 채널 하나에 주는 보정. 기본값은 효과 없음
@@ -27,6 +28,10 @@ struct STREAMING24_API FChannelModifiers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
 	float BaseInflowBonus = 0.f;
 
+	//시간대별 목표 시청자 배율. 채널의 시간대 곡선에 곱함
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
+	FDayPhaseMultipliers PhaseMultipliers;
+
 	//배율은 곱하고 유입은 더함
 	void Combine(const FChannelModifiers& Other)
 	{
@@ -34,5 +39,6 @@ struct STREAMING24_API FChannelModifiers
 		RefillTimeMultiplier *= Other.RefillTimeMultiplier;
 		ViewerMultiplier *= Other.ViewerMultiplier;
 		BaseInflowBonus += Other.BaseInflowBonus;
+		PhaseMultipliers.Combine(Other.PhaseMultipliers);
 	}
 };

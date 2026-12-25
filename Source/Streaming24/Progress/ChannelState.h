@@ -64,6 +64,10 @@ struct FChannelState
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	FName LoadedMaterialId;
 
+	//샀지만 PC에서 치워 둔 꾸미기의 ItemId. 여기에 없는 산 꾸미기는 모두 놓여 있음
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	TSet<FName> HiddenDecor;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double Viewers = 0.0;
 

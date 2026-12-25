@@ -7,10 +7,13 @@
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelMaterialItem.h"
 #include "Channel/ChannelBehavior.h"
+#include "Channel/DecorSlotComponent.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/ChannelMaterialDefinition.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "Shop/DecorShopItem.h"
+#include "Shop/ShopSubsystem.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -45,6 +48,7 @@ void AChannelStation::BeginPlay()
 	Simulation = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
 	bRegistered = Progress && Simulation && Simulation->RegisterStation(this);
 	RefreshOpened();
+	CheckDecorSlots();
 }
 
 bool AChannelStation::IsOpened() const
@@ -148,16 +152,20 @@ bool AChannelStation::Refill(int32 GaugeIndex, float Amount)
 	return true;
 }
 
-int32 AChannelStation::GetAvailableStock(const UChannelMaterialDefinition& Material) const
+int32 AChannelStation::GetTotalStock(const UChannelMaterialDefinition& Material) const
 {
 	const FChannelState* State = FindState();
+	return State ? State->MaterialStock.FindRef(Material.MaterialId) : 0;
+}
 
-	if (!State)
+int32 AChannelStation::GetAvailableStock(const UChannelMaterialDefinition& Material) const
+{
+	int32 Available = GetTotalStock(Material);
+
+	if (FindLoadedMaterial() == &Material)
 	{
-		return 0;
+		--Available;
 	}
-
-	int32 Available = State->MaterialStock.FindRef(Material.MaterialId);
 
 	for (const TWeakObjectPtr<AChannelMaterialItem>& Item : TakenItems)
 	{
@@ -168,6 +176,23 @@ int32 AChannelStation::GetAvailableStock(const UChannelMaterialDefinition& Mater
 	}
 
 	return FMath::Max(Available, 0);
+}
+
+const UChannelMaterialDefinition* AChannelStation::FindLoadedMaterial() const
+{
+	const FChannelState* State = FindState();
+
+	if (!State || State->LoadedMaterialId.IsNone())
+	{
+		return nullptr;
+	}
+
+	const TObjectPtr<UChannelMaterialDefinition>* Loaded = Definition->Materials.FindByPredicate([State](const UChannelMaterialDefinition* Material)
+	{
+		return Material && Material->bReusable && Material->MaterialId == State->LoadedMaterialId;
+	});
+
+	return Loaded ? *Loaded : nullptr;
 }
 
 AChannelMaterialItem* AChannelStation::TakeOutMaterial(const UChannelMaterialDefinition& Material, const FTransform& SpawnTransform)
@@ -208,6 +233,33 @@ bool AChannelStation::CanUseMaterial(const UChannelMaterialDefinition& Material)
 	return Definition->GetBehavior().UseMaterial(Simulation->MakeContext(*Definition), Trial, Material);
 }
 
+void AChannelStation::CheckDecorSlots() const
+{
+	const UShopSubsystem* Shop = GetWorld()->GetSubsystem<UShopSubsystem>();
+
+	if (!Shop || !Definition)
+	{
+		return;
+	}
+
+	const TInlineComponentArray<UDecorSlotComponent*> Slots(this);
+
+	for (const UShopItemDefinition* Item : Shop->GetItems())
+	{
+		const UDecorShopItem* Decor = Cast<UDecorShopItem>(Item);
+
+		if (!Decor || Decor->Channel != Definition)
+		{
+			continue;
+		}
+
+		if (!Slots.ContainsByPredicate([Decor](const UDecorSlotComponent* Slot) { return Slot->GetItemId() == Decor->ItemId; }))
+		{
+			DEBUG_LOG(TEXT("%s: 자리가 없어 사도 보이지 않는 꾸미기 %s"), *Definition->ChannelId.ToString(), *Decor->ItemId.ToString());
+		}
+	}
+}
+
 float AChannelStation::GetRefillHoldTime(const UChannelMaterialDefinition& Material) const
 {
 	return IsOpened() ? Material.RefillHoldTime * Simulation->MakeContext(*Definition).Modifiers.RefillTimeMultiplier : Material.RefillHoldTime;
@@ -215,9 +267,25 @@ float AChannelStation::GetRefillHoldTime(const UChannelMaterialDefinition& Mater
 
 bool AChannelStation::UseMaterialItem(AChannelMaterialItem& Item)
 {
+	if (!Item.GetMaterial() || !UseMaterial(*Item.GetMaterial()))
+	{
+		return false;
+	}
+
+	Item.Destroy();
+	return true;
+}
+
+bool AChannelStation::ReuseLoadedMaterial()
+{
+	const UChannelMaterialDefinition* Material = FindLoadedMaterial();
+	return Material && UseMaterial(*Material);
+}
+
+bool AChannelStation::UseMaterial(const UChannelMaterialDefinition& Material)
+{
 	FChannelState* State = FindState();
-	const UChannelMaterialDefinition* Material = Item.GetMaterial();
-	int32* Stock = State && Material ? State->MaterialStock.Find(Material->MaterialId) : nullptr;
+	int32* Stock = State ? State->MaterialStock.Find(Material.MaterialId) : nullptr;
 
 	if (!Stock || *Stock <= 0)
 	{
@@ -226,17 +294,31 @@ bool AChannelStation::UseMaterialItem(AChannelMaterialItem& Item)
 
 	const FChannelContext Context = Simulation->MakeContext(*Definition);
 
-	if (!Definition->GetBehavior().UseMaterial(Context, *State, *Material))
+	if (!Definition->GetBehavior().UseMaterial(Context, *State, Material))
 	{
 		return false;
 	}
 
-	--*Stock;
+	if (!Material.bReusable)
+	{
+		--*Stock;
+	}
+
 	BroadcastSimulation::RefreshBroadcastState(Context, *State);
-	DEBUG_LOG(TEXT("%s 보충: %s, 남은 재고 %d"), *Definition->ChannelId.ToString(), *Material->MaterialId.ToString(), *Stock);
-	OnMaterialUsed(*Material);
-	Item.Destroy();
+	DEBUG_LOG(TEXT("%s 보충: %s, 남은 재고 %d"), *Definition->ChannelId.ToString(), *Material.MaterialId.ToString(), *Stock);
+	OnMaterialUsed(Material);
 	return true;
+}
+
+void AChannelStation::ReturnTakenMaterial(const UChannelMaterialDefinition& Material)
+{
+	for (const TWeakObjectPtr<AChannelMaterialItem>& Item : TakenItems)
+	{
+		if (Item.IsValid() && Item->GetMaterial() == &Material)
+		{
+			Item->Destroy();
+		}
+	}
 }
 
 void AChannelStation::DiscardTakenMaterials()

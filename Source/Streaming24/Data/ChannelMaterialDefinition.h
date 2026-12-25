@@ -46,6 +46,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
 	FText BlockedPrompt = NSLOCTEXT("MaterialRefill", "NotNeeded", "아직 {0} 보충이 필요 없음");
 
+	//빈손으로 채널에 있는 재료를 다시 쓸 때의 상호작용 문구. bReusable일 때만 쓰고 {0}은 DisplayName
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
+	FText ReusePrompt = NSLOCTEXT("MaterialRefill", "Reuse", "{0} 다시 쓰기");
+
+	//써도 없어지지 않는 재료. 재고는 가졌으면 1, 아니면 0이고 마지막에 쓴 것은 채널에 놓여 있음
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stock")
+	bool bReusable = false;
+
 	//채널을 처음 열었을 때 들어 있는 수량
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stock", meta = (ClampMin = "0"))
 	int32 InitialStock = 3;

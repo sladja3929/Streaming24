@@ -22,6 +22,8 @@
 #include "Player/StreamPlayerController.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
+#include "Shop/DecorShopItem.h"
+#include "Shop/ShopSubsystem.h"
 #include "Sleep/SleepSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "Weather/WeatherSubsystem.h"
@@ -62,6 +64,7 @@ namespace
 	//RecordStation.cpp의 강제 값
 	const TCHAR* const RecordGaugeOverrideName = TEXT("Stream.Record.GaugeOverride");
 	const TCHAR* const RecordGenreOverrideName = TEXT("Stream.Record.GenreOverride");
+	const TCHAR* const RecordMachineOverrideName = TEXT("Stream.Record.MachineOverride");
 
 	//방송 화면을 휴대 화면에 나눠 보여 주는 수
 	const TCHAR* const HandheldViewsName = TEXT("Stream.BroadcastView.HandheldViews");
@@ -159,6 +162,8 @@ namespace
 		void ToggleBroadcasting(FName ChannelId) const;
 		void SetAllBroadcasting(bool bOn) const;
 		void ForceClipEvent(FName ChannelId, FName EventId) const;
+		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
+		void ToggleDecor(const UDecorShopItem* Decor) const;
 		void SetQuality(int32 Level) const;
 
 		//0은 무제한
@@ -407,7 +412,7 @@ namespace
 		if (!Definition.Materials.IsEmpty())
 		{
 			const TSharedRef<SWrapBox> StockButtons = MakeButtonBox();
-			AddButton(StockButtons, FText::Format(INVTEXT("모든 종류 +{0}"), DebugStockAmount), [this, ChannelId]() { AddStock(ChannelId); });
+			AddButton(StockButtons, FText::Format(INVTEXT("모든 종류 +{0} (레코드는 모두 갖기)"), DebugStockAmount), [this, ChannelId]() { AddStock(ChannelId); });
 			AddRow(Rows, INVTEXT("재고"), StockButtons);
 		}
 
@@ -421,6 +426,26 @@ namespace
 			}
 
 			AddRow(Rows, INVTEXT("클립"), ClipButtons);
+		}
+
+		//누르면 사지 않은 꾸미기는 돈 없이 받고, 가진 꾸미기는 놓거나 치움. 구매 기록과 시청자 보정도 바뀜
+		const TSharedRef<SWrapBox> DecorButtons = MakeButtonBox();
+		const UShopSubsystem* Shop = Station.GetWorld()->GetSubsystem<UShopSubsystem>();
+
+		for (const UShopItemDefinition* Item : Shop ? Shop->GetItems() : TConstArrayView<TObjectPtr<UShopItemDefinition>>())
+		{
+			const UDecorShopItem* Decor = Cast<UDecorShopItem>(Item);
+
+			if (Decor && Decor->Channel == &Definition)
+			{
+				AddButton(DecorButtons, TAttribute<FText>::CreateSP(this, &SStreamDebugPanel::GetDecorText, TWeakObjectPtr<const UDecorShopItem>(Decor)),
+					[this, WeakDecor = TWeakObjectPtr<const UDecorShopItem>(Decor)]() { ToggleDecor(WeakDecor.Get()); });
+			}
+		}
+
+		if (DecorButtons->GetChildren()->Num() > 0)
+		{
+			AddRow(Rows, INVTEXT("꾸미기"), DecorButtons);
 		}
 
 		//아래 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
@@ -452,6 +477,16 @@ namespace
 				}
 			}
 
+			const TSharedRef<SWrapBox> MachineButtons = MakeButtonBox();
+			int32 MachineStage = 0;
+
+			for (const TCHAR* MachineName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
+			{
+				AddConsoleButton(MachineButtons, FText::FromString(MachineName), RecordMachineOverrideName, MachineStage);
+				++MachineStage;
+			}
+
+			AddRow(Rows, INVTEXT("기계 모습"), MachineButtons);
 			AddRow(Rows, INVTEXT("재생 모습"), MakeConsoleSlider(RecordGaugeOverrideName));
 			AddRow(Rows, INVTEXT("판 모습"), GenreButtons);
 		}
@@ -679,6 +714,7 @@ namespace
 			{ CampfireStageOverrideName, TEXT("화로 모습"), 1.f },
 			{ RecordGaugeOverrideName, TEXT("재생 모습"), 0.f },
 			{ RecordGenreOverrideName, TEXT("판 모습"), 1.f },
+			{ RecordMachineOverrideName, TEXT("기계 모습"), 1.f },
 		};
 
 		TArray<FString> Labels;
@@ -809,7 +845,8 @@ namespace
 		{
 			if (Material)
 			{
-				State->MaterialStock.FindOrAdd(Material->MaterialId) += DebugStockAmount;
+				int32& Stock = State->MaterialStock.FindOrAdd(Material->MaterialId);
+				Stock = Material->bReusable ? 1 : Stock + DebugStockAmount;
 			}
 		}
 
@@ -851,6 +888,38 @@ namespace
 		if (UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
 		{
 			Simulation->ForceClipEvent(ChannelId, EventId);
+		}
+	}
+
+	FText SStreamDebugPanel::GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const
+	{
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+
+		if (!Progress || !Decor.IsValid())
+		{
+			return FText::GetEmpty();
+		}
+
+		const FText State = !Decor->IsOwned(*Progress) ? INVTEXT("없음") : Decor->IsPlaced(*Progress) ? INVTEXT("놓임") : INVTEXT("치움");
+		return FText::Format(INVTEXT("{0}: {1}"), Decor->DisplayName, State);
+	}
+
+	void SStreamDebugPanel::ToggleDecor(const UDecorShopItem* Decor) const
+	{
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+
+		if (!Progress || !Decor || !Decor->IsUsable(*Progress))
+		{
+			return;
+		}
+
+		if (Decor->IsOwned(*Progress))
+		{
+			Decor->SetPlaced(*Progress, !Decor->IsPlaced(*Progress));
+		}
+		else
+		{
+			Progress->AddPurchase(Decor->ItemId);
 		}
 	}
 

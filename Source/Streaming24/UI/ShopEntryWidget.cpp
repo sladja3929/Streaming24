@@ -5,7 +5,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
-#include "Shop/ShopItemDefinition.h"
+#include "Shop/DecorShopItem.h"
 #include "Shop/ShopSubsystem.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -43,14 +43,27 @@ void UShopEntryWidget::Refresh()
 		return;
 	}
 
-	const EPurchaseResult Result = Shop->CheckPurchase(*Item);
 	OwnedText->SetText(Item->GetOwnedText(*Progress));
+
+	//산 꾸미기는 구매 버튼으로 놓거나 치움
+	if (const UDecorShopItem* Decor = Cast<UDecorShopItem>(Item); Decor && Decor->IsOwned(*Progress))
+	{
+		BuyButton->SetIsEnabled(true);
+		BuyText->SetText(Decor->IsPlaced(*Progress) ? LOCTEXT("Hide", "치우기") : LOCTEXT("Place", "놓기"));
+		return;
+	}
+
+	const EPurchaseResult Result = Shop->CheckPurchase(*Item);
 	BuyButton->SetIsEnabled(Result == EPurchaseResult::Available);
 
 	switch (Result)
 	{
 	case EPurchaseResult::SoldOut:
 		BuyText->SetText(LOCTEXT("SoldOut", "구매 완료"));
+		break;
+	case EPurchaseResult::RequiredItemMissing:
+		OwnedText->SetText(FText::Format(LOCTEXT("RequiredItem", "먼저 필요: {0}"), Item->RequiredItem->DisplayName));
+		BuyText->SetText(LOCTEXT("RequiredItemMissing", "앞 단계 필요"));
 		break;
 	case EPurchaseResult::NotUsable:
 		BuyText->SetText(LOCTEXT("NotUsable", "채널 필요"));
@@ -63,11 +76,20 @@ void UShopEntryWidget::Refresh()
 
 void UShopEntryWidget::HandleBuyClicked()
 {
-	//구매로 돈이 바뀌면 상점 화면이 전체 항목을 갱신
-	if (Item && Shop)
+	if (!Item || !Shop || !Progress)
 	{
-		Shop->Purchase(*Item);
+		return;
 	}
+
+	if (const UDecorShopItem* Decor = Cast<UDecorShopItem>(Item); Decor && Decor->IsOwned(*Progress))
+	{
+		Decor->SetPlaced(*Progress, !Decor->IsPlaced(*Progress));
+		Refresh();
+		return;
+	}
+
+	//구매로 돈이 바뀌면 상점 화면이 전체 항목을 갱신
+	Shop->Purchase(*Item);
 }
 
 #undef LOCTEXT_NAMESPACE

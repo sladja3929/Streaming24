@@ -53,7 +53,8 @@ FViewerTarget BroadcastSimulation::CalculateViewerTarget(const FChannelContext& 
 	FViewerTarget Target;
 	Target.Quality = CalculateQuality(Context, State);
 	Target.Multiplier = Definition.PhaseMultipliers.Blend(Context.PhaseWeights) * Definition.WeatherMultipliers.Get(Context.Weather)
-		* Definition.GetBehavior().GetViewerMultiplier(Context, State) * Context.Modifiers.ViewerMultiplier;
+		* Definition.GetBehavior().GetViewerMultiplier(Context, State) * Context.Modifiers.ViewerMultiplier
+		* Context.Modifiers.PhaseMultipliers.Blend(Context.PhaseWeights);
 	Target.Viewers = (CalculateChannelInflow(Context, State) + State.ClipInflow) * Target.Multiplier * Target.Quality;
 	return Target;
 }

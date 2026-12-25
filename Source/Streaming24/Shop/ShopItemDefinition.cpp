@@ -37,6 +37,11 @@ bool UShopItemDefinition::IsUsable(const UStreamProgressSubsystem& Progress) con
 	return Channel && Progress.FindChannel(Channel->ChannelId);
 }
 
+bool UShopItemDefinition::HasRequiredItem(const UStreamProgressSubsystem& Progress) const
+{
+	return !RequiredItem || Progress.GetPurchaseCount(RequiredItem->ItemId) > 0;
+}
+
 FText UShopItemDefinition::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
 	return MaxPurchases > 1 ? FText::Format(LOCTEXT("Level", "{0}/{1}단계"), Progress.GetPurchaseCount(ItemId), MaxPurchases) : FText::GetEmpty();
@@ -59,9 +64,37 @@ EDataValidationResult UShopItemDefinition::IsDataValid(FDataValidationContext& C
 		Result = EDataValidationResult::Invalid;
 	}
 
+	//앞 단계를 따라가다 이미 본 항목이 나오면 어느 것도 살 수 없음
+	TSet<const UShopItemDefinition*> Visited;
+
+	for (const UShopItemDefinition* Item = this; Item; Item = Item->RequiredItem)
+	{
+		bool bAlreadyVisited = false;
+		Visited.Add(Item, &bAlreadyVisited);
+
+		if (bAlreadyVisited)
+		{
+			Context.AddError(FText::FromString(TEXT("RequiredItem이 서로를 가리켜 살 수 없음")));
+			Result = EDataValidationResult::Invalid;
+			break;
+		}
+	}
+
 	return Result;
 }
 #endif
+
+bool UMaterialShopItem::IsSoldOut(const UStreamProgressSubsystem& Progress) const
+{
+	if (!Material || !Material->bReusable)
+	{
+		return Super::IsSoldOut(Progress);
+	}
+
+	//산 횟수가 아니라 지금 가졌는지로 판단해, 처음부터 가진 재료도 다시 팔지 않음
+	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	return State && State->MaterialStock.FindRef(Material->MaterialId) > 0;
+}
 
 bool UMaterialShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
 {
@@ -75,14 +108,15 @@ void UMaterialShopItem::Apply(UStreamProgressSubsystem& Progress) const
 
 	if (State && Material)
 	{
-		State->MaterialStock.FindOrAdd(Material->MaterialId) += Quantity;
+		int32& Stock = State->MaterialStock.FindOrAdd(Material->MaterialId);
+		Stock = Material->bReusable ? 1 : Stock + Quantity;
 	}
 }
 
 FText UMaterialShopItem::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
 	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
-	return State && Material ? FText::Format(LOCTEXT("Stock", "재고 {0}개"), State->MaterialStock.FindRef(Material->MaterialId)) : FText::GetEmpty();
+	return State && Material && !Material->bReusable ? FText::Format(LOCTEXT("Stock", "재고 {0}개"), State->MaterialStock.FindRef(Material->MaterialId)) : FText::GetEmpty();
 }
 
 #if WITH_EDITOR

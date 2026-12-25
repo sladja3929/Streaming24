@@ -39,6 +39,10 @@ public:
 	//효과를 적용할 채널
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
 	TObjectPtr<UChannelDefinition> Channel;
+
+	//먼저 사야 하는 앞 단계 항목. 없으면 바로 살 수 있음
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
+	TObjectPtr<UShopItemDefinition> RequiredItem;
 #pragma endregion
 
 #pragma region "Public Functions"
@@ -54,6 +58,9 @@ public:
 	//보유하는 동안 채널에 계속 적용하는 보정. 없으면 nullptr
 	virtual const FChannelModifiers* GetModifiers() const { return nullptr; }
 
+	//앞 단계가 없거나 이미 산 상태인지 여부
+	bool HasRequiredItem(const UStreamProgressSubsystem& Progress) const;
+
 	//목록에 표시할 현재 보유 상태. 표시할 것이 없으면 빈 텍스트
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const;
 
@@ -63,7 +70,7 @@ public:
 #pragma endregion
 };
 
-//채널 보관함에 재료를 채우는 항목
+//채널 보관함에 재료를 채우는 항목. 써도 없어지지 않는 재료(bReusable)는 한 번만 살 수 있음
 UCLASS()
 class STREAMING24_API UMaterialShopItem : public UShopItemDefinition
 {
@@ -75,11 +82,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Material")
 	TObjectPtr<UChannelMaterialDefinition> Material;
 
+	//bReusable 재료는 수량과 관계없이 하나만 가짐
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material", meta = (ClampMin = "1"))
 	int32 Quantity = 5;
 #pragma endregion
 
 #pragma region "Public Functions"
+	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const override;
 	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const override;
 	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const override;
@@ -107,7 +116,7 @@ public:
 #pragma endregion
 };
 
-//업그레이드와 꾸미기. 여러 번 살 수 있으면 산 횟수만큼 보정이 겹침
+//업그레이드. 꾸미기는 UDecorShopItem. 여러 번 살 수 있으면 산 횟수만큼 보정이 겹침
 UCLASS()
 class STREAMING24_API UModifierShopItem : public UShopItemDefinition
 {

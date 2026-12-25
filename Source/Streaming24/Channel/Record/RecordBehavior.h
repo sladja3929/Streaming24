@@ -15,16 +15,11 @@ class STREAMING24_API URecordBehavior : public UChannelBehavior
 	GENERATED_BODY()
 
 public:
-#pragma region "Public Variables"
-	//같은 장르를 다시 올릴 수 있는 남은 재생 시간의 상한. 새 판의 재생 시간에 대한 비율이고, 넘게 남았으면 실수로 버리지 않도록 거부
-	UPROPERTY(EditAnywhere, Category = "Record", meta = (ClampMin = "0", ClampMax = "1"))
-	float ReplayLimit = 0.5f;
-#pragma endregion
-
 #pragma region "Public Functions"
 	//장르 목록의 순서가 바뀌어도 이미 튼 판이 달라지지 않도록 처음 올려 둔 장르도 기록
 	virtual void PrepareState(const UChannelDefinition& Definition, FChannelState& State) const override;
 
+	//제한 없이 바꿀 수 있고, 새 판은 남은 재생 시간과 상관없이 처음부터 시작
 	virtual bool UseMaterial(const FChannelContext& Context, FChannelState& State, const UChannelMaterialDefinition& Material) const override;
 	virtual float GetViewerMultiplier(const FChannelContext& Context, const FChannelState& State) const override;
 

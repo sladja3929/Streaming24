@@ -53,6 +53,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Subscribers = 321.0;
 	Channel.TotalRevenue = 55.5;
 	Channel.MaterialStock.Add(TEXT("Wood"), 4);
+	Channel.LoadedMaterialId = TEXT("Wood");
 	Channel.ActiveClipEvent = { TEXT("Event"), 12360, true };
 	Channel.NextClipEventMinutes = 12600;
 	Channel.ClipCounts.Add(TEXT("Event"), 3);
@@ -82,6 +83,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("구독자"), LoadedChannel.Subscribers, 321.0);
 	TestEqual(TEXT("누적 수익"), LoadedChannel.TotalRevenue, 55.5);
 	TestEqual(TEXT("재고"), LoadedChannel.MaterialStock.FindRef(TEXT("Wood")), 4);
+	TestEqual(TEXT("쓰고 있는 재료"), LoadedChannel.LoadedMaterialId, FName(TEXT("Wood")));
 	TestEqual(TEXT("진행 중 이벤트"), LoadedChannel.ActiveClipEvent.EventId, FName(TEXT("Event")));
 	TestEqual(TEXT("이벤트 종료 시각"), LoadedChannel.ActiveClipEvent.EndMinutes, 12360);
 	TestTrue(TEXT("클립 저장 여부"), LoadedChannel.ActiveClipEvent.bSaved);

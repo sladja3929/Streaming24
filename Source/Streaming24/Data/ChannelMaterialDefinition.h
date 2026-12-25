@@ -38,6 +38,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Refill", meta = (ClampMin = "0", Units = "s"))
 	float RefillHoldTime = 0.8f;
 
+	//쓸 수 있을 때의 상호작용 문구. {0}은 DisplayName
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
+	FText UsePrompt = NSLOCTEXT("MaterialRefill", "Refill", "{0} 보충");
+
+	//지금은 쓸 수 없을 때의 상호작용 문구. {0}은 DisplayName
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
+	FText BlockedPrompt = NSLOCTEXT("MaterialRefill", "NotNeeded", "아직 {0} 보충이 필요 없음");
+
 	//채널을 처음 열었을 때 들어 있는 수량
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stock", meta = (ClampMin = "0"))
 	int32 InitialStock = 3;

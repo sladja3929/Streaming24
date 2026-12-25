@@ -38,7 +38,7 @@ FText UMaterialRefillComponent::GetInteractionPrompt_Implementation(const AStrea
 	}
 
 	const bool bCanUse = GetStation()->CanUseMaterial(*Item->GetMaterial());
-	return FText::Format(bCanUse ? NSLOCTEXT("MaterialRefill", "Refill", "{0} 보충") : NSLOCTEXT("MaterialRefill", "NotNeeded", "아직 {0} 보충이 필요 없음"), Item->GetMaterial()->DisplayName);
+	return FText::Format(bCanUse ? Item->GetMaterial()->UsePrompt : Item->GetMaterial()->BlockedPrompt, Item->GetMaterial()->DisplayName);
 }
 
 float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

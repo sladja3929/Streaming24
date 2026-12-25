@@ -51,6 +51,11 @@ namespace
 			Stock += FString::Printf(TEXT(" %s %d"), *Material.Key.ToString(), Material.Value);
 		}
 
+		if (!Channel.LoadedMaterialId.IsNone())
+		{
+			Stock += FString::Printf(TEXT(" (올린 것 %s)"), *Channel.LoadedMaterialId.ToString());
+		}
+
 		FString Target;
 
 		if (const TOptional<FViewerTarget> ViewerTarget = Simulation.GetViewerTarget(Channel.ChannelId); ViewerTarget && Channel.BroadcastState == EBroadcastState::Live)

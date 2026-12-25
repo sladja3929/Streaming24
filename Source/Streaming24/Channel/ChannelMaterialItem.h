@@ -17,7 +17,7 @@ class STREAMING24_API AChannelMaterialItem : public AStreamCarryableItem
 
 public:
 #pragma region "Public Functions"
-	void InitializeMaterial(AChannelStation& InStation, const UChannelMaterialDefinition& InMaterial);
+	virtual void InitializeMaterial(AChannelStation& InStation, const UChannelMaterialDefinition& InMaterial);
 
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 

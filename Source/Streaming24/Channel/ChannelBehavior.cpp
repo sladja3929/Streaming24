@@ -14,6 +14,10 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+void UChannelBehavior::PrepareState(const UChannelDefinition& Definition, FChannelState& State) const
+{
+}
+
 void UChannelBehavior::AdvanceMinute(const FChannelContext& Context, FChannelState& State) const
 {
 	const TArray<FChannelGaugeDefinition>& Gauges = Context.Definition.Gauges;

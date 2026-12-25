@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+//Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -59,6 +59,10 @@ struct FChannelState
 	//재료별 재고(MaterialId → 수량). 꺼내 놓고 아직 쓰지 않은 재료도 포함
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	TMap<FName, int32> MaterialStock;
+
+	//지금 쓰고 있는 재료(레코드 채널에서 기계에 올린 판)의 MaterialId. 구분하지 않는 채널은 None
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FName LoadedMaterialId;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double Viewers = 0.0;

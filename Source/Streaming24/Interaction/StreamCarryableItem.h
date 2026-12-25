@@ -26,6 +26,10 @@ public:
 
 	//액터 스케일을 적용한 메시 로컬 바운드 (루트가 메시라 액터 로컬과 동일)
 	FBox GetScaledLocalBounds() const;
+
+	FRotator GetHeldRotation() const { return HeldRotation; }
+
+	float GetPutDownYaw() const { return PutDownYaw; }
 #pragma endregion
 
 protected:
@@ -39,5 +43,13 @@ protected:
 	//0이면 누르는 즉시 집음
 	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "0", Units = "s"))
 	float PickUpHoldTime = 0.f;
+
+	//손에 들었을 때 카메라 기준 회전. 중심 위치는 회전과 관계없이 유지
+	UPROPERTY(EditDefaultsOnly, Category = "Carry")
+	FRotator HeldRotation = FRotator::ZeroRotator;
+
+	//내려놓을 때 바라보는 방향에 더하는 수평 회전
+	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (Units = "deg"))
+	float PutDownYaw = 0.f;
 #pragma endregion
 };

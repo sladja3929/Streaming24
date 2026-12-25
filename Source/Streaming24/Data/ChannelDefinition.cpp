@@ -79,6 +79,8 @@ void UChannelDefinition::PrepareState(FChannelState& State) const
 			State.MaterialStock.Add(Material->MaterialId, Material->InitialStock);
 		}
 	}
+
+	GetBehavior().PrepareState(*this, State);
 }
 
 #if WITH_EDITOR

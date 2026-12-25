@@ -3,10 +3,14 @@
 #include "Debug/StreamDebugPanel.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Algo/Sort.h"
 #include "Broadcast/BroadcastSimSubsystem.h"
+#include "Channel/Campfire/CampfireStation.h"
 #include "Channel/ChannelStation.h"
+#include "Channel/Record/RecordStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Data/ChannelDefinition.h"
+#include "Data/ChannelMaterialDefinition.h"
 #include "Data/StreamTuningData.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -25,6 +29,7 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
@@ -54,8 +59,25 @@ namespace
 	const TCHAR* const CampfireFuelOverrideName = TEXT("Stream.Campfire.FuelOverride");
 	const TCHAR* const CampfireStageOverrideName = TEXT("Stream.Campfire.StageOverride");
 
+	//RecordStation.cpp의 강제 값
+	const TCHAR* const RecordGaugeOverrideName = TEXT("Stream.Record.GaugeOverride");
+	const TCHAR* const RecordGenreOverrideName = TEXT("Stream.Record.GenreOverride");
+
+	//방송 화면을 휴대 화면에 나눠 보여 주는 수
+	const TCHAR* const HandheldViewsName = TEXT("Stream.BroadcastView.HandheldViews");
+
 	//SleepSubsystem.cpp의 상한 수면 여부
 	const TCHAR* const ForcedSleepName = TEXT("Stream.ForcedSleep");
+
+	//채널 탭은 ChannelId를 키로 사용
+	const FName GeneralTab(TEXT("Debug_General"));
+	const FName GraphicsTab(TEXT("Debug_Graphics"));
+
+	//패널을 닫았다 열어도 보던 탭 유지
+	FName SelectedTab = GeneralTab;
+
+	//재료 버튼을 한 번 눌렀을 때 늘어나는 재고
+	constexpr int32 DebugStockAmount = 3;
 
 	//게임 화면 위젯보다 앞
 	constexpr int32 PanelZOrder = 1000;
@@ -80,12 +102,27 @@ namespace
 	private:
 #pragma region "Private Variables"
 		TWeakObjectPtr<APlayerController> Owner;
+
+		//탭 버튼과 내용의 순서
+		TArray<FName> TabKeys;
 #pragma endregion
 
 #pragma region "Private Functions"
+		TSharedRef<SWidget> MakeGeneralTab() const;
+		TSharedRef<SWidget> MakeChannelTab(const AChannelStation& Station) const;
+		TSharedRef<SWidget> MakeGraphicsTab() const;
+		void AddTab(const TSharedRef<SWrapBox>& Bar, const TSharedRef<SWidgetSwitcher>& Pages, FName Key, const FText& Label, const TSharedRef<SWidget>& Page);
+
+		//현재 레벨에 없는 채널의 탭을 보고 있었으면 첫 탭
+		int32 GetTabIndex() const { return FMath::Max(TabKeys.IndexOfByKey(SelectedTab), 0); }
+
+		void AddRow(const TSharedRef<SVerticalBox>& Rows, const FText& Label, const TSharedRef<SWidget>& Content) const;
 		TSharedRef<SWidget> MakeRow(const FText& Label, const TSharedRef<SWidget>& Content) const;
 		TSharedRef<SWrapBox> MakeButtonBox() const;
 		void AddButton(const TSharedRef<SWrapBox>& Box, const TAttribute<FText>& Label, TFunction<void()> Action) const;
+
+		//누르면 콘솔 변수를 Value로 지정
+		void AddConsoleButton(const TSharedRef<SWrapBox>& Box, const FText& Label, const TCHAR* VariableName, int32 Value) const;
 
 		//0 미만 값은 "자동"으로 표시
 		TSharedRef<SWidget> MakeOverrideSlider(TFunction<float()> GetValue, TFunction<void(float)> SetValue) const;
@@ -99,6 +136,9 @@ namespace
 		}
 
 		FText GetStatusText() const;
+
+		//다른 탭에 켜 둔 강제 값의 이름. 없으면 빈 문자열
+		FString GetForcedText() const;
 		FText GetQualityText() const;
 		FText GetFrameLimitText() const;
 
@@ -110,6 +150,11 @@ namespace
 		void SetHoursUntilSleep(float Hours) const;
 		void ForceWeather(TOptional<EStreamWeather> Weather) const;
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
+		bool IsChannelOpened(FName ChannelId) const;
+
+		//돈을 쓰거나 구매 기록을 남기지 않고 개설
+		void OpenChannel(FName ChannelId) const;
+		void AddStock(FName ChannelId) const;
 		FText GetBroadcastText(FName ChannelId) const;
 		void ToggleBroadcasting(FName ChannelId) const;
 		void SetAllBroadcasting(bool bOn) const;
@@ -128,6 +173,106 @@ namespace
 		//패널 밖을 누른 입력은 게임으로 전달
 		SetVisibility(EVisibility::SelfHitTestInvisible);
 
+		const TSharedRef<SWrapBox> TabBar = MakeButtonBox();
+		const TSharedRef<SWidgetSwitcher> Pages = SNew(SWidgetSwitcher).WidgetIndex(this, &SStreamDebugPanel::GetTabIndex);
+		AddTab(TabBar, Pages, GeneralTab, INVTEXT("일반"), MakeGeneralTab());
+
+		//채널 탭 목록은 패널을 열 때 만듦
+		if (const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
+		{
+			TArray<const AChannelStation*> Stations;
+
+			for (const AChannelStation* Station : Simulation->GetStations())
+			{
+				Stations.Add(Station);
+			}
+
+			//등록 순서는 실행마다 다를 수 있어 이름순으로 고정
+			Algo::Sort(Stations, [](const AChannelStation* A, const AChannelStation* B) { return A->GetDefinition()->ChannelId.LexicalLess(B->GetDefinition()->ChannelId); });
+
+			for (const AChannelStation* Station : Stations)
+			{
+				const UChannelDefinition& Definition = *Station->GetDefinition();
+				AddTab(TabBar, Pages, Definition.ChannelId, Definition.DisplayName, MakeChannelTab(*Station));
+			}
+		}
+
+		AddTab(TabBar, Pages, GraphicsTab, INVTEXT("그래픽"), MakeGraphicsTab());
+
+		ChildSlot
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Top)
+		.Padding(16.f)
+		[
+			SNew(SBox)
+			.WidthOverride(460.f)
+			[
+				SNew(SBorder)
+				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(0.02f, 0.02f, 0.03f, 0.88f))
+				.Padding(12.f)
+				//패널 위를 누른 입력이 게임으로 넘어가지 않도록 처리
+				.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+				[
+					SNew(SVerticalBox)
+
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(INVTEXT("디버그 패널 (F9)"))
+						.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f))
+					]
+
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(0.f, 4.f, 0.f, 8.f)
+					[
+						SNew(STextBlock)
+						.Text(this, &SStreamDebugPanel::GetStatusText)
+						.ColorAndOpacity(FLinearColor::White)
+						.AutoWrapText(true)
+					]
+
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(0.f, 0.f, 0.f, 8.f)
+					[
+						TabBar
+					]
+
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						Pages
+					]
+				]
+			]
+		];
+	}
+
+	void SStreamDebugPanel::AddTab(const TSharedRef<SWrapBox>& Bar, const TSharedRef<SWidgetSwitcher>& Pages, FName Key, const FText& Label, const TSharedRef<SWidget>& Page)
+	{
+		const int32 Index = TabKeys.Add(Key);
+		Pages->AddSlot()[Page];
+
+		Bar->AddSlot()
+		.Padding(2.f)
+		[
+			SNew(SButton)
+			.IsFocusable(false)
+			.Text(Label)
+			.ButtonColorAndOpacity_Lambda([this, Index]() { return GetTabIndex() == Index ? FLinearColor(1.f, 0.6f, 0.1f) : FLinearColor::White; })
+			.OnClicked_Lambda([Key]()
+			{
+				SelectedTab = Key;
+				return FReply::Handled();
+			})
+		];
+	}
+
+	TSharedRef<SWidget> SStreamDebugPanel::MakeGeneralTab() const
+	{
 		const TSharedRef<SWrapBox> TimeButtons = MakeButtonBox();
 
 		for (const int32 Hour : { 5, 8, 13, 18, 22, 0 })
@@ -213,67 +358,112 @@ namespace
 			AddButton(SeasonButtons, SeasonEnum->GetDisplayNameTextByIndex(Index), [this, Season]() { ForceSeason(Season); });
 		}
 
-		//채널 버튼과 클립 버튼 목록은 패널을 열 때 만듦
 		const TSharedRef<SWrapBox> BroadcastButtons = MakeButtonBox();
 		AddButton(BroadcastButtons, INVTEXT("모두 켜기"), [this]() { SetAllBroadcasting(true); });
 		AddButton(BroadcastButtons, INVTEXT("모두 끄기"), [this]() { SetAllBroadcasting(false); });
 
-		//채널에 정의된 클립 이벤트마다 강제 발생 버튼 하나
-		const TSharedRef<SWrapBox> ClipButtons = MakeButtonBox();
-		bool bHasClipEvent = false;
-
-		if (const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
-		{
-			for (const AChannelStation* Station : Simulation->GetStations())
-			{
-				const UChannelDefinition& Definition = *Station->GetDefinition();
-
-				AddButton(BroadcastButtons, TAttribute<FText>::CreateLambda([this, ChannelId = Definition.ChannelId, Name = Definition.DisplayName]()
-				{
-					return FText::Format(INVTEXT("{0}: {1}"), Name, GetBroadcastText(ChannelId));
-				}), [this, ChannelId = Definition.ChannelId]() { ToggleBroadcasting(ChannelId); });
-
-				for (const FClipEventDefinition& Event : Definition.ClipEvents)
-				{
-					const FText Label = FText::FromString(FString::Printf(TEXT("%s: %s"), *Definition.DisplayName.ToString(), *Event.EventId.ToString()));
-					AddButton(ClipButtons, Label, [this, ChannelId = Definition.ChannelId, EventId = Event.EventId]() { ForceClipEvent(ChannelId, EventId); });
-					bHasClipEvent = true;
-				}
-			}
-		}
-
-		const TSharedRef<SWidget> ClipContent = bHasClipEvent ? TSharedRef<SWidget>(ClipButtons) : SNew(STextBlock).Text(INVTEXT("정의된 이벤트 없음")).ColorAndOpacity(FLinearColor::White);
 		const TSharedRef<SWrapBox> HandheldButtons = MakeButtonBox();
 		int32 HandheldViews = 0;
 
 		for (const TCHAR* HandheldName : { TEXT("기본"), TEXT("1개"), TEXT("2개") })
 		{
-			AddButton(HandheldButtons, FText::FromString(HandheldName), [HandheldViews]()
-			{
-				if (IConsoleVariable* Views = IConsoleManager::Get().FindConsoleVariable(TEXT("Stream.BroadcastView.HandheldViews")))
-				{
-					Views->Set(HandheldViews, ECVF_SetByConsole);
-				}
-			});
+			AddConsoleButton(HandheldButtons, FText::FromString(HandheldName), HandheldViewsName, HandheldViews);
 			++HandheldViews;
 		}
 
-		//화로 단계는 구매 기록과 관계없이 화면만 바꿈
-		const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
-		int32 PitStage = 0;
+		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, INVTEXT("시각"), TimeButtons);
+		AddRow(Rows, INVTEXT("배속"), ScaleButtons);
+		AddRow(Rows, INVTEXT("수면"), SleepButtons);
+		AddRow(Rows, INVTEXT("기후"), WeatherButtons);
+		AddRow(Rows, INVTEXT("계절"), SeasonButtons);
+		AddRow(Rows, INVTEXT("구름량"), MakeConsoleSlider(CloudOverrideName));
+		AddRow(Rows, INVTEXT("비·눈"), MakeConsoleSlider(PrecipitationOverrideName));
+		AddRow(Rows, INVTEXT("젖음"), MakeConsoleSlider(WetnessOverrideName));
+		AddRow(Rows, INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName));
+		AddRow(Rows, INVTEXT("방송"), BroadcastButtons);
+		AddRow(Rows, INVTEXT("휴대 화면"), HandheldButtons);
+		return Rows;
+	}
 
-		for (const TCHAR* PitName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
+	TSharedRef<SWidget> SStreamDebugPanel::MakeChannelTab(const AChannelStation& Station) const
+	{
+		const UChannelDefinition& Definition = *Station.GetDefinition();
+		const FName ChannelId = Definition.ChannelId;
+
+		//개설해야 쓸 수 있는 줄. 개설 전에는 누를 수 없음
+		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox).IsEnabled_Lambda([this, ChannelId]() { return IsChannelOpened(ChannelId); });
+
+		const TSharedRef<SWrapBox> OpenButtons = MakeButtonBox();
+		AddButton(OpenButtons, TAttribute<FText>::CreateLambda([this, ChannelId]()
 		{
-			AddButton(PitButtons, FText::FromString(PitName), [PitStage]()
-			{
-				if (IConsoleVariable* Stage = IConsoleManager::Get().FindConsoleVariable(CampfireStageOverrideName))
-				{
-					Stage->Set(PitStage, ECVF_SetByConsole);
-				}
-			});
-			++PitStage;
+			return IsChannelOpened(ChannelId) ? INVTEXT("개설됨") : INVTEXT("무료로 개설 (지금은 숨겨져 있음)");
+		}), [this, ChannelId]() { OpenChannel(ChannelId); });
+
+		const TSharedRef<SWrapBox> BroadcastButtons = MakeButtonBox();
+		AddButton(BroadcastButtons, TAttribute<FText>::CreateLambda([this, ChannelId]() { return GetBroadcastText(ChannelId); }), [this, ChannelId]() { ToggleBroadcasting(ChannelId); });
+		AddRow(Rows, INVTEXT("방송"), BroadcastButtons);
+
+		if (!Definition.Materials.IsEmpty())
+		{
+			const TSharedRef<SWrapBox> StockButtons = MakeButtonBox();
+			AddButton(StockButtons, FText::Format(INVTEXT("모든 종류 +{0}"), DebugStockAmount), [this, ChannelId]() { AddStock(ChannelId); });
+			AddRow(Rows, INVTEXT("재고"), StockButtons);
 		}
 
+		if (!Definition.ClipEvents.IsEmpty())
+		{
+			const TSharedRef<SWrapBox> ClipButtons = MakeButtonBox();
+
+			for (const FClipEventDefinition& Event : Definition.ClipEvents)
+			{
+				AddButton(ClipButtons, FText::FromName(Event.EventId), [this, ChannelId, EventId = Event.EventId]() { ForceClipEvent(ChannelId, EventId); });
+			}
+
+			AddRow(Rows, INVTEXT("클립"), ClipButtons);
+		}
+
+		//아래 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
+		if (Station.IsA<ACampfireStation>())
+		{
+			const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
+			int32 PitStage = 0;
+
+			for (const TCHAR* PitName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
+			{
+				AddConsoleButton(PitButtons, FText::FromString(PitName), CampfireStageOverrideName, PitStage);
+				++PitStage;
+			}
+
+			AddRow(Rows, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
+			AddRow(Rows, INVTEXT("화로 모습"), PitButtons);
+		}
+		else if (Station.IsA<ARecordStation>())
+		{
+			//강제 값은 채널 정의의 Materials 순서대로 1부터
+			const TSharedRef<SWrapBox> GenreButtons = MakeButtonBox();
+			AddConsoleButton(GenreButtons, INVTEXT("자동"), RecordGenreOverrideName, 0);
+
+			for (int32 Index = 0; Index < Definition.Materials.Num(); ++Index)
+			{
+				if (const UChannelMaterialDefinition* Material = Definition.Materials[Index])
+				{
+					AddConsoleButton(GenreButtons, Material->DisplayName, RecordGenreOverrideName, Index + 1);
+				}
+			}
+
+			AddRow(Rows, INVTEXT("재생 모습"), MakeConsoleSlider(RecordGaugeOverrideName));
+			AddRow(Rows, INVTEXT("판 모습"), GenreButtons);
+		}
+
+		const TSharedRef<SVerticalBox> Page = SNew(SVerticalBox);
+		AddRow(Page, INVTEXT("채널"), OpenButtons);
+		Page->AddSlot().AutoHeight()[Rows];
+		return Page;
+	}
+
+	TSharedRef<SWidget> SStreamDebugPanel::MakeGraphicsTab() const
+	{
 		const TSharedRef<SWrapBox> QualityButtons = MakeButtonBox();
 		int32 QualityLevel = 0;
 
@@ -316,61 +506,16 @@ namespace
 			}
 		});
 
-		ChildSlot
-		.HAlign(HAlign_Right)
-		.VAlign(VAlign_Top)
-		.Padding(16.f)
-		[
-			SNew(SBox)
-			.WidthOverride(460.f)
-			[
-				SNew(SBorder)
-				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-				.BorderBackgroundColor(FLinearColor(0.02f, 0.02f, 0.03f, 0.88f))
-				.Padding(12.f)
-				//패널 위를 누른 입력이 게임으로 넘어가지 않도록 처리
-				.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
-				[
-					SNew(SVerticalBox)
+		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, INVTEXT("그래픽"), QualityButtons);
+		AddRow(Rows, INVTEXT("FPS 제한"), FrameLimitButtons);
+		AddRow(Rows, INVTEXT("표시"), ViewButtons);
+		return Rows;
+	}
 
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					[
-						SNew(STextBlock)
-						.Text(INVTEXT("디버그 패널 (F9)"))
-						.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f))
-					]
-
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					.Padding(0.f, 4.f, 0.f, 8.f)
-					[
-						SNew(STextBlock)
-						.Text(this, &SStreamDebugPanel::GetStatusText)
-						.ColorAndOpacity(FLinearColor::White)
-						.AutoWrapText(true)
-					]
-
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("시각"), TimeButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("배속"), ScaleButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("수면"), SleepButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("기후"), WeatherButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("계절"), SeasonButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("구름량"), MakeConsoleSlider(CloudOverrideName))]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("비·눈"), MakeConsoleSlider(PrecipitationOverrideName))]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("젖음"), MakeConsoleSlider(WetnessOverrideName))]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName))]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("방송"), BroadcastButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("클립"), ClipContent)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("모닥불"), MakeConsoleSlider(CampfireFuelOverrideName))]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("화로"), PitButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("휴대 화면"), HandheldButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("그래픽"), QualityButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("FPS 제한"), FrameLimitButtons)]
-					+ SVerticalBox::Slot().AutoHeight()[MakeRow(INVTEXT("표시"), ViewButtons)]
-				]
-			]
-		];
+	void SStreamDebugPanel::AddRow(const TSharedRef<SVerticalBox>& Rows, const FText& Label, const TSharedRef<SWidget>& Content) const
+	{
+		Rows->AddSlot().AutoHeight()[MakeRow(Label, Content)];
 	}
 
 	TSharedRef<SWidget> SStreamDebugPanel::MakeRow(const FText& Label, const TSharedRef<SWidget>& Content) const
@@ -418,6 +563,17 @@ namespace
 				return FReply::Handled();
 			})
 		];
+	}
+
+	void SStreamDebugPanel::AddConsoleButton(const TSharedRef<SWrapBox>& Box, const FText& Label, const TCHAR* VariableName, int32 Value) const
+	{
+		AddButton(Box, Label, [VariableName, Value]()
+		{
+			if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(VariableName))
+			{
+				Variable->Set(Value, ECVF_SetByConsole);
+			}
+		});
 	}
 
 	TSharedRef<SWidget> SStreamDebugPanel::MakeConsoleSlider(const TCHAR* VariableName) const
@@ -494,12 +650,50 @@ namespace
 			return INVTEXT("플레이 중에만 사용할 수 있음");
 		}
 
-		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s"),
+		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s%s"),
 			Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()),
 			Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" 정지") : TEXT(""),
 			*EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT("강제") : TEXT("자동"),
 			*EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT("강제") : TEXT("자동"),
-			*GetQualityText().ToString(), *GetFrameLimitText().ToString()));
+			*GetQualityText().ToString(), *GetFrameLimitText().ToString(), *GetForcedText()));
+	}
+
+	FString SStreamDebugPanel::GetForcedText() const
+	{
+		struct FForcedValue
+		{
+			const TCHAR* VariableName;
+			const TCHAR* Label;
+
+			//이 값 이상이면 강제 중
+			float Threshold;
+		};
+
+		static const FForcedValue ForcedValues[] =
+		{
+			{ CloudOverrideName, TEXT("구름량"), 0.f },
+			{ PrecipitationOverrideName, TEXT("비·눈"), 0.f },
+			{ WetnessOverrideName, TEXT("젖음"), 0.f },
+			{ SnowCoverOverrideName, TEXT("눈 덮임"), 0.f },
+			{ CampfireFuelOverrideName, TEXT("연료 모습"), 0.f },
+			{ CampfireStageOverrideName, TEXT("화로 모습"), 1.f },
+			{ RecordGaugeOverrideName, TEXT("재생 모습"), 0.f },
+			{ RecordGenreOverrideName, TEXT("판 모습"), 1.f },
+		};
+
+		TArray<FString> Labels;
+
+		for (const FForcedValue& Forced : ForcedValues)
+		{
+			const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Forced.VariableName);
+
+			if (Variable && Variable->GetFloat() >= Forced.Threshold)
+			{
+				Labels.Add(Forced.Label);
+			}
+		}
+
+		return Labels.IsEmpty() ? FString() : FString::Printf(TEXT(" | 강제 중: %s"), *FString::Join(Labels, TEXT(", ")));
 	}
 
 	FText SStreamDebugPanel::GetFrameLimitText() const
@@ -579,6 +773,49 @@ namespace
 		{
 			WeatherSubsystem->SetForcedSeason(Season);
 		}
+	}
+
+	bool SStreamDebugPanel::IsChannelOpened(FName ChannelId) const
+	{
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		return Progress && Progress->FindChannel(ChannelId);
+	}
+
+	void SStreamDebugPanel::OpenChannel(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+
+		if (const AChannelStation* Station = Simulation && Progress ? Simulation->FindStation(ChannelId) : nullptr)
+		{
+			Progress->OpenChannel(*Station->GetDefinition());
+
+			//상점 화면은 돈 알림을 받을 때 항목을 갱신
+			Progress->AddMoney(0.0);
+		}
+	}
+
+	void SStreamDebugPanel::AddStock(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		const AChannelStation* Station = Simulation ? Simulation->FindStation(ChannelId) : nullptr;
+		FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
+
+		if (!Station || !State)
+		{
+			return;
+		}
+
+		for (const UChannelMaterialDefinition* Material : Station->GetDefinition()->Materials)
+		{
+			if (Material)
+			{
+				State->MaterialStock.FindOrAdd(Material->MaterialId) += DebugStockAmount;
+			}
+		}
+
+		Progress->AddMoney(0.0);
 	}
 
 	FText SStreamDebugPanel::GetBroadcastText(FName ChannelId) const

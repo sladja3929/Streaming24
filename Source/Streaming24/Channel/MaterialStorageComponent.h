@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+//Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -25,6 +25,9 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
+
+	//스테이션이 재료 목록으로 보관함을 직접 만들 때 사용
+	void SetStoredMaterial(UChannelMaterialDefinition* InMaterial) { Material = InMaterial; }
 #pragma endregion
 
 protected:

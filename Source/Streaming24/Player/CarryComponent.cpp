@@ -61,7 +61,9 @@ bool UCarryComponent::PickUp(AStreamCarryableItem* Item)
 	Item->SetActorEnableCollision(false);
 	Item->AttachToComponent(CarryAnchor, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false));
 	//피벗이 바닥에 있어도 메시 중심이 기준점에 오도록 보정
-	Item->SetActorRelativeLocation(-Item->GetScaledLocalBounds().GetCenter());
+	const FRotator HeldRotation = Item->GetHeldRotation();
+	Item->SetActorRelativeRotation(HeldRotation);
+	Item->SetActorRelativeLocation(-HeldRotation.RotateVector(Item->GetScaledLocalBounds().GetCenter()));
 
 	DEBUG_LOG(TEXT("들기: %s"), *GetNameSafe(Item));
 	OnCarriedItemChanged.Broadcast(Item);
@@ -111,7 +113,7 @@ bool UCarryComponent::FindPutDownTransform(FVector& OutLocation, FRotator& OutRo
 	FRotator ViewRotation;
 	GetOwner()->GetActorEyesViewPoint(ViewLocation, ViewRotation);
 
-	const FRotator ItemRotation(0.f, ViewRotation.Yaw, 0.f);
+	const FRotator ItemRotation(0.f, ViewRotation.Yaw + CarriedItem->GetPutDownYaw(), 0.f);
 	const FQuat ItemQuat = ItemRotation.Quaternion();
 	const FBox Bounds = CarriedItem->GetScaledLocalBounds();
 	const FVector Extent = Bounds.GetExtent();

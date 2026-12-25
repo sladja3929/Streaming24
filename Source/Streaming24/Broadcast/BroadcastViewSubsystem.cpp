@@ -46,8 +46,8 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarShadows(
 		TEXT("Stream.BroadcastView.Shadows"),
-		1,
-		TEXT("방송 화면에 동적 그림자를 그릴지 여부(0 끔, 1 켬)"),
+		2,
+		TEXT("방송 화면에 동적 그림자를 그릴 채널(0 없음, 1 그림자가 꼭 필요한 카메라만, 2 전부)"),
 		ECVF_Scalability);
 
 	TAutoConsoleVariable<float> CVarLODScale(
@@ -298,7 +298,7 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 	Feed.Capture->SetActorLocationAndRotation(Camera->GetComponentLocation(), Camera->GetComponentRotation());
 	Component->FOVAngle = Camera->GetFieldOfView();
 	Component->LODDistanceFactor = FMath::Max(CVarLODScale.GetValueOnGameThread(), 0.1f);
-	Component->ShowFlags.SetDynamicShadows(CVarShadows.GetValueOnGameThread() != 0);
+	Component->ShowFlags.SetDynamicShadows(CVarShadows.GetValueOnGameThread() >= (Camera->NeedsShadows() ? 1 : 2));
 
 	if (!Feed.bHasPicture)
 	{

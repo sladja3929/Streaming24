@@ -13,6 +13,10 @@ metadata:
 - `r.Nanite.AllowMaskedMaterials=0`이면 컴포넌트의 Force Nanite For Masked는 무효다(`Nanite::IsMaskingAllowed`는 cvar && (월드 설정 || 강제)). 강제 옵션이 살아 있는 것은 World Settings의 Nanite Allow Masked Materials=false 방식뿐
 - "화면 차이 없음" 주장은 같은 시점 캡처 쌍을 잘라 확대해서 확인한다. 2026-12-23 4차에서 LOD 식생 캡처에만 검은(낮음에서는 회색) 삼각형 조각이 있었다(`perf5_*_forest` 1280폭 기준 (740,275), (160,290))
 - 에셋 설정을 되돌린 수정은 옛 값을 다시 넣는 멱등 스크립트가 남아 있는지 grep한다(4차: yard_edit_3.py가 나무를 Preserve Area로 되돌림). "잎만 있는 메시" 같은 주장은 uasset의 재질 슬롯 이름으로 확인한다(SM_Bush_*에도 Bark 슬롯이 있음)
+- 저장된 설정이 없는 첫 실행은 `FQualityLevels::SetDefaults`가 `sg.ResolutionQuality=0`으로 둬 `PerfIndexValues_ResolutionQuality`가 아니라 화면 해상도 자동 배율이 적용된다(`r.ScreenPercentage.Default.Desktop.Mode=1`). 단계 그룹만 NumLevels-2가 된다. 에디터는 시작 모듈이 배율을 지정해 드러나지 않는다
+- `sg.*.NumLevels=4`여도 하드웨어 벤치마크는 `PerfIndexThresholds` 개수대로 3(=Cine)을 돌려준다
+- 프로젝트 AA가 TSR이어도 `ShowFlags.TemporalAA=false`인 장면 캡처(PIP)는 FXAA로 떨어진다(`SceneView.cpp` SetupAntiAliasingMethod)
+- 이 PC의 시스템 `python`은 멈춘 스텁이라 부르지 않는다. 캡처 자르기·확대는 powershell `System.Drawing`으로 한다
 
 **Why:** 2026-12-23 환경 2차·4차 수정 검수에서 문서·주석이 실제 엔진 동작이나 캡처와 어긋났다.
 **How to apply:** `Config/DefaultScalability.ini`나 ArtGuide 최적화 절이 바뀐 검수 때. 관련: [[asset-diff-review-checks]]

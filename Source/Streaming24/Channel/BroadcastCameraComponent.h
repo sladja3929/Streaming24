@@ -25,6 +25,10 @@ public:
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 
 	float GetFieldOfView() const { return FieldOfView; }
+
+	bool NeedsShadows() const { return bNeedsShadows; }
+
+	void SetNeedsShadows(bool bInNeedsShadows) { bNeedsShadows = bInNeedsShadows; }
 #pragma endregion
 
 protected:
@@ -45,6 +49,10 @@ protected:
 	//방송 화면의 가로 시야각
 	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "5", ClampMax = "170", Units = "deg"))
 	float FieldOfView = 90.f;
+
+	//그림자를 끄면 햇빛이 벽을 뚫고 들어오는 실내 카메라에서 켬. 그림자를 필요한 카메라에만 그리는 그래픽 단계에서 사용
+	UPROPERTY(EditDefaultsOnly, Category = "Broadcast")
+	bool bNeedsShadows = false;
 #pragma endregion
 
 private:

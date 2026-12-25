@@ -1,6 +1,7 @@
 //Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Channel/Record/RecordStation.h"
+#include "Channel/BroadcastCameraComponent.h"
 #include "Channel/MaterialRefillComponent.h"
 #include "Channel/MaterialStorageComponent.h"
 #include "Channel/Record/RecordBehavior.h"
@@ -83,6 +84,9 @@ ARecordStation::ARecordStation()
 	ShelfRackMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShelfRackMesh"));
 	ShelfRackMesh->SetupAttachment(SceneRoot);
 	ShelfRackMesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+
+	//창가 책상을 찍으므로 그림자가 없으면 낮에 책상이 하얗게 뜸
+	BroadcastCamera->SetNeedsShadows(true);
 }
 
 void ARecordStation::OnConstruction(const FTransform& Transform)

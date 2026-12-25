@@ -467,7 +467,7 @@ namespace
 		const TSharedRef<SWrapBox> QualityButtons = MakeButtonBox();
 		int32 QualityLevel = 0;
 
-		for (const TCHAR* QualityName : { TEXT("낮음"), TEXT("중간"), TEXT("높음"), TEXT("에픽") })
+		for (const TCHAR* QualityName : { TEXT("낮음"), TEXT("중간"), TEXT("높음") })
 		{
 			AddButton(QualityButtons, FText::FromString(QualityName), [this, QualityLevel]() { SetQuality(QualityLevel); });
 			++QualityLevel;
@@ -714,8 +714,6 @@ namespace
 		case 2:
 			return INVTEXT("높음");
 		case 3:
-			return INVTEXT("에픽");
-		case 4:
 			return INVTEXT("시네마틱");
 		default:
 			return INVTEXT("사용자 지정");

@@ -46,7 +46,7 @@ SG = {'view_distance': 'sg.ViewDistanceQuality', 'anti_aliasing': 'sg.AntiAliasi
       'global_illumination': 'sg.GlobalIlluminationQuality', 'reflection': 'sg.ReflectionQuality', 'post_processing': 'sg.PostProcessQuality',
       'texture': 'sg.TextureQuality', 'visual_effect': 'sg.EffectsQuality', 'foliage': 'sg.FoliageQuality', 'shading': 'sg.ShadingQuality',
       'landscape': 'sg.LandscapeQuality'}
-NAMES = {0: 'low', 1: 'medium', 2: 'high', 3: 'epic'}
+NAMES = {0: 'low', 1: 'medium', 2: 'high', 3: 'cine'}
 COLS = {'FrameTime': 'frame', 'GameThreadTime': 'game', 'GPUTime': 'gpu', 'GPUMem/LocalUsedMB': 'vram'}
 WATCH = ['r.Nanite', 'r.Nanite.AllowMaskedMaterials', 'r.RayTracing', 'r.Lumen.HardwareRayTracing', 'r.DynamicGlobalIlluminationMethod', 'r.ShadowQuality']
 WATCH_F = ['foliage.DensityScale', 'grass.DensityScale', 'r.ViewDistanceScale']
@@ -229,7 +229,7 @@ def read_cvars():
     return out
 
 
-async def measure(call_tool, levels=(0, 1, 2, 3), views=None, shots_dir=None, prefix=None, shots=('campcam2', 'forest'), settle=5.0, span=4.0,
+async def measure(call_tool, levels=(0, 1, 2), views=None, shots_dir=None, prefix=None, shots=('campcam2', 'forest'), settle=5.0, span=4.0,
                   force=None, restore_cvars=None, res=None):
     """그래픽 단계를 있는 그대로 적용해 시점별 [GPU ms, VRAM MB]와 그 단계의 콘솔 변수 값을 잰다 (PIE 안에서).
 
@@ -296,7 +296,7 @@ def find_instance(mesh_name, x, y, radius=50.0):
     return None
 
 
-async def instance_cost(found, view, levels=(0, 3), rounds=4, settle=3.0, span=4.0):
+async def instance_cost(found, view, levels=(0, 2), rounds=4, settle=3.0, span=4.0):
     """폴리지 인스턴스 하나의 GPU 비용 (PIE 안에서). found는 find_instance의 결과.
 
     단계를 고정한 채 인스턴스를 넣었다 뺐다 하며 rounds번씩 잰다. 레벨은 바뀌지 않는다(PIE 월드의 인스턴스만 건드린다).

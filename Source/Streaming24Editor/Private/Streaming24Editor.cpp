@@ -15,7 +15,7 @@
 
 namespace
 {
-	//낮음 0, 중간 1, 높음 2, 에픽 3
+	//낮음 0, 중간 1, 높음 2
 	constexpr int32 StartupQualityLevel = 1;
 	constexpr float StartupMaxFps = 60.f;
 }

@@ -12,15 +12,20 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 ##지금 걸려 있는 설정 (바꾸기 전에 왜 그런지 확인)
 | 설정 | 값 | 위치 | 이유 |
 |---|---|---|---|
-| 마스크 재질의 Nanite | 끔 | `Main` 레벨 World Settings > Nanite > Allow Masked Materials | 알파로 잘라내는 잎을 Nanite로 그리면 화면을 덮는 픽셀만큼 비용이 든다(에픽 숲 80 → 19 ms). 잎이 든 식생은 모든 단계에서 폴백 메시(LOD0) + LOD로 그린다 |
+| 마스크 재질의 Nanite | 끔 | `Main` 레벨 World Settings > Nanite > Allow Masked Materials | 알파로 잘라내는 잎을 Nanite로 그리면 화면을 덮는 픽셀만큼 비용이 든다(높음 숲 29 → 13 ms). 잎이 든 식생은 모든 단계에서 폴백 메시(LOD0) + LOD로 그린다 |
 | `r.Nanite.AllowMaskedMaterials` | 1 (건드리지 않음) | 전역 | 0이면 컴포넌트의 Force Nanite For Masked까지 막혀 마스크 재질 방송 소품을 Nanite로 그릴 수 없다 |
-| `r.Nanite` | 낮음·중간 0, 높음·에픽 1 | `Config/DefaultScalability.ini` `[FoliageQuality@N]` | 낮은 단계에서는 불투명 Nanite 메시(집, 바위)도 폴백 + LOD로 그린다 |
+| `r.Nanite` | 낮음·중간 0, 높음 1 | `Config/DefaultScalability.ini` `[FoliageQuality@N]` | 낮은 단계에서는 불투명 Nanite 메시(집, 바위)도 폴백 + LOD로 그린다 |
 | 식생 Shape Preservation | 나무·덤불 None, 고사리 Preserve Area | 메시의 Nanite 설정 | Preserve Area는 폴백 메시의 가는 가지를 굵은 덩어리로 부풀린다. 가지 재질이 없는 메시에만 쓴다 |
+| 단계 수 | 낮음 0, 중간 1, 높음 2 (3은 시네마틱) | `Config/DefaultEngine.ini` `sg.*.NumLevels=4` | 에픽은 높음과 화면 차이가 거의 없고 비용만 컸다. `@3` 섹션은 읽히지 않는다 |
+| 안티앨리어싱·배율 | TSR, 50 / 67 / 67% | `r.AntiAliasingMethod=4`, `PerfIndexValues_ResolutionQuality` | TSR이 없으면 가는 무늬가 지글거린다. 배율 개수는 단계 수(4)와 맞춘다. 저장된 설정이 없는 첫 실행은 이 값이 아니라 엔진 자동 배율(`r.ScreenPercentage.Default.Desktop.Mode=1`, 화면 해상도 기준)을 쓴다 |
+| 중간의 Lumen 방식 | 높음과 같음 | `[GlobalIlluminationQuality@1]` | 방식이 다르면 어두운 곳의 색감이 단계마다 달라진다 |
+| 실내등 그림자 샘플 | 높음 2 (엔진 4) | `[ShadowQuality@2]` | 광선 수를 줄이면 그림자 경계에 알갱이가 보인다. 안 보이는 방의 등을 끄면 열린 문 너머가 어두워져 쓰지 않는다 |
+| 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[EffectsQuality@N]` `Stream.BroadcastView.Shadows` | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |
 | 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
 | Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
 | 집 외피 Fallback Target | Relative Error 0 | `SM_House_*` | 자동 단순화 폴백은 창틀·문틀을 비튼다 |
 
-방송 카메라가 가까이 찍는 소품: 불투명 메시는 Nanite를 켜면 높음·에픽에서 그대로 Nanite로 그려진다. 마스크 재질이 든 소품만 그 스태틱 메시 컴포넌트의 Force Nanite For Masked를 켠다(높음·에픽에서만 적용되니 LOD도 넣는다). 뼈대 메시와 반투명 재질은 Nanite로 그려지지 않는다.
+방송 카메라가 가까이 찍는 소품: 불투명 메시는 Nanite를 켜면 높음에서 그대로 Nanite로 그려진다. 마스크 재질이 든 소품만 그 스태틱 메시 컴포넌트의 Force Nanite For Masked를 켠다(높음에서만 적용되니 LOD도 넣는다). 뼈대 메시와 반투명 재질은 Nanite로 그려지지 않는다.
 
 ##성능을 재는 경우
 사용자가 직접 요청했거나, 유리 그래픽 변경·기후 변경 수준으로 영향이 큰 대규모 개편일 때만 잰다(사용자 결정). 소품·채널 오브젝트를 만들거나 들이는 보통의 3D 작업에서는 재지 않는다. 품질 단계별 고려는 측정과 별개로 3D 작업마다 항상 한다(아래 "작업 전에" 1번, "새로 들일 때", "화면 확인"). 재지 않았으면 성능 수치를 말하지 않는다.
@@ -35,7 +40,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 ##새로 들일 때
 - **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상. 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
 - **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. `set_lods`는 `gfx_kit.py`로 옮긴 뒤 아직 실행해 보지 않았다. 처음 쓸 때 결과의 LOD별 삼각형 수를 `audit`으로 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
-- **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음·에픽 세 갈래까지다(`r.MaterialQualityLevel`이 높음과 에픽에서 같다). 에픽만의 차이는 스케일 설정 파일의 콘솔 변수로 만든다
+- **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음 세 갈래다
 - **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수는 되도록 늘리지 않는다
 - **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
@@ -61,7 +66,7 @@ if started:                                     #남의 PIE에서는 재지도 �
 ```
 
 - 조건을 맞춘다: 같은 시점(`VIEWS`), 13:00 맑음, 시계 정지, 해상도 배율 100%. 결과의 `viewport`(PIE 화면 크기)가 다르면 수치를 비교하지 않는다. 에디터 창 크기가 바뀌어도 달라진다
-- 에디터는 켤 때마다 중간 / 60fps 제한으로 시작한다. `measure`와 `instance_cost`는 재는 동안 제한을 풀고 끝나면 되돌린다. `profile`을 직접 부를 때는 F9 패널에서 "무제한"으로 바꾸고 해상도 배율도 100%로 맞춘 뒤 잰다(중간은 배율 71%, 제한에 걸리면 GPU 클럭이 내려가 GPU 시간이 달라질 수 있다)
+- 에디터는 켤 때마다 중간 / 60fps 제한으로 시작한다. `measure`와 `instance_cost`는 재는 동안 제한을 풀고 끝나면 되돌린다. `profile`을 직접 부를 때는 F9 패널에서 "무제한"으로 바꾸고 해상도 배율도 100%로 맞춘 뒤 잰다(중간·높음은 배율 67%, 제한에 걸리면 GPU 클럭이 내려가 GPU 시간이 달라질 수 있다)
 - 비교는 **같은 PIE 세션에서 전·후를 이어서** 잰 것만 믿는다(콘솔 변수, 폴리지 인스턴스처럼 PIE 안에서 바꿀 수 있는 것). 다른 날, 다른 창 크기의 값과 나란히 놓지 않는다
 - 에셋 변경(LOD, Nanite 설정, 머티리얼)은 PIE를 끄고 해야 하므로 같은 PIE 세션으로 잴 수 없다. 같은 에디터·같은 창 크기에서 PIE를 다시 켜서 재고, **바꾼 것이 보이지 않는 시점을 함께 재서** 세션 사이 편차를 확인한다. 그 시점의 차이보다 작은 변화는 변화라고 쓰지 않는다
 - `profile`은 `Saved/Profiling/CSV/`에 새로 생긴 파일만 읽고 지운다. 캡처(`shot`, `measure`)는 기본이 화면 폭 그대로다. 줄여서 찍은 것으로 화면 품질을 판단하지 않는다
@@ -74,7 +79,7 @@ if started:                                     #남의 PIE에서는 재지도 �
 - 에디터 하나를 여러 세션이 함께 쓴다. `ensure_pie`가 False를 돌려주면 다른 세션이나 사용자의 PIE다. 재지 않고 기다린다(`unreal-mcp` 스킬 "에디터 실행·종료와 빌드")
 
 ##화면 확인
-- 단계마다 본다: 낮음·중간·높음·에픽. 높은 단계만 보고 끝내지 않는다. 낮음·중간은 `r.Nanite=0`이라 다른 메시가 그려진다
+- 단계마다 본다: 낮음·중간·높음. 높은 단계만 보고 끝내지 않는다. 낮음·중간은 `r.Nanite=0`이라 다른 메시가 그려진다
 - **축소한 모음 이미지로 "차이 없음"이라고 쓰지 않는다.** 원본을 확대해서 보고, 바꾼 대상 바로 앞(수 m)에서 한 장 더 찍는다. 나무 옆 30 cm짜리 덩어리는 1280 폭 전경에서 몇 픽셀이다
 - 폴리지 LOD는 `foliage.ForceLOD N`(끝나면 `-1`)으로 하나씩 강제해 찍는다. 어느 LOD의 문제인지 바로 갈린다
 - Nanite로 그려지는지는 `SceneCaptureToolset.CaptureActiveEditorView(mode='VisualizeNanite', options={})`로 본다. 에디터 뷰포트의 `r.Nanite`가 1일 때만 쓸 수 있다(에디터 식생 단계가 낮음·중간이면 0)
@@ -92,7 +97,7 @@ if started:                                     #남의 PIE에서는 재지도 �
 - `Config/DefaultScalability.ini`는 에디터가 켜질 때만 읽힌다. 시험하느라 콘솔로 넣은 값은 `UnsetCVar <이름> -setby=Console`로 걷어낸다
 - 낮음은 그림자가 없어 실내 쪽 반투명 면이 집을 뚫고 온 햇빛에 뿌옇게 된다(`M_House_Glass`의 RoomLit으로 덜어냄)
 - `Forward Selected Directional Light` 노드는 기본 패스에서만 컴파일된다. `View.DirectionalLightColor`를 읽는다
-- `write_levels`는 해상도 배율을 바꾸지 않는다(에디터 시작값 71% 유지). 단계별 촬영·측정 때 배율을 직접 지정하고 기록한다
+- `write_levels`는 해상도 배율을 바꾸지 않는다(에디터 시작값 67% 유지). 단계별 촬영·측정 때 배율을 직접 지정하고 기록한다
 - 측정을 강제로 멈추면 CSV 기록이 켜진 채 남는다. `CsvProfile Stop`을 보내고 `Saved/Profiling/CSV`에 남은 파일을 확인한다
 
 ##끝낼 때

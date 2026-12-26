@@ -72,6 +72,9 @@ public:
 	//써도 없어지지 않는 재료 중 지금 채널에 놓여 있는 것. 없으면 nullptr
 	const UChannelMaterialDefinition* FindLoadedMaterial() const;
 
+	//써도 없어지지 않는 재료가 보관함이 아니라 채널에 놓여 있는지 여부
+	virtual bool IsMaterialPlaced(const UChannelMaterialDefinition& Material) const;
+
 	//남은 재고가 없으면 nullptr. 재고는 실제로 쓸 때 줄어듦 (bReusable이면 줄지 않음)
 	AChannelMaterialItem* TakeOutMaterial(const UChannelMaterialDefinition& Material, const FTransform& SpawnTransform);
 

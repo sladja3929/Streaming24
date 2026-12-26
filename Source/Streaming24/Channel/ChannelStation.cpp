@@ -162,7 +162,7 @@ int32 AChannelStation::GetAvailableStock(const UChannelMaterialDefinition& Mater
 {
 	int32 Available = GetTotalStock(Material);
 
-	if (FindLoadedMaterial() == &Material)
+	if (IsMaterialPlaced(Material))
 	{
 		--Available;
 	}
@@ -193,6 +193,11 @@ const UChannelMaterialDefinition* AChannelStation::FindLoadedMaterial() const
 	});
 
 	return Loaded ? *Loaded : nullptr;
+}
+
+bool AChannelStation::IsMaterialPlaced(const UChannelMaterialDefinition& Material) const
+{
+	return FindLoadedMaterial() == &Material;
 }
 
 AChannelMaterialItem* AChannelStation::TakeOutMaterial(const UChannelMaterialDefinition& Material, const FTransform& SpawnTransform)

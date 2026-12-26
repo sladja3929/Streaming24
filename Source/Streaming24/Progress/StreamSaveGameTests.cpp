@@ -63,7 +63,9 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Record.EmptyMinutes = 7;
 	Channel.Record.bBackSide = true;
 	Channel.Record.bAutoFlipped = true;
-	Channel.Record.JacketId = TEXT("Jazz");
+	Channel.Record.ExtraLeadSeconds = 4.5f;
+	Channel.Record.PlaySlot = 1;
+	Channel.Record.Slots = { { TEXT("Jazz"), TEXT("Ambient"), true, true }, { TEXT("CityPop"), TEXT("CityPop"), false, false } };
 	Channel.Record.bSkipping = true;
 	Channel.Record.SkipMinutes = 9;
 	Channel.Record.NextSkipMinutes = 12700;
@@ -104,7 +106,15 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	const FRecordDeckState& LoadedDeck = LoadedChannel.Record;
 	TestTrue(TEXT("판을 집은 상태"), LoadedDeck.bEmpty && LoadedDeck.EmptyMinutes == 7);
 	TestTrue(TEXT("올린 면"), LoadedDeck.bBackSide && LoadedDeck.bAutoFlipped);
-	TestEqual(TEXT("세워 둔 재킷"), LoadedDeck.JacketId, FName(TEXT("Jazz")));
+	TestEqual(TEXT("늦게 시작하는 시간"), LoadedDeck.ExtraLeadSeconds, 4.5f);
+
+	if (TestEqual(TEXT("자리 수"), LoadedDeck.Slots.Num(), 2))
+	{
+		const FRecordSlot& First = LoadedDeck.Slots[0];
+		TestTrue(TEXT("첫 자리의 재킷과 판"), First.JacketId == TEXT("Jazz") && First.DiscId == TEXT("Ambient") && First.bBackSide && First.bPlayed);
+		TestTrue(TEXT("트는 자리"), LoadedDeck.PlaySlot == 1 && LoadedDeck.Slots[1].DiscId == TEXT("CityPop") && !LoadedDeck.Slots[1].bPlayed);
+	}
+
 	TestTrue(TEXT("튀는 상태"), LoadedDeck.bSkipping && LoadedDeck.SkipMinutes == 9 && LoadedDeck.NextSkipMinutes == 12700);
 	TestTrue(TEXT("면별 먼지"), LoadedDeck.Dust.FindRef(TEXT("Jazz")).Front == 0.25f && LoadedDeck.Dust.FindRef(TEXT("Jazz")).Back == 0.5f);
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);

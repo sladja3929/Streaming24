@@ -27,8 +27,65 @@ enum class ERecordSwapPhase : uint8
 	None,
 	TakeOff,
 	PutOn,
-	//기다리던 다음 판이 플래터로 떨어짐
-	Drop
+	//기계가 판을 들어 뒤집음
+	Flip
+};
+
+//기계에 넣은 판의 상태
+enum class ERecordDiscStatus : uint8
+{
+	//기계에 없음
+	None,
+	Playing,
+	//차례를 기다림
+	Waiting,
+	//다 틀었거나 멈춤
+	Finished
+};
+
+//판을 자동으로 뒤집는 장치. 집게가 판 테두리를 물고 올라가 X축으로 반 바퀴 돌린 뒤 내려놓음
+//값은 machine_kit.json의 flipper와 같음
+USTRUCT(BlueprintType)
+struct FRecordFlipper
+{
+	GENERATED_BODY()
+
+	//위아래로만 움직이는 부품. 피벗은 Axis
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> LiftMesh;
+
+	//판과 함께 도는 고리. 비우면 뒤집는 장치가 없는 기계
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> RingMesh;
+
+	//고리 양쪽에 하나씩 쓰는 집게
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> GripMesh;
+
+	//판이 도는 중심 (데크 기준). 플래터에 놓인 판의 두께 가운데
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FVector Axis = FVector(-4.5, 0., 9.41);
+
+	//뒤집기 전에 들어 올리는 높이
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "cm"))
+	float Rise = 19.5f;
+
+	//집게가 판에서 물러나 있는 거리
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "cm"))
+	float GripStroke = 0.75f;
+
+	//집게가 물거나 놓는 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0.05", Units = "s"))
+	float GripTime = 0.4f;
+
+	//들어 올리거나 내려놓는 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0.05", Units = "s"))
+	float RiseTime = 1.4f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0.05", Units = "s"))
+	float TurnTime = 1.8f;
+
+	float GetTotalTime() const { return (GripTime + RiseTime) * 2.f + TurnTime; }
 };
 
 //판을 트는 기계 한 단계. 부품 자리는 모두 데크(플래터와 톤암이 놓이는 면) 기준이며, 세 단계가 같은 데크 치수를 씀
@@ -67,17 +124,25 @@ struct FRecordMachine
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
 	FTransform Deck;
 
-	//가득 찬 게이지 동안 이어서 트는 판의 수
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "1"))
-	int32 DiscCount = 1;
+	//재킷 받침대. 비우면 바꾸지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMesh> StandMesh;
+
+	//받침대에 세운 재킷의 자리 (받침대 기준). 앞에서부터 판을 트는 순서이며 수는 FChannelModifiers::RecordSlots와 같음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	TArray<FTransform> JacketSlots = { FTransform(FQuat(0.13917, 0., 0., 0.99027), FVector(0., 1.8, 1.6)) };
+
+	//재킷을 치우거나 세울 때 겹친 다른 재킷에서 먼저 빼는 거리. 재킷이 하나면 0
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
+	FVector JacketPull = FVector::ZeroVector;
 
 	//판 하나를 되풀이하는 횟수. 톤암이 이 횟수만큼 안쪽까지 갔다가 돌아옴
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "1"))
 	int32 RepeatCount = 4;
 
-	//다음 판이 매달려 기다리는 자리(아래부터). 있으면 판이 플래터 위로 떨어져 쌓이고, 없으면 한 장씩 치우고 새로 올림
+	//한 면이 끝나면 판을 뒤집는 장치. 없는 기계는 판을 치웠다가 다시 올림
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
-	TArray<FVector> WaitingDiscs;
+	FRecordFlipper Flipper;
 
 	//치운 판이 향하는 곳 (플래터에 놓인 판 기준). 방송 화면 밖이거나 보관함 안이어야 사라지는 순간이 보이지 않음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Record")
@@ -109,6 +174,22 @@ struct FRecordMachine
 	float ArmEndYaw = 48.96f;
 };
 
+//받침대의 자리 하나에 보이는 재킷
+USTRUCT()
+struct FShownJacket
+{
+	GENERATED_BODY()
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const URecordDefinition> Record;
+
+	//0은 받침대 위, 1은 치운 자리
+	float Alpha = 0.f;
+};
+
 //레코드판 채널 공간. 남은 재생 시간에 맞춰 판과 톤암을 움직이고 음악을 재생하며, 판 교체와 책장의 재고를 보여 줌
 //판 집기·재킷 세우기·바늘 옮기기·닦기로 상태를 바꾸는 입구. 규칙은 URecordBehavior가 담당
 UCLASS()
@@ -127,6 +208,11 @@ public:
 
 	virtual bool UseMaterialItem(AChannelMaterialItem& Item) override;
 
+	//차례를 기다리거나 다 튼 판도 기계에 놓여 있음
+	virtual bool IsMaterialPlaced(const UChannelMaterialDefinition& Material) const override;
+
+	ERecordDiscStatus GetDiscStatus(const UChannelMaterialDefinition& Material) const;
+
 	//튀는 중이면 바늘 옮기기, 아니면 올린 판 집기
 	virtual FText GetBareHandPrompt() const override;
 	virtual float GetBareHandHoldTime() const override;
@@ -134,11 +220,26 @@ public:
 
 	bool IsJacketOnStand(const UChannelMaterialDefinition& Material) const;
 
-	//손에 든 판의 재킷을 받침대에 세움. 세워 둔 재킷은 치움
-	void PlaceJacket(ARecordItem& Item);
+	//재킷을 세우고 판을 넣을 수 있는 자리 수
+	int32 GetSlotCount() const;
 
-	//재킷만 세우고 올리지 않은 판을 책장에 꽂으면 틀고 있는 판의 재킷을 다시 세움
-	void RestoreJacket(const UChannelMaterialDefinition& Shelved);
+	//AimedSlot을 바라보고 세울 때 재킷이 들어갈 자리
+	int32 FindJacketTarget(int32 AimedSlot) const;
+
+	//그 자리에 세워 둔 재킷. 없으면 nullptr
+	const URecordDefinition* FindSlotJacket(int32 Slot) const;
+
+	//그 자리에 넣어 둔 판. 없으면 nullptr
+	const URecordDefinition* FindSlotDisc(int32 Slot) const;
+
+	//손에 든 판의 재킷을 받침대에 세움. 빈자리가 없으면 바라보는 자리의 재킷을 치움
+	void PlaceJacket(ARecordItem& Item, int32 AimedSlot);
+
+	//재킷만 세우고 올리지 않은 판을 책장에 꽂을 때 받침대를 맞춤
+	void ReturnJacket(const UChannelMaterialDefinition& Shelved);
+
+	//그 자리의 판을 꺼내 손에 듦. From은 판이 손으로 옮겨 오기 시작하는 자리
+	void TakeOffRecord(AStreamPlayerCharacter& Interactor, int32 Slot, const FTransform& From);
 
 	//판 한 면의 먼지 (0~1)
 	float GetDust(const UChannelMaterialDefinition& Material, bool bBackSide) const;
@@ -157,6 +258,9 @@ public:
 
 	//올린 판을 뒤집어 처음부터 재생
 	void DebugTurnOver();
+
+	//틀고 있는 면이 다음 게임 1분에 끝나게 함
+	void DebugEndSide();
 #endif
 #pragma endregion
 
@@ -179,6 +283,19 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> ArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> LiftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> RingMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> GripMesh;
+
+	//GripMesh의 맞은편 집게
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<UStaticMeshComponent> OppositeGripMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> TubesMesh;
@@ -208,10 +325,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Decor")
 	TObjectPtr<UDecorSlotComponent> SnowGlobeDecor;
 
-	//틀고 있는 판의 재킷을 세워 두는 받침대
+	//기계에 넣은 판의 재킷을 세워 두는 받침대
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> StandMesh;
 
+	//첫 자리의 재킷. 나머지 자리는 이것과 같은 메시로 만듦
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<UStaticMeshComponent> JacketMesh;
 
@@ -223,7 +341,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Shelf")
 	TObjectPtr<URecordShelfComponent> ShelfPick;
 
-	//재킷 받침대를 덮는 조준 상자
+	//재킷 받침대를 덮는 조준 상자. 자리가 여럿인 받침대는 SlotPicks를 씀
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<URecordStandComponent> StandPick;
 
@@ -274,17 +392,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look", meta = (ClampMin = "0.1", Units = "s"))
 	float SwapTime = 1.1f;
 
-	//매달린 판이 플래터까지 떨어지는 데 걸리는 시간
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look", meta = (ClampMin = "0.05", Units = "s"))
-	float DropTime = 0.3f;
-
 	//치운 재킷이 향하는 곳 (받침대 기준). 방송 화면 밖
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Look")
 	FVector JacketSwapOffset = FVector(0., 45., 92.);
-
-	//받침대에 세운 재킷의 자리 (받침대 기준)
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record")
-	FTransform JacketOnStand = FTransform(FQuat(0.13917, 0., 0., 0.99027), FVector(0., 1.8, 1.6));
 
 	//칸 하나의 폭
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Shelf", meta = (ClampMin = "0.1", Units = "cm"))
@@ -324,28 +434,23 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const URecordDefinition> ShownRecord;
 
+	//지금 기계에 보이는 판의 윗면. 뒤집는 연출이 끝난 뒤에 바뀜
 	bool bShownBackSide = false;
 
-	//지금 받침대에 보이는 재킷
+	//받침대의 자리 순서. 기계를 바꿔 자리가 줄어도 만든 컴포넌트는 남겨 둠
 	UPROPERTY(Transient)
-	TObjectPtr<const URecordDefinition> ShownJacket;
+	TArray<FShownJacket> ShownJackets;
 
-	//0은 받침대 위, 1은 치운 자리
-	float JacketAlpha = 0.f;
+	//자리가 여럿인 받침대에서 재킷 하나씩을 덮는 조준 상자
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<URecordStandComponent>> SlotPicks;
 
 	//채널 정의의 Materials와 같은 순서. 레코드가 아닌 항목은 nullptr
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ShelfJackets;
 
-	//지금 틀고 있지 않은 판(플래터에 쌓였거나 매달린 판). 이어 트는 순서에서 DiscMesh의 판만 뺀 것
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> StackDiscs;
-
 	//지금 쓰는 단계. 아직 정하지 않았으면 INDEX_NONE
 	int32 MachineIndex = INDEX_NONE;
-
-	//지금 플래터에 올라 있는 판이 이어 트는 순서에서 몇 번째인지
-	int32 DiscIndex = 0;
 
 	//주크박스 불빛이 흔들리는 시간
 	double LightTime = 0.0;
@@ -355,8 +460,11 @@ private:
 
 	ERecordSwapPhase SwapPhase = ERecordSwapPhase::None;
 
-	//0은 플래터 위, 1은 치운 자리(떨어지는 중이면 매달린 자리)
+	//0은 플래터 위, 1은 치운 자리
 	float SwapAlpha = 0.f;
+
+	//뒤집기 시작한 뒤 지난 시간. 뒤집는 중이 아니면 0
+	float FlipTime = 0.f;
 
 	//같은 장르의 새 판으로 바꿀 때도 연출을 보여 주기 위한 요청
 	bool bSwapRequested = false;
@@ -367,6 +475,9 @@ private:
 	float SpinSpeed = 0.f;
 
 	float SpinAngle = 0.f;
+
+	//플래터를 기준으로 판이 놓인 각도. 뒤집어 내려놓은 판이 제자리에서 돌아 보이지 않게 함
+	float DiscAngle = 0.f;
 
 	float ArmYaw = 0.f;
 
@@ -385,38 +496,45 @@ private:
 
 	void ApplyMachine(int32 NewIndex);
 
+	//지금 단계의 자리 수에 맞게 받침대의 재킷과 조준 상자를 마련
+	void BuildStand();
+
 	//화면 강제 값을 반영한 남은 재생 시간 (0~1)
 	float GetPlayGauge() const;
 
 	//화면 강제 값을 반영한 판
 	const URecordDefinition* FindWantedRecord() const;
 
-	//화면 강제 값을 반영한 받침대의 재킷
-	const URecordDefinition* FindWantedJacket() const;
+	//빈손으로 기계를 누르면 집히는 판의 자리. 판을 바꾸는 중에는 아직 보이는 판의 자리
+	int32 FindBareHandSlot() const;
+
+	//화면 강제 값을 반영한 그 자리의 재킷. 지금 받침대에 없는 자리면 nullptr
+	const URecordDefinition* FindWantedJacket(int32 Slot) const;
 
 	//보이는 장르를 강제하지 않으면 nullptr
 	const URecordDefinition* FindForcedRecord() const;
 
 	void ApplyRecord(const URecordDefinition* Record);
 
-	void ApplyJacket(const URecordDefinition* Record);
+	static void ApplyJacket(FShownJacket& Jacket, const URecordDefinition* Record);
 
 	//채널 정의에 레코드 규칙이 없으면 기본값
 	const URecordBehavior& GetRecordBehavior() const;
-
-	void TakeOffRecord(AStreamPlayerCharacter& Interactor);
-
-	//남은 재생 시간에 맞는 판의 순서
-	int32 GetWantedDiscIndex(float Gauge) const;
 
 	//되풀이까지 반영해 바늘이 있어야 할 각도
 	float GetPlayYaw(float Gauge) const;
 
 	void StartFromState();
 
+	//같은 판의 면만 바뀌어 기계가 직접 뒤집을 차례인지 여부. 뒤집기 시작한 뒤의 진행은 SwapPhase가 정함
+	bool ShouldFlip() const;
+
 	void UpdateSwap(float DeltaSeconds);
 
-	void UpdateJacket(float DeltaSeconds);
+	void UpdateJackets(float DeltaSeconds);
+
+	//치운 정도(0~1)에 맞는 재킷의 자리 (받침대 기준)
+	FTransform GetJacketTransform(int32 Slot, float Alpha) const;
 
 	//받침대의 재킷이 바뀌면 꺼내 둔 판의 재킷 유무도 바뀜
 	void RefreshItems();
@@ -437,6 +555,24 @@ private:
 	void PlaceSwapMeshes();
 
 	void PlaceMachineParts();
+
+	//FlipTime에 맞게 뒤집는 장치를 둠
+	void PlaceFlipper();
+
+	//뒤집는 동안 판이 들린 높이 (0~1)
+	float GetFlipRise() const;
+
+	//판의 윗면과 뒤집기를 반영한 X축 회전. 앞면이 위면 회전 없음
+	FQuat GetDiscTurn() const;
+
+	//올려 둔 면에 따른 X축 회전
+	FQuat GetSideTurn() const;
+
+	//지금 보이는 판의 윗면이 뒷면인지 여부. 뒤집는 중이면 돈 정도로 정함
+	bool IsBackSideUp() const;
+
+	//뒤집는 동안 고리가 돈 회전
+	FQuat GetFlipTurn() const;
 
 	//도는 동안은 겉모양이 같아 그림자를 다시 그리지 않고, 판을 옮기는 동안만 다시 그림
 	void SetDiscShadowMoving(bool bMoving);

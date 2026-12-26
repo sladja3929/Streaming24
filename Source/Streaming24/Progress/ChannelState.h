@@ -57,13 +57,44 @@ struct FRecordDust
 	float Get(bool bBackSide) const { return bBackSide ? Back : Front; }
 };
 
+//받침대의 재킷 한 자리와 기계의 판 한 자리를 묶은 것
+USTRUCT(BlueprintType)
+struct FRecordSlot
+{
+	GENERATED_BODY()
+
+	//받침대에 세운 재킷의 MaterialId
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	FName JacketId;
+
+	//기계에 넣은 판의 MaterialId. 재킷만 먼저 바꿔 세운 동안에는 JacketId와 다름
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	FName DiscId;
+
+	//넣어 둔 판의 뒷면이 위를 보는지 여부. 트는 중인 판은 FRecordDeckState::bBackSide를 씀
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bBackSide = false;
+
+	//다 틀어서 차례를 기다리지 않는 판
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bPlayed = false;
+};
+
 //레코드판 채널에만 있는 상태. 규칙은 URecordBehavior가 담당
 USTRUCT(BlueprintType)
 struct FRecordDeckState
 {
 	GENERATED_BODY()
 
-	//판을 집어 가서 기계가 비어 있음. 이때 LoadedMaterialId는 None
+	//트는 순서대로의 자리. 쓸 수 있는 수는 FChannelModifiers::RecordSlots가 정하며, 아직 쓰지 않은 자리는 배열에 없을 수 있음
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	TArray<FRecordSlot> Slots;
+
+	//지금 트는 자리. bEmpty이면 마지막으로 틀던 자리
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	int32 PlaySlot = 0;
+
+	//플래터가 비어 있음. 이때 LoadedMaterialId는 None이고 차례를 기다리는 판도 없음
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	bool bEmpty = false;
 
@@ -75,13 +106,13 @@ struct FRecordDeckState
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	bool bBackSide = false;
 
-	//판을 올린 뒤 기계가 한 번 뒤집었는지 여부. 양면을 다 틀면 멈춤
+	//판을 올린 뒤 기계가 한 번 뒤집었는지 여부. 양면을 다 틀면 다음 판으로 넘어가거나 멈춤
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	bool bAutoFlipped = false;
 
-	//받침대에 세운 재킷의 MaterialId
+	//기계가 스스로 면이나 판을 바꾼 면에서 첫 곡이 더 늦게 시작하는 현실 시간(초)
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
-	FName JacketId;
+	float ExtraLeadSeconds = 0.f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	bool bSkipping = false;

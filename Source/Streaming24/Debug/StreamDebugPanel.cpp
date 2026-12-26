@@ -503,6 +503,7 @@ namespace
 			const TSharedRef<SWrapBox> DeckButtons = MakeButtonBox();
 			AddRecordButton(DeckButtons, INVTEXT("튐 시작·멈춤"), [](ARecordStation& Record) { Record.DebugToggleSkip(); });
 			AddRecordButton(DeckButtons, INVTEXT("면 뒤집기"), [](ARecordStation& Record) { Record.DebugTurnOver(); });
+			AddRecordButton(DeckButtons, INVTEXT("면 끝내기"), [](ARecordStation& Record) { Record.DebugEndSide(); });
 
 			const TSharedRef<SWrapBox> DustButtons = MakeButtonBox();
 

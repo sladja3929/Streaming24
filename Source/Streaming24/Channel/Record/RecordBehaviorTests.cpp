@@ -106,7 +106,8 @@ bool FRecordSwapTest::RunTest(const FString& Parameters)
 	State.Gauges[0] = 0.6f;
 	TestFalse(TEXT("재킷을 세우지 않은 판은 올릴 수 없음"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
 	TestEqual(TEXT("거절하면 재생 시간도 그대로"), State.Gauges[0], 0.6f);
-	State.Record.JacketId = TEXT("Jazz");
+	Fixture.Behavior->PlaceJacket(State, 0, TEXT("Jazz"));
+	TestEqual(TEXT("재킷만 바꾸면 틀던 판은 그대로"), State.LoadedMaterialId, FName(TEXT("Ambient")));
 	TestTrue(TEXT("남았어도 다른 장르로 교체"), Fixture.Behavior->UseMaterial(Fixture.MakeContext(), State, *Fixture.Jazz));
 	TestEqual(TEXT("새 판은 처음부터"), State.Gauges[0], 1.f);
 	TestEqual(TEXT("튼 장르 기록"), State.LoadedMaterialId, FName(TEXT("Jazz")));
@@ -168,16 +169,29 @@ bool FRecordSideTest::RunTest(const FString& Parameters)
 	Fixture.DisableSkip();
 	Fixture.Behavior->LeadInSeconds = 8.f;
 	Fixture.Behavior->TailSeconds = 2.f;
+	Fixture.Modifiers.SideChangeSeconds = 9.f;
 	Fixture.AddTrack(*Fixture.Ambient, false, 50.f);
 	Fixture.AddTrack(*Fixture.Ambient, false, 60.f);
 	Fixture.AddTrack(*Fixture.Ambient, true, 20.f);
 	Fixture.Modifiers.DrainTimeMultiplier = 2.f;
 
+	FRecordDeckState Front;
+	FRecordDeckState Back;
+	Back.bBackSide = true;
+	FRecordDeckState Flipped = Back;
+	Flipped.ExtraLeadSeconds = 9.f;
+
 	//게임 1시간이 현실 60초면 현실 1초가 게임 1분
-	TestEqual(TEXT("앞면 길이는 곡 길이의 합"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, false), 120.f, 0.01f);
-	TestEqual(TEXT("뒷면 길이"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, true), 30.f, 0.01f);
-	TestEqual(TEXT("첫 곡 전에는 음수"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, false, 1.f), -8.f, 0.01f);
-	TestEqual(TEXT("면의 끝은 마지막 곡이 끝난 뒤"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, false, 0.f), 112.f, 0.01f);
+	TestEqual(TEXT("앞면 길이는 곡 길이의 합"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, Front), 120.f, 0.01f);
+	TestEqual(TEXT("뒷면 길이"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, Back), 30.f, 0.01f);
+	TestEqual(TEXT("첫 곡 전에는 음수"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, Front, 1.f), -8.f, 0.01f);
+	TestEqual(TEXT("면의 끝은 마지막 곡이 끝난 뒤"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, Front, 0.f), 112.f, 0.01f);
+	TestEqual(TEXT("기계가 뒤집은 면은 뒤집는 시간만큼 김"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, Flipped), 39.f, 0.01f);
+	TestEqual(TEXT("첫 곡도 그만큼 늦음"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, Flipped, 1.f), -17.f, 0.01f);
+	TestEqual(TEXT("곡이 끝난 뒤의 여유는 같음"), Fixture.Behavior->GetMusicSeconds(*Fixture.Ambient, Flipped, 0.f), 22.f, 0.01f);
+
+	const FRecordFixture Silent;
+	TestEqual(TEXT("음악이 없는 면은 기계가 뒤집어도 길이가 같음"), Silent.Behavior->GetSideMinutes(Silent.MakeContext(), *Silent.Ambient, Flipped), Silent.Behavior->GetSideMinutes(Silent.MakeContext(), *Silent.Ambient, Back), 0.01f);
 
 	Fixture.Advance(119);
 	TestTrue(TEXT("끝나기 직전에는 재생 중"), Fixture.State.Gauges[0] > 0.f);
@@ -192,8 +206,192 @@ bool FRecordSideTest::RunTest(const FString& Parameters)
 	Fixture.Behavior->UseMaterial(Fixture.MakeContext(), Fixture.State, *Fixture.Ambient);
 	Fixture.Advance(120);
 	TestTrue(TEXT("반대 면을 처음부터 재생"), Fixture.State.Record.bBackSide && Fixture.State.Gauges[0] == 1.f);
-	Fixture.Advance(30);
+	Fixture.Advance(38);
+	TestTrue(TEXT("반대 면도 끝나기 직전까지 재생"), Fixture.State.Gauges[0] > 0.f);
+	Fixture.Advance(1);
 	TestEqual(TEXT("양면이 끝나면 멈춤"), Fixture.State.Gauges[0], 0.f);
+	Fixture.Advance(10);
+	TestTrue(TEXT("다시 뒤집지 않음"), Fixture.State.Record.bBackSide && Fixture.State.Gauges[0] == 0.f);
+
+	//뒷면을 위로 올리면 앞면으로 뒤집음
+	Fixture.Behavior->UseMaterial(Fixture.MakeContext(), Fixture.State, *Fixture.Ambient);
+	Fixture.State.Record.bBackSide = true;
+	TestEqual(TEXT("직접 올린 뒷면은 뒤집는 시간이 없음"), Fixture.Behavior->GetSideMinutes(Fixture.MakeContext(), *Fixture.Ambient, Fixture.State.Record), 30.f, 0.01f);
+	Fixture.Advance(30);
+	TestTrue(TEXT("뒷면 다음은 앞면"), !Fixture.State.Record.bBackSide && Fixture.State.Record.bAutoFlipped && Fixture.State.Gauges[0] == 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRecordSlotTest, "Streaming24.Record.Slots", TestFlags)
+
+bool FRecordSlotTest::RunTest(const FString& Parameters)
+{
+	FRecordFixture Fixture;
+	Fixture.DisableSkip();
+	Fixture.Behavior->LeadInSeconds = 8.f;
+	Fixture.Behavior->TailSeconds = 2.f;
+	Fixture.Modifiers.bAutoFlip = true;
+	Fixture.Modifiers.SideChangeSeconds = 4.f;
+	Fixture.Modifiers.RecordSlots = 3;
+
+	URecordDefinition* CityPop = NewObject<URecordDefinition>();
+	CityPop->MaterialId = TEXT("CityPop");
+	CityPop->RefillAmount = 1.f;
+	Fixture.Definition->Materials.Add(CityPop);
+
+	//모든 면의 곡이 20초이므로 직접 올린 면은 30분, 기계가 올리거나 뒤집은 면은 34분
+	for (URecordDefinition* Record : { Fixture.Ambient, Fixture.Jazz, CityPop })
+	{
+		Fixture.AddTrack(*Record, false, 20.f);
+		Fixture.AddTrack(*Record, true, 20.f);
+	}
+
+	const URecordBehavior& Behavior = *Fixture.Behavior;
+	FChannelState& State = Fixture.State;
+	const FRecordDeckState& Deck = State.Record;
+
+	const auto Insert = [&Fixture, &Behavior, &State](const URecordDefinition& Record, int32 AimedSlot)
+	{
+		Behavior.PlaceJacket(State, Behavior.FindJacketTarget(Fixture.MakeContext(), State, AimedSlot), Record.MaterialId);
+		return Behavior.UseMaterial(Fixture.MakeContext(), State, Record);
+	};
+
+	//처음 올려 둔 판은 첫 자리에 있음
+	TestTrue(TEXT("첫 자리의 판과 재킷"), Deck.Slots.Num() == 1 && Deck.Slots[0].DiscId == TEXT("Ambient") && Deck.Slots[0].JacketId == TEXT("Ambient"));
+
+	Fixture.Advance(10);
+	const float Gauge = State.Gauges[0];
+	TestTrue(TEXT("트는 동안 다음 판 넣기"), Insert(*Fixture.Jazz, 0));
+	Behavior.SetBackSide(State, TEXT("Jazz"), true);
+	TestTrue(TEXT("빈자리부터 채움"), Deck.Slots.Num() == 2 && Deck.Slots[1].DiscId == TEXT("Jazz") && Deck.Slots[1].JacketId == TEXT("Jazz"));
+	TestTrue(TEXT("틀던 판은 그대로"), State.LoadedMaterialId == TEXT("Ambient") && State.Gauges[0] == Gauge && !Deck.bBackSide);
+	TestTrue(TEXT("세 번째 판 넣기"), Insert(*CityPop, 0) && Deck.Slots.Num() == 3);
+
+	//판마다 양면을 틀고 다음 자리로 넘어감
+	Fixture.Advance(20);
+	TestTrue(TEXT("앞면 다음은 뒷면"), State.LoadedMaterialId == TEXT("Ambient") && Deck.bBackSide && Deck.ExtraLeadSeconds == 4.f);
+	Fixture.Advance(33);
+	TestEqual(TEXT("끝나기 직전까지 같은 판"), State.LoadedMaterialId, FName(TEXT("Ambient")));
+	Fixture.Advance(1);
+	TestTrue(TEXT("다음 자리의 판을 넣어 둔 면부터"), State.LoadedMaterialId == TEXT("Jazz") && Deck.PlaySlot == 1 && Deck.bBackSide && !Deck.bAutoFlipped && State.Gauges[0] == 1.f);
+	TestTrue(TEXT("앞 판은 다 튼 판"), Deck.Slots[0].bPlayed && Deck.Slots[0].bBackSide);
+	TestFalse(TEXT("판이 넘어가도 방송 사고가 아님"), Behavior.IsMainOff(Fixture.MakeContext(), State));
+
+	//다 튼 판을 다시 넣으면 뒤의 판까지 튼 다음에 돌아옴
+	TestTrue(TEXT("다 튼 판 꺼내기"), Behavior.TakeOffRecord(Fixture.MakeContext(), State, 0));
+	TestEqual(TEXT("꺼내도 틀던 판은 그대로"), State.LoadedMaterialId, FName(TEXT("Jazz")));
+	TestFalse(TEXT("꺼낸 자리는 비어 있음"), Behavior.TakeOffRecord(Fixture.MakeContext(), State, 0));
+	TestTrue(TEXT("다시 넣기"), Insert(*Fixture.Ambient, 0) && !Deck.Slots[0].bPlayed);
+	Fixture.Advance(68);
+	TestEqual(TEXT("세 번째 판"), State.LoadedMaterialId, FName(TEXT("CityPop")));
+	Fixture.Advance(68);
+	TestEqual(TEXT("다시 넣은 첫 자리"), State.LoadedMaterialId, FName(TEXT("Ambient")));
+	Fixture.Advance(68);
+	TestTrue(TEXT("모두 틀면 멈춤"), State.Gauges[0] == 0.f && Behavior.IsMainOff(Fixture.MakeContext(), State));
+	Fixture.Advance(10);
+	TestEqual(TEXT("멈춘 뒤에는 넘어가지 않음"), State.LoadedMaterialId, FName(TEXT("Ambient")));
+
+	//멈춘 뒤 다른 자리에 넣으면 바로 틂
+	Behavior.TakeOffRecord(Fixture.MakeContext(), State, 2);
+	TestTrue(TEXT("멈춘 기계는 넣은 판부터 바로 틂"), Insert(*CityPop, 0) && Deck.PlaySlot == 2 && State.Gauges[0] == 1.f && Deck.ExtraLeadSeconds == 0.f);
+
+	//트는 판을 꺼내면 기다리던 판으로 넘어감
+	Behavior.TakeOffRecord(Fixture.MakeContext(), State, 1);
+	Insert(*Fixture.Jazz, 0);
+	TestTrue(TEXT("트는 판 꺼내기"), Behavior.TakeOffRecord(Fixture.MakeContext(), State, 2));
+	TestTrue(TEXT("기다리던 판으로 넘어감"), State.LoadedMaterialId == TEXT("Jazz") && !Deck.bEmpty && State.Gauges[0] == 1.f);
+	TestTrue(TEXT("기다리는 판이 없으면 빔"), Behavior.TakeOffRecord(Fixture.MakeContext(), State, 1) && Deck.bEmpty && State.LoadedMaterialId.IsNone());
+
+	//꽉 찬 받침대에서는 바라보는 자리의 재킷과 바꾸고, 꽂은 판의 재킷은 자리를 비움
+	TestEqual(TEXT("빈자리가 없으면 바라보는 자리"), Behavior.FindJacketTarget(Fixture.MakeContext(), State, 2), 2);
+	Behavior.ReturnJacket(Fixture.MakeContext(), State, TEXT("Jazz"));
+	TestTrue(TEXT("꽂은 판의 재킷 치움"), Deck.Slots[1].JacketId.IsNone());
+	TestEqual(TEXT("비운 자리부터 채움"), Behavior.FindJacketTarget(Fixture.MakeContext(), State, 2), 1);
+	Behavior.PlaceJacket(State, 1, TEXT("Ambient"));
+	TestTrue(TEXT("이미 세운 재킷은 또 세우지 않음"), Deck.Slots[1].JacketId.IsNone());
+
+	//자리가 하나인 기계는 꽂아도 재킷이 남고, 다른 판이 있으면 그 판의 재킷을 다시 세움
+	FRecordFixture Single;
+	Single.Behavior->PlaceJacket(Single.State, 0, TEXT("Jazz"));
+	Single.Behavior->ReturnJacket(Single.MakeContext(), Single.State, TEXT("Jazz"));
+	TestEqual(TEXT("틀던 판의 재킷 복구"), Single.State.Record.Slots[0].JacketId, FName(TEXT("Ambient")));
+	Single.Behavior->TakeOffRecord(Single.MakeContext(), Single.State, 0);
+	Single.Behavior->ReturnJacket(Single.MakeContext(), Single.State, TEXT("Ambient"));
+	TestEqual(TEXT("한 자리 받침대는 재킷 유지"), Single.State.Record.Slots[0].JacketId, FName(TEXT("Ambient")));
+
+	//자리를 기록하지 않던 저장
+	FChannelState Old = Single.State;
+	Old.Record = FRecordDeckState();
+	Old.Record.bBackSide = true;
+	Old.LoadedMaterialId = TEXT("Jazz");
+	Old.Gauges[0] = 0.4f;
+	Single.Definition->PrepareState(Old);
+	TestTrue(TEXT("옛 저장은 올린 판으로 첫 자리를 채움"), Old.Record.Slots.Num() == 1 && Old.Record.Slots[0].DiscId == TEXT("Jazz") && Old.Record.Slots[0].JacketId == TEXT("Jazz") && !Old.Record.Slots[0].bPlayed);
+	TestTrue(TEXT("재생 위치와 면은 그대로"), Old.Gauges[0] == 0.4f && Old.Record.bBackSide && Old.LoadedMaterialId == TEXT("Jazz"));
+
+	//분마다 정리해도 트는 중인 상태는 그대로
+	const auto Describe = [](const FChannelState& Target)
+	{
+		FString Text = FString::Printf(TEXT("%s %d %d %d %.3f"), *Target.LoadedMaterialId.ToString(), Target.Record.PlaySlot, Target.Record.bEmpty, Target.Record.bBackSide, Target.Gauges[0]);
+
+		for (const FRecordSlot& Slot : Target.Record.Slots)
+		{
+			Text += FString::Printf(TEXT(" | %s %s %d %d"), *Slot.JacketId.ToString(), *Slot.DiscId.ToString(), Slot.bBackSide, Slot.bPlayed);
+		}
+
+		return Text;
+	};
+
+	const auto MakeSaved = [](std::initializer_list<const TCHAR*> Names, int32 PlaySlot)
+	{
+		FChannelState Saved;
+		Saved.Gauges = { 0.4f };
+		Saved.Record.PlaySlot = PlaySlot;
+
+		for (const TCHAR* Name : Names)
+		{
+			FRecordSlot& Slot = Saved.Record.Slots.AddDefaulted_GetRef();
+			Slot.JacketId = Name;
+			Slot.DiscId = Name;
+		}
+
+		Saved.LoadedMaterialId = Saved.Record.Slots[PlaySlot].DiscId;
+		return Saved;
+	};
+
+	FChannelState Playing = MakeSaved({ TEXT("Ambient"), TEXT("Jazz"), TEXT("CityPop") }, 1);
+	Playing.Record.Slots[0].bPlayed = true;
+	Playing.Record.bBackSide = true;
+	const FString Before = Describe(Playing);
+	Fixture.Definition->PrepareState(Playing);
+	TestEqual(TEXT("트는 중에 정리해도 그대로"), Describe(Playing), Before);
+
+	//없어진 장르가 섞인 저장
+	FChannelState LostWaiting = MakeSaved({ TEXT("Jazz"), TEXT("Lost"), TEXT("CityPop") }, 0);
+	Fixture.Definition->PrepareState(LostWaiting);
+	TestTrue(TEXT("기다리던 장르가 없어지면 그 자리만 빔"), LostWaiting.LoadedMaterialId == TEXT("Jazz") && LostWaiting.Record.Slots[1].DiscId.IsNone() && LostWaiting.Record.Slots[1].JacketId.IsNone() && LostWaiting.Record.Slots[2].DiscId == TEXT("CityPop"));
+
+	FChannelState LostPlaying = MakeSaved({ TEXT("Lost"), TEXT("Jazz"), TEXT("Ambient") }, 0);
+	LostPlaying.Record.Slots[2].DiscId = NAME_None;
+	Fixture.Definition->PrepareState(LostPlaying);
+	TestTrue(TEXT("틀던 장르가 없어지면 첫 장르로 대신함"), LostPlaying.LoadedMaterialId == TEXT("Ambient") && LostPlaying.Record.PlaySlot == 0 && LostPlaying.Record.Slots[0].DiscId == TEXT("Ambient") && LostPlaying.Record.Slots[0].JacketId == TEXT("Ambient"));
+	TestTrue(TEXT("같은 재킷이 두 자리에 서지 않음"), LostPlaying.Record.Slots[2].JacketId.IsNone());
+
+	//판을 꺼내 두거나 재킷만 바꿔 세우고 저장한 뒤 불러옴
+	FChannelState Loaded = MakeSaved({ TEXT("Ambient"), TEXT("Jazz") }, 0);
+	Loaded.Record.Slots[0].JacketId = TEXT("CityPop");
+	Loaded.Record.Slots[1].DiscId = NAME_None;
+	Fixture.Definition->PrepareState(Loaded);
+	Behavior.ReturnAllJackets(Fixture.MakeContext(), Loaded);
+	TestTrue(TEXT("불러오면 재킷을 넣어 둔 판에 맞춤"), Loaded.Record.Slots[0].JacketId == TEXT("Ambient") && Loaded.Record.Slots[1].JacketId.IsNone());
+
+	//여러 기계를 사도 가장 많은 자리와 가장 짧은 시간을 씀
+	FChannelModifiers Combined;
+	FChannelModifiers Flipper;
+	Flipper.SideChangeSeconds = 9.f;
+	Combined.Combine(Flipper);
+	Combined.Combine(Fixture.Modifiers);
+	TestTrue(TEXT("기계 보정 합치기"), Combined.RecordSlots == 3 && Combined.SideChangeSeconds == 4.f);
 	return true;
 }
 
@@ -207,8 +405,8 @@ bool FRecordTakeOffTest::RunTest(const FString& Parameters)
 	Fixture.Advance(5);
 	const float Gauge = State.Gauges[0];
 
-	TestTrue(TEXT("판 집기"), Fixture.Behavior->TakeOffRecord(State));
-	TestFalse(TEXT("빈 기계에서는 집을 수 없음"), Fixture.Behavior->TakeOffRecord(State));
+	TestTrue(TEXT("판 집기"), Fixture.Behavior->TakeOffRecord(Fixture.MakeContext(), State, 0));
+	TestFalse(TEXT("빈 기계에서는 집을 수 없음"), Fixture.Behavior->TakeOffRecord(Fixture.MakeContext(), State, 0));
 	TestNull(TEXT("기계가 빔"), URecordBehavior::FindLoadedRecord(*Fixture.Definition, State));
 
 	Fixture.Definition->PrepareState(State);
@@ -224,7 +422,7 @@ bool FRecordTakeOffTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("처음부터 재생"), !State.Record.bEmpty && State.Gauges[0] == 1.f && !Fixture.Behavior->IsMainOff(Fixture.MakeContext(), State));
 
 	State.Gauges[0] = 0.f;
-	Fixture.Behavior->TakeOffRecord(State);
+	Fixture.Behavior->TakeOffRecord(Fixture.MakeContext(), State, 0);
 	TestTrue(TEXT("멈춘 판을 집어도 사고는 그대로"), Fixture.Behavior->IsMainOff(Fixture.MakeContext(), State));
 	return true;
 }

@@ -40,6 +40,15 @@ struct STREAMING24_API FChannelModifiers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record")
 	bool bAutoFlip = false;
 
+	//기계가 스스로 면이나 판을 바꾸는 연출에 걸리는 현실 시간. 그만큼 첫 곡이 늦게 시작함. 여럿이면 가장 짧은 것을 쓰고, 0이면 정하지 않음
+	//스테이션의 톤암·플래터·판 교체 속도나 FRecordFlipper의 시간을 늘리면 함께 늘려야 함
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record", meta = (ClampMin = "0", Units = "s"))
+	float SideChangeSeconds = 0.f;
+
+	//재킷을 세우고 판을 넣어 둘 수 있는 자리 수. 여럿이면 가장 많은 것을 씀
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record", meta = (ClampMin = "1"))
+	int32 RecordSlots = 1;
+
 	//배율은 곱하고 유입은 더함
 	void Combine(const FChannelModifiers& Other)
 	{
@@ -50,5 +59,11 @@ struct STREAMING24_API FChannelModifiers
 		PhaseMultipliers.Combine(Other.PhaseMultipliers);
 		SkipChanceMultiplier *= Other.SkipChanceMultiplier;
 		bAutoFlip |= Other.bAutoFlip;
+		RecordSlots = FMath::Max(RecordSlots, Other.RecordSlots);
+
+		if (Other.SideChangeSeconds > 0.f)
+		{
+			SideChangeSeconds = SideChangeSeconds > 0.f ? FMath::Min(SideChangeSeconds, Other.SideChangeSeconds) : Other.SideChangeSeconds;
+		}
 	}
 };

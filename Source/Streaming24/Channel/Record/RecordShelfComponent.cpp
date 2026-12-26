@@ -77,7 +77,7 @@ const URecordDefinition* URecordShelfComponent::FindHeldRecord(const AStreamPlay
 bool URecordShelfComponent::CanSelect(const URecordDefinition& Record) const
 {
 	const ARecordStation* Station = GetStation();
-	return Station && Station->GetTotalStock(Record) > 0 && Station->FindLoadedMaterial() != &Record;
+	return Station && Station->GetTotalStock(Record) > 0 && !Station->IsMaterialPlaced(Record);
 }
 
 void URecordShelfComponent::HoldRecord(AStreamPlayerCharacter* Interactor, const URecordDefinition* Record) const
@@ -92,7 +92,7 @@ void URecordShelfComponent::HoldRecord(AStreamPlayerCharacter* Interactor, const
 	if (AChannelMaterialItem* Held = FindHeldItem(Interactor))
 	{
 		//꺼낸 판도 재고에 포함되어 있으므로 물체만 제거
-		Station->RestoreJacket(*Held->GetMaterial());
+		Station->ReturnJacket(*Held->GetMaterial());
 		Held->Destroy();
 	}
 

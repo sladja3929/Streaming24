@@ -34,11 +34,51 @@ void URecordBehavior::PrepareState(const UChannelDefinition& Definition, FChanne
 		State.MaterialStock.Add(Record->MaterialId, 1);
 	}
 
-	//재킷을 기록하지 않던 저장은 올린 판의 재킷을 세워 둔 것으로 봄
-	if (!FindRecord(Definition, Deck.JacketId))
+	if (Deck.Slots.IsEmpty())
 	{
-		Deck.JacketId = Record ? Record->MaterialId : NAME_None;
+		Deck.Slots.AddDefaulted();
 	}
+
+	Deck.PlaySlot = FMath::Clamp(Deck.PlaySlot, 0, Deck.Slots.Num() - 1);
+
+	for (FRecordSlot& Slot : Deck.Slots)
+	{
+		//없어진 장르는 비움
+		Slot.JacketId = FindRecord(Definition, Slot.JacketId) ? Slot.JacketId : NAME_None;
+		Slot.DiscId = FindRecord(Definition, Slot.DiscId) ? Slot.DiscId : NAME_None;
+
+		if (!Slot.DiscId.IsNone())
+		{
+			State.MaterialStock.Add(Slot.DiscId, 1);
+			Slot.JacketId = Slot.JacketId.IsNone() ? Slot.DiscId : Slot.JacketId;
+		}
+	}
+
+	if (!Record || Deck.Slots[Deck.PlaySlot].DiscId == Record->MaterialId)
+	{
+		return;
+	}
+
+	//자리를 기록하지 않던 저장과 새 게임은 올린 판이 첫 자리에 있고 그 재킷을 세워 둔 것으로 봄
+	const int32 Found = FindDiscSlot(Deck, Record->MaterialId);
+	Deck.PlaySlot = Found == INDEX_NONE ? Deck.PlaySlot : Found;
+	FRecordSlot& Slot = Deck.Slots[Deck.PlaySlot];
+	Slot.DiscId = Record->MaterialId;
+
+	if (Slot.JacketId.IsNone())
+	{
+		//같은 재킷이 다른 자리에 서 있었으면 이 자리로 옮김
+		const int32 Standing = FindJacketSlot(Deck, Record->MaterialId);
+
+		if (Standing != INDEX_NONE)
+		{
+			Deck.Slots[Standing].JacketId = Deck.Slots[Standing].DiscId;
+		}
+
+		Slot.JacketId = Record->MaterialId;
+	}
+
+	Slot.bPlayed = State.Gauges.IsValidIndex(Record->GaugeIndex) && State.Gauges[Record->GaugeIndex] <= 0.f;
 }
 
 void URecordBehavior::AdvanceMinute(const FChannelContext& Context, FChannelState& State) const
@@ -60,7 +100,7 @@ void URecordBehavior::AdvanceMinute(const FChannelContext& Context, FChannelStat
 	}
 
 	float& Gauge = State.Gauges[Record->GaugeIndex];
-	const float Step = 1.f / GetSideMinutes(Context, *Record, Deck.bBackSide);
+	const float Step = 1.f / GetSideMinutes(Context, *Record, Deck);
 	Gauge -= Step;
 
 	//나눗셈 오차로 1분 더 도는 것을 막음
@@ -77,8 +117,61 @@ void URecordBehavior::AdvanceMinute(const FChannelContext& Context, FChannelStat
 	{
 		Deck.bAutoFlipped = true;
 		Deck.bBackSide = !Deck.bBackSide;
+		Deck.ExtraLeadSeconds = Context.Modifiers.SideChangeSeconds;
 		Gauge = 1.f;
+		return;
 	}
+
+	if (Deck.Slots.IsValidIndex(Deck.PlaySlot))
+	{
+		FRecordSlot& Slot = Deck.Slots[Deck.PlaySlot];
+		Slot.bPlayed = true;
+		Slot.bBackSide = Deck.bBackSide;
+	}
+
+	LoadNextSlot(Context, State);
+}
+
+void URecordBehavior::LoadSlot(const FChannelContext& Context, FChannelState& State, int32 Slot, float Gauge) const
+{
+	FRecordDeckState& Deck = State.Record;
+	FRecordSlot& Loaded = Deck.Slots[Slot];
+	const URecordDefinition* Record = FindRecord(Context.Definition, Loaded.DiscId);
+	State.LoadedMaterialId = Loaded.DiscId;
+
+	if (Record && State.Gauges.IsValidIndex(Record->GaugeIndex))
+	{
+		State.Gauges[Record->GaugeIndex] = Gauge;
+	}
+
+	Loaded.bPlayed = false;
+	Deck.PlaySlot = Slot;
+	Deck.bEmpty = false;
+	Deck.EmptyMinutes = 0;
+	Deck.bBackSide = Loaded.bBackSide;
+	Deck.bAutoFlipped = false;
+	Deck.ExtraLeadSeconds = 0.f;
+	ClearSkip(Context, Deck);
+}
+
+bool URecordBehavior::LoadNextSlot(const FChannelContext& Context, FChannelState& State) const
+{
+	FRecordDeckState& Deck = State.Record;
+
+	for (int32 Offset = 1; Offset < Deck.Slots.Num(); ++Offset)
+	{
+		const int32 Index = (Deck.PlaySlot + Offset) % Deck.Slots.Num();
+		const FRecordSlot& Slot = Deck.Slots[Index];
+
+		if (!Slot.DiscId.IsNone() && !Slot.bPlayed)
+		{
+			LoadSlot(Context, State, Index, 1.f);
+			Deck.ExtraLeadSeconds = Context.Modifiers.SideChangeSeconds;
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void URecordBehavior::AddDust(const FChannelContext& Context, FChannelState& State) const
@@ -158,28 +251,46 @@ bool URecordBehavior::UseMaterial(const FChannelContext& Context, FChannelState&
 {
 	FRecordDeckState& Deck = State.Record;
 
-	if (!State.Gauges.IsValidIndex(Material.GaugeIndex) || Material.RefillAmount <= 0.f || Deck.JacketId != Material.MaterialId)
+	if (!State.Gauges.IsValidIndex(Material.GaugeIndex) || Material.RefillAmount <= 0.f)
 	{
 		return false;
 	}
 
-	State.Gauges[Material.GaugeIndex] = FMath::Min(Material.RefillAmount, 1.f);
-	State.LoadedMaterialId = Material.MaterialId;
-	Deck.bEmpty = false;
-	Deck.EmptyMinutes = 0;
-	Deck.bBackSide = false;
-	Deck.bAutoFlipped = false;
-	ClearSkip(Context, Deck);
+	const int32 Index = FindJacketSlot(Deck, Material.MaterialId);
+
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+
+	FRecordSlot& Slot = Deck.Slots[Index];
+	Slot.DiscId = Material.MaterialId;
+	Slot.bBackSide = false;
+	Slot.bPlayed = false;
+
+	if (Deck.bEmpty || Deck.PlaySlot == Index || State.Gauges[Material.GaugeIndex] <= 0.f)
+	{
+		LoadSlot(Context, State, Index, FMath::Min(Material.RefillAmount, 1.f));
+	}
+
 	return true;
 }
 
-bool URecordBehavior::TakeOffRecord(FChannelState& State) const
+bool URecordBehavior::TakeOffRecord(const FChannelContext& Context, FChannelState& State, int32 Slot) const
 {
 	FRecordDeckState& Deck = State.Record;
 
-	if (Deck.bEmpty || State.LoadedMaterialId.IsNone())
+	if (!Deck.Slots.IsValidIndex(Slot) || Deck.Slots[Slot].DiscId.IsNone())
 	{
 		return false;
+	}
+
+	Deck.Slots[Slot].DiscId = NAME_None;
+	Deck.Slots[Slot].bPlayed = false;
+
+	if (!IsPlaySlot(Deck, Slot))
+	{
+		return true;
 	}
 
 	State.LoadedMaterialId = NAME_None;
@@ -187,7 +298,100 @@ bool URecordBehavior::TakeOffRecord(FChannelState& State) const
 	Deck.EmptyMinutes = 0;
 	Deck.bSkipping = false;
 	Deck.SkipMinutes = 0;
+	LoadNextSlot(Context, State);
 	return true;
+}
+
+void URecordBehavior::SetBackSide(FChannelState& State, FName MaterialId, bool bBackSide) const
+{
+	FRecordDeckState& Deck = State.Record;
+	const int32 Slot = FindDiscSlot(Deck, MaterialId);
+
+	if (Slot == INDEX_NONE)
+	{
+		return;
+	}
+
+	Deck.Slots[Slot].bBackSide = bBackSide;
+
+	if (IsPlaySlot(Deck, Slot))
+	{
+		Deck.bBackSide = bBackSide;
+	}
+}
+
+int32 URecordBehavior::FindJacketTarget(const FChannelContext& Context, const FChannelState& State, int32 AimedSlot) const
+{
+	const TArray<FRecordSlot>& Slots = State.Record.Slots;
+	const int32 Count = GetSlotCount(Context);
+
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (!Slots.IsValidIndex(Index) || Slots[Index].JacketId.IsNone())
+		{
+			return Index;
+		}
+	}
+
+	return FMath::Clamp(AimedSlot, 0, Count - 1);
+}
+
+void URecordBehavior::PlaceJacket(FChannelState& State, int32 Slot, FName MaterialId) const
+{
+	TArray<FRecordSlot>& Slots = State.Record.Slots;
+
+	if (Slot < 0 || FindJacketSlot(State.Record, MaterialId) != INDEX_NONE)
+	{
+		return;
+	}
+
+	Slots.SetNum(FMath::Max(Slots.Num(), Slot + 1));
+	Slots[Slot].JacketId = MaterialId;
+}
+
+void URecordBehavior::ReturnJacket(const FChannelContext& Context, FChannelState& State, FName MaterialId) const
+{
+	const int32 Index = FindJacketSlot(State.Record, MaterialId);
+
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+
+	FRecordSlot& Slot = State.Record.Slots[Index];
+
+	if (!Slot.DiscId.IsNone() || GetSlotCount(Context) > 1)
+	{
+		Slot.JacketId = Slot.DiscId;
+	}
+}
+
+void URecordBehavior::ReturnAllJackets(const FChannelContext& Context, FChannelState& State) const
+{
+	for (int32 Index = 0; Index < State.Record.Slots.Num(); ++Index)
+	{
+		ReturnJacket(Context, State, State.Record.Slots[Index].JacketId);
+	}
+}
+
+int32 URecordBehavior::GetSlotCount(const FChannelContext& Context)
+{
+	return FMath::Max(Context.Modifiers.RecordSlots, 1);
+}
+
+bool URecordBehavior::IsPlaySlot(const FRecordDeckState& Deck, int32 Slot)
+{
+	return !Deck.bEmpty && Deck.PlaySlot == Slot;
+}
+
+int32 URecordBehavior::FindJacketSlot(const FRecordDeckState& Deck, FName MaterialId)
+{
+	return MaterialId.IsNone() ? INDEX_NONE : Deck.Slots.IndexOfByPredicate([MaterialId](const FRecordSlot& Slot) { return Slot.JacketId == MaterialId; });
+}
+
+int32 URecordBehavior::FindDiscSlot(const FRecordDeckState& Deck, FName MaterialId)
+{
+	return MaterialId.IsNone() ? INDEX_NONE : Deck.Slots.IndexOfByPredicate([MaterialId](const FRecordSlot& Slot) { return Slot.DiscId == MaterialId; });
 }
 
 bool URecordBehavior::StartSkip(const FChannelContext& Context, FChannelState& State) const
@@ -236,13 +440,18 @@ bool URecordBehavior::HasChoice(const FChannelContext& Context, const FChannelSt
 	return Record && Record->MaterialId == Choice;
 }
 
-float URecordBehavior::GetSideMinutes(const FChannelContext& Context, const URecordDefinition& Record, bool bBackSide) const
+float URecordBehavior::GetLeadInSeconds(const FRecordDeckState& Deck) const
 {
-	const float MusicSeconds = Record.GetMusicLength(bBackSide);
+	return LeadInSeconds + Deck.ExtraLeadSeconds;
+}
+
+float URecordBehavior::GetSideMinutes(const FChannelContext& Context, const URecordDefinition& Record, const FRecordDeckState& Deck) const
+{
+	const float MusicSeconds = Record.GetMusicLength(Deck.bBackSide);
 
 	if (MusicSeconds > 0.f)
 	{
-		return FMath::Max((LeadInSeconds + MusicSeconds + TailSeconds) * GameTime::MinutesPerHour / FMath::Max(Context.RealSecondsPerGameHour, 0.1f), 1.f);
+		return FMath::Max((GetLeadInSeconds(Deck) + MusicSeconds + TailSeconds) * GameTime::MinutesPerHour / FMath::Max(Context.RealSecondsPerGameHour, 0.1f), 1.f);
 	}
 
 	const TArray<FChannelGaugeDefinition>& Gauges = Context.Definition.Gauges;
@@ -250,9 +459,10 @@ float URecordBehavior::GetSideMinutes(const FChannelContext& Context, const URec
 	return FMath::Max(Context.Modifiers.DrainTimeMultiplier / DrainPerMinute, 1.f);
 }
 
-float URecordBehavior::GetMusicSeconds(const URecordDefinition& Record, bool bBackSide, float Gauge) const
+float URecordBehavior::GetMusicSeconds(const URecordDefinition& Record, const FRecordDeckState& Deck, float Gauge) const
 {
-	return (1.f - Gauge) * (LeadInSeconds + Record.GetMusicLength(bBackSide) + TailSeconds) - LeadInSeconds;
+	const float LeadIn = GetLeadInSeconds(Deck);
+	return (1.f - Gauge) * (LeadIn + Record.GetMusicLength(Deck.bBackSide) + TailSeconds) - LeadIn;
 }
 
 const URecordDefinition* URecordBehavior::FindRecord(const UChannelDefinition& Definition, FName MaterialId)

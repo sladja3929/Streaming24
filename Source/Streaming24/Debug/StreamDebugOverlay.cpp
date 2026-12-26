@@ -56,17 +56,24 @@ namespace
 			Stock += FString::Printf(TEXT(" (올린 것 %s)"), *Channel.LoadedMaterialId.ToString());
 		}
 
-		//레코드판 채널만 재킷을 기록함
+		//레코드판 채널만 자리를 기록함
 		const FRecordDeckState& Deck = Channel.Record;
 
 		if (Deck.bEmpty)
 		{
 			Stock += FString::Printf(TEXT(" | 판을 집은 지 %d분"), Deck.EmptyMinutes);
 		}
-		else if (!Deck.JacketId.IsNone())
+		else if (!Deck.Slots.IsEmpty())
 		{
 			Stock += FString::Printf(TEXT(" | %s 먼지 %.0f%%%s"), Deck.bBackSide ? TEXT("뒷면") : TEXT("앞면"), Deck.Dust.FindRef(Channel.LoadedMaterialId).Get(Deck.bBackSide) * 100.f,
 				Deck.bSkipping ? *FString::Printf(TEXT(" 튀는 중 %d분"), Deck.SkipMinutes) : TEXT(""));
+		}
+
+		for (int32 Index = 0; Deck.Slots.Num() > 1 && Index < Deck.Slots.Num(); ++Index)
+		{
+			const FRecordSlot& Slot = Deck.Slots[Index];
+			const bool bPlaying = !Deck.bEmpty && Deck.PlaySlot == Index;
+			Stock += FString::Printf(TEXT(" | %d번 %s%s"), Index + 1, Slot.DiscId.IsNone() ? TEXT("빈자리") : *Slot.DiscId.ToString(), bPlaying ? TEXT(" 올림") : Slot.bPlayed ? TEXT(" 다 틂") : TEXT(""));
 		}
 
 		FString Target;

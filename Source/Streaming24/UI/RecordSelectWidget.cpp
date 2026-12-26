@@ -100,12 +100,17 @@ FText URecordSelectWidget::GetStatusText(const ARecordStation& Station, const UR
 		return LOCTEXT("Owned", "보관 중");
 	}
 
-	if (Station.FindLoadedMaterial() == &Record)
+	switch (Station.GetDiscStatus(Record))
 	{
-		return Station.FindPlayingRecord() ? LOCTEXT("Playing", "트는 중") : LOCTEXT("Loaded", "턴테이블에 있음");
+	case ERecordDiscStatus::Playing:
+		return LOCTEXT("Playing", "트는 중");
+	case ERecordDiscStatus::Waiting:
+		return LOCTEXT("Waiting", "기다리는 중");
+	case ERecordDiscStatus::Finished:
+		return LOCTEXT("Finished", "다 틀었음");
+	default:
+		return Station.GetTotalStock(Record) > 0 ? LOCTEXT("TakenOut", "꺼내 둠") : LOCTEXT("NotOwned", "없음 - PC에서 구매");
 	}
-
-	return Station.GetTotalStock(Record) > 0 ? LOCTEXT("TakenOut", "꺼내 둠") : LOCTEXT("NotOwned", "없음 - PC에서 구매");
 }
 
 void URecordSelectWidget::RequestClose()

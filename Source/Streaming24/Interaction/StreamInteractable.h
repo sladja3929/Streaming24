@@ -29,7 +29,7 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	FText GetInteractionPrompt(const AStreamPlayerCharacter* Interactor) const;
 
-	//꾹 눌러야 하는 시간(초). 0 이하면 즉시형
+	//꾹 눌러야 하는 시간(초). 0이면 즉시형, 음수면 지금은 할 수 없어 프롬프트에 이유만 표시
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	float GetInteractionHoldTime(const AStreamPlayerCharacter* Interactor) const;
 

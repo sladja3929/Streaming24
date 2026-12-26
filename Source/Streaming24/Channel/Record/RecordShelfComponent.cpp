@@ -92,6 +92,7 @@ void URecordShelfComponent::HoldRecord(AStreamPlayerCharacter* Interactor, const
 	if (AChannelMaterialItem* Held = FindHeldItem(Interactor))
 	{
 		//꺼낸 판도 재고에 포함되어 있으므로 물체만 제거
+		Station->RestoreJacket(*Held->GetMaterial());
 		Held->Destroy();
 	}
 

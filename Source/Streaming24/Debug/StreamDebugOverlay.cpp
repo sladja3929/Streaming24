@@ -56,6 +56,19 @@ namespace
 			Stock += FString::Printf(TEXT(" (올린 것 %s)"), *Channel.LoadedMaterialId.ToString());
 		}
 
+		//레코드판 채널만 재킷을 기록함
+		const FRecordDeckState& Deck = Channel.Record;
+
+		if (Deck.bEmpty)
+		{
+			Stock += FString::Printf(TEXT(" | 판을 집은 지 %d분"), Deck.EmptyMinutes);
+		}
+		else if (!Deck.JacketId.IsNone())
+		{
+			Stock += FString::Printf(TEXT(" | %s 먼지 %.0f%%%s"), Deck.bBackSide ? TEXT("뒷면") : TEXT("앞면"), Deck.Dust.FindRef(Channel.LoadedMaterialId).Get(Deck.bBackSide) * 100.f,
+				Deck.bSkipping ? *FString::Printf(TEXT(" 튀는 중 %d분"), Deck.SkipMinutes) : TEXT(""));
+		}
+
 		FString Target;
 
 		if (const TOptional<FViewerTarget> ViewerTarget = Simulation.GetViewerTarget(Channel.ChannelId); ViewerTarget && Channel.BroadcastState == EBroadcastState::Live)

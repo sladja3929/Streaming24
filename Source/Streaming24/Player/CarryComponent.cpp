@@ -64,6 +64,7 @@ bool UCarryComponent::PickUp(AStreamCarryableItem* Item)
 	const FRotator HeldRotation = Item->GetHeldRotation();
 	Item->SetActorRelativeRotation(HeldRotation);
 	Item->SetActorRelativeLocation(-HeldRotation.RotateVector(Item->GetScaledLocalBounds().GetCenter()));
+	Item->OnPickedUp();
 
 	DEBUG_LOG(TEXT("들기: %s"), *GetNameSafe(Item));
 	OnCarriedItemChanged.Broadcast(Item);
@@ -92,6 +93,7 @@ bool UCarryComponent::PutDown()
 	Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	Item->SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
 	Item->SetActorEnableCollision(true);
+	Item->OnPutDown();
 
 	DEBUG_LOG(TEXT("내려놓기: %s %s"), *GetNameSafe(Item), *Location.ToCompactString());
 	OnCarriedItemChanged.Broadcast(nullptr);

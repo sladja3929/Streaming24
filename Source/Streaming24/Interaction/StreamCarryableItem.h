@@ -30,6 +30,27 @@ public:
 	FRotator GetHeldRotation() const { return HeldRotation; }
 
 	float GetPutDownYaw() const { return PutDownYaw; }
+
+	//손에 붙은 직후와 손에서 떨어져 놓인 직후에 호출
+	virtual void OnPickedUp() {}
+	virtual void OnPutDown() {}
+
+	//들고 있는 동안 할 수 있는 조작 안내. 없으면 비움
+	virtual FText GetHeldHint() const { return FText::GetEmpty(); }
+
+	//든 채로 뒤집기
+	virtual void TurnOver() {}
+
+	//든 채로 쓰기 시작 (누르고 있는 동안 시점이 고정되고 마우스가 MoveUse로 전달됨). 쓸 수 없으면 false 반환
+	virtual bool BeginUse() { return false; }
+
+	//Delta는 화면 기준 오른쪽과 위쪽
+	virtual void MoveUse(const FVector2D& Delta) {}
+
+	virtual void EndUse() {}
+
+	//쓰는 동안 보여 줄 진행률(0~1)
+	virtual float GetUseProgress() const { return 0.f; }
 #pragma endregion
 
 protected:

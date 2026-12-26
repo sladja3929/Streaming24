@@ -59,6 +59,15 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.ClipCounts.Add(TEXT("Event"), 3);
 	Channel.ClipInflow = 12.25;
 	Channel.HiddenDecor.Add(TEXT("Candle"));
+	Channel.Record.bEmpty = true;
+	Channel.Record.EmptyMinutes = 7;
+	Channel.Record.bBackSide = true;
+	Channel.Record.bAutoFlipped = true;
+	Channel.Record.JacketId = TEXT("Jazz");
+	Channel.Record.bSkipping = true;
+	Channel.Record.SkipMinutes = 9;
+	Channel.Record.NextSkipMinutes = 12700;
+	Channel.Record.Dust.Add(TEXT("Jazz"), { 0.25f, 0.5f });
 	Source->Purchases.Add(TEXT("Item"), 2);
 	Source->bGoalReached = true;
 	Source->WeatherSeed = -987654321;
@@ -92,6 +101,12 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("클립 수"), LoadedChannel.ClipCounts.FindRef(TEXT("Event")), 3);
 	TestEqual(TEXT("유입 보너스"), LoadedChannel.ClipInflow, 12.25);
 	TestTrue(TEXT("치워 둔 꾸미기"), LoadedChannel.HiddenDecor.Num() == 1 && LoadedChannel.HiddenDecor.Contains(TEXT("Candle")));
+	const FRecordDeckState& LoadedDeck = LoadedChannel.Record;
+	TestTrue(TEXT("판을 집은 상태"), LoadedDeck.bEmpty && LoadedDeck.EmptyMinutes == 7);
+	TestTrue(TEXT("올린 면"), LoadedDeck.bBackSide && LoadedDeck.bAutoFlipped);
+	TestEqual(TEXT("세워 둔 재킷"), LoadedDeck.JacketId, FName(TEXT("Jazz")));
+	TestTrue(TEXT("튀는 상태"), LoadedDeck.bSkipping && LoadedDeck.SkipMinutes == 9 && LoadedDeck.NextSkipMinutes == 12700);
+	TestTrue(TEXT("면별 먼지"), LoadedDeck.Dust.FindRef(TEXT("Jazz")).Front == 0.25f && LoadedDeck.Dust.FindRef(TEXT("Jazz")).Back == 0.5f);
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
 	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);

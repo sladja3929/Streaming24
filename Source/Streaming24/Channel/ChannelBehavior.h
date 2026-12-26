@@ -25,6 +25,16 @@ struct FChannelContext
 
 	//1일차 0시부터 누적한 게임 분
 	int32 TotalMinutes = 0;
+
+	//추첨에 쓰는 시드 (진행마다 다름)
+	int32 Seed = 0;
+
+	//잠든 시각 (누적 게임 분). 깨어 있으면 INDEX_NONE
+	int32 SleepStartMinutes = INDEX_NONE;
+
+	float RealSecondsPerGameHour = 60.f;
+
+	bool IsAsleep() const { return SleepStartMinutes != INDEX_NONE; }
 };
 
 //채널별 규칙. 공통 코드는 이 인터페이스만 알고, 기본 구현은 게이지가 일정하게 줄고 비면 꺼지는 단순 규칙

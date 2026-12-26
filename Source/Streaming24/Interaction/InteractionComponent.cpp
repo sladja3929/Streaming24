@@ -167,7 +167,8 @@ void UInteractionComponent::UpdateFocus()
 		return;
 	}
 
-	if (bTargetChanged)
+	//같은 대상이라도 할 일이 바뀌면 처음부터 다시 눌러야 함
+	if (bTargetChanged || NewHoldTime != FocusedHoldTime)
 	{
 		CancelHold();
 	}

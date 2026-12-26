@@ -7,12 +7,16 @@
 #include "Channel/ChannelStation.h"
 #include "RecordStation.generated.h"
 
+class ARecordItem;
 class UDecorSlotComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialRefillComponent;
 class UPointLightComponent;
+class URecordBehavior;
 class URecordDefinition;
+class URecordMusicComponent;
 class URecordShelfComponent;
+class URecordStandComponent;
 class UShopItemDefinition;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -105,8 +109,8 @@ struct FRecordMachine
 	float ArmEndYaw = 48.96f;
 };
 
-//레코드판 채널 공간. 남은 재생 시간에 맞춰 판과 톤암을 움직이고, 판 교체와 책장의 재고를 보여 줌
-//진행 상태는 바꾸지 않고 읽기만 함
+//레코드판 채널 공간. 남은 재생 시간에 맞춰 판과 톤암을 움직이고 음악을 재생하며, 판 교체와 책장의 재고를 보여 줌
+//판 집기·재킷 세우기·바늘 옮기기·닦기로 상태를 바꾸는 입구. 규칙은 URecordBehavior가 담당
 UCLASS()
 class STREAMING24_API ARecordStation : public AChannelStation
 {
@@ -120,6 +124,40 @@ public:
 
 	//지금 틀고 있는 판. 멈췄거나 개설되지 않았으면 nullptr. 화면 강제 값은 반영하지 않음
 	const URecordDefinition* FindPlayingRecord() const;
+
+	virtual bool UseMaterialItem(AChannelMaterialItem& Item) override;
+
+	//튀는 중이면 바늘 옮기기, 아니면 올린 판 집기
+	virtual FText GetBareHandPrompt() const override;
+	virtual float GetBareHandHoldTime() const override;
+	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) override;
+
+	bool IsJacketOnStand(const UChannelMaterialDefinition& Material) const;
+
+	//손에 든 판의 재킷을 받침대에 세움. 세워 둔 재킷은 치움
+	void PlaceJacket(ARecordItem& Item);
+
+	//재킷만 세우고 올리지 않은 판을 책장에 꽂으면 틀고 있는 판의 재킷을 다시 세움
+	void RestoreJacket(const UChannelMaterialDefinition& Shelved);
+
+	//판 한 면의 먼지 (0~1)
+	float GetDust(const UChannelMaterialDefinition& Material, bool bBackSide) const;
+
+	void SetDust(const UChannelMaterialDefinition& Material, bool bBackSide, float Dust);
+
+	//이보다 먼지가 적으면 자는 동안에도 튀지 않는 깨끗한 면
+	float GetCleanDust() const;
+
+#if !UE_BUILD_SHIPPING
+	//튀고 있으면 멈추고, 아니면 튀게 함
+	void DebugToggleSkip();
+
+	//가진 판 모두의 양면 먼지를 바꿈
+	void DebugSetDust(float Dust);
+
+	//올린 판을 뒤집어 처음부터 재생
+	void DebugTurnOver();
+#endif
 #pragma endregion
 
 protected:
@@ -184,6 +222,25 @@ protected:
 	//조준하면 판을 고르는 화면을 여는 상자. 칸막이 전체를 덮음
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record|Shelf")
 	TObjectPtr<URecordShelfComponent> ShelfPick;
+
+	//재킷 받침대를 덮는 조준 상자
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<URecordStandComponent> StandPick;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
+	TObjectPtr<URecordMusicComponent> Music;
+
+	//튈 때 바늘을 옮기느라 누르고 있어야 하는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
+	float FixSkipHoldTime = 1.f;
+
+	//올린 판을 집을 때 누르고 있어야 하는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
+	float TakeOffHoldTime = 0.6f;
+
+	//잠들 때 음악이 잦아드는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
+	float SleepFadeTime = 1.5f;
 
 	//업그레이드 순서대로. 산 것 중 가장 뒤의 단계를 씀
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record")
@@ -267,6 +324,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<const URecordDefinition> ShownRecord;
 
+	bool bShownBackSide = false;
+
+	//지금 받침대에 보이는 재킷
+	UPROPERTY(Transient)
+	TObjectPtr<const URecordDefinition> ShownJacket;
+
+	//0은 받침대 위, 1은 치운 자리
+	float JacketAlpha = 0.f;
+
 	//채널 정의의 Materials와 같은 순서. 레코드가 아닌 항목은 nullptr
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ShelfJackets;
@@ -289,14 +355,8 @@ private:
 
 	ERecordSwapPhase SwapPhase = ERecordSwapPhase::None;
 
-	//0은 플래터와 받침대 위, 1은 치운 자리(떨어지는 중이면 매달린 자리)
+	//0은 플래터 위, 1은 치운 자리(떨어지는 중이면 매달린 자리)
 	float SwapAlpha = 0.f;
-
-	//앨범을 새로 넣어 재킷도 바꿔야 함
-	bool bJacketRequested = false;
-
-	//지금 판을 바꾸면서 재킷도 함께 바꾸는 중
-	bool bJacketMoves = false;
 
 	//같은 장르의 새 판으로 바꿀 때도 연출을 보여 주기 위한 요청
 	bool bSwapRequested = false;
@@ -331,7 +391,20 @@ private:
 	//화면 강제 값을 반영한 판
 	const URecordDefinition* FindWantedRecord() const;
 
+	//화면 강제 값을 반영한 받침대의 재킷
+	const URecordDefinition* FindWantedJacket() const;
+
+	//보이는 장르를 강제하지 않으면 nullptr
+	const URecordDefinition* FindForcedRecord() const;
+
 	void ApplyRecord(const URecordDefinition* Record);
+
+	void ApplyJacket(const URecordDefinition* Record);
+
+	//채널 정의에 레코드 규칙이 없으면 기본값
+	const URecordBehavior& GetRecordBehavior() const;
+
+	void TakeOffRecord(AStreamPlayerCharacter& Interactor);
 
 	//남은 재생 시간에 맞는 판의 순서
 	int32 GetWantedDiscIndex(float Gauge) const;
@@ -343,6 +416,13 @@ private:
 
 	void UpdateSwap(float DeltaSeconds);
 
+	void UpdateJacket(float DeltaSeconds);
+
+	//받침대의 재킷이 바뀌면 꺼내 둔 판의 재킷 유무도 바뀜
+	void RefreshItems();
+
+	void UpdateMusic();
+
 	//축에서 빠진 판이 치운 자리로 옮겨 간 비율
 	float GetDiscMove() const;
 
@@ -353,7 +433,7 @@ private:
 	//왼쪽 칸막이에 기대어 꽂은 재킷의 자리 (칸 가운데 기준). Order는 왼쪽부터 0
 	FTransform GetShelfJacketTransform(int32 Order) const;
 
-	//판과 재킷을 SwapAlpha에 맞는 자리에 둠
+	//판을 SwapAlpha에 맞는 자리에 둠
 	void PlaceSwapMeshes();
 
 	void PlaceMachineParts();

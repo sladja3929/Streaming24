@@ -1,11 +1,16 @@
 //Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Channel/Record/RecordStation.h"
+#include "Broadcast/BroadcastSimSubsystem.h"
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/DecorSlotComponent.h"
 #include "Channel/MaterialRefillComponent.h"
 #include "Channel/Record/RecordBehavior.h"
+#include "Channel/Record/RecordItem.h"
+#include "Channel/Record/RecordMusicComponent.h"
 #include "Channel/Record/RecordShelfComponent.h"
+#include "Channel/Record/RecordStandComponent.h"
+#include "Clock/GameClockSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -13,8 +18,11 @@
 #include "Data/RecordDefinition.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
+#include "Player/CarryComponent.h"
+#include "Player/StreamPlayerCharacter.h"
 #include "Progress/ChannelState.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/ShopItemDefinition.h"
@@ -122,6 +130,14 @@ ARecordStation::ARecordStation()
 	JacketMesh->SetupAttachment(StandMesh);
 	JacketMesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 
+	StandPick = CreateDefaultSubobject<URecordStandComponent>(TEXT("StandPick"));
+	StandPick->SetupAttachment(StandMesh);
+	StandPick->SetRelativeLocation(FVector(0., 2., 17.));
+	StandPick->SetBoxExtent(FVector(17., 8., 17.));
+
+	Music = CreateDefaultSubobject<URecordMusicComponent>(TEXT("Music"));
+	Music->SetupAttachment(SceneRoot);
+
 	ShelfRackMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShelfRackMesh"));
 	ShelfRackMesh->SetupAttachment(SceneRoot);
 	ShelfRackMesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
@@ -143,6 +159,7 @@ void ARecordStation::OnConstruction(const FTransform& Transform)
 	//에디터에서도 부품이 제자리에 보이게 함
 	PlaceMachineParts();
 	PlaceSwapMeshes();
+	JacketMesh->SetRelativeTransform(JacketOnStand);
 }
 
 void ARecordStation::BeginPlay()
@@ -275,6 +292,7 @@ void ARecordStation::Tick(float DeltaSeconds)
 	if (!GetChannelState())
 	{
 		bStarted = false;
+		Music->StopPlayback();
 		return;
 	}
 
@@ -291,8 +309,10 @@ void ARecordStation::Tick(float DeltaSeconds)
 	}
 
 	UpdateSwap(DeltaSeconds);
+	UpdateJacket(DeltaSeconds);
 	UpdateMachine(DeltaSeconds);
 	UpdateShelf();
+	UpdateMusic();
 
 	const FAccentLight& Light = GetMachine().Light;
 
@@ -309,10 +329,195 @@ void ARecordStation::Tick(float DeltaSeconds)
 void ARecordStation::OnMaterialUsed(const UChannelMaterialDefinition& Material)
 {
 	bSwapRequested = true;
-
-	//같은 판을 다시 틀 때는 재킷을 그대로 둠
-	bJacketRequested |= ShownRecord != &Material;
 }
+
+bool ARecordStation::UseMaterialItem(AChannelMaterialItem& Item)
+{
+	//올리고 나면 물체가 제거되므로 보이는 면을 먼저 기억
+	const ARecordItem* Record = Cast<ARecordItem>(&Item);
+	const bool bBackSide = Record && Record->IsBackSide();
+
+	if (!Super::UseMaterialItem(Item))
+	{
+		return false;
+	}
+
+	FindState()->Record.bBackSide = bBackSide;
+	return true;
+}
+
+FText ARecordStation::GetBareHandPrompt() const
+{
+	const FChannelState* State = GetChannelState();
+	const URecordDefinition* Record = State ? URecordBehavior::FindLoadedRecord(*Definition, *State) : nullptr;
+
+	if (!Record)
+	{
+		return FText::GetEmpty();
+	}
+
+	return State->Record.bSkipping ? NSLOCTEXT("RecordStation", "FixSkip", "바늘 옮기기") : FText::Format(NSLOCTEXT("RecordStation", "TakeOff", "{0} 집기"), Record->DisplayName);
+}
+
+float ARecordStation::GetBareHandHoldTime() const
+{
+	const FChannelState* State = GetChannelState();
+	return State && State->Record.bSkipping ? FixSkipHoldTime : TakeOffHoldTime;
+}
+
+void ARecordStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
+{
+	FChannelState* State = FindState();
+
+	if (!State)
+	{
+		return;
+	}
+
+	if (GetRecordBehavior().FixSkip(MakeContext(), *State))
+	{
+		//바늘을 들었다 놓는 모습
+		ArmLift = 1.f;
+		return;
+	}
+
+	TakeOffRecord(Interactor);
+}
+
+void ARecordStation::TakeOffRecord(AStreamPlayerCharacter& Interactor)
+{
+	FChannelState* State = FindState();
+	const URecordDefinition* Record = URecordBehavior::FindLoadedRecord(*Definition, *State);
+
+	if (!Record || !Record->ItemClass || Interactor.GetCarryComponent()->IsCarrying())
+	{
+		return;
+	}
+
+	const bool bBackSide = State->Record.bBackSide;
+
+	if (!GetRecordBehavior().TakeOffRecord(*State))
+	{
+		return;
+	}
+
+	AChannelMaterialItem* Item = TakeOutMaterial(*Record, DiscMesh->GetComponentTransform());
+
+	if (ARecordItem* RecordItem = Cast<ARecordItem>(Item))
+	{
+		RecordItem->SetBackSide(bBackSide);
+	}
+
+	//들지 못한 판은 책장에 꽂힌 것으로 봄
+	if (Item && !Interactor.GetCarryComponent()->PickUp(Item))
+	{
+		Item->Destroy();
+	}
+
+	//판은 이미 손에 있으므로 치우는 연출 없이 비움
+	ApplyRecord(nullptr);
+	bSwapRequested = false;
+	SwapPhase = ERecordSwapPhase::None;
+	SwapAlpha = 0.f;
+	SetDiscShadowMoving(false);
+	PlaceSwapMeshes();
+	RefreshBroadcastState();
+}
+
+bool ARecordStation::IsJacketOnStand(const UChannelMaterialDefinition& Material) const
+{
+	const FChannelState* State = GetChannelState();
+	return State && State->Record.JacketId == Material.MaterialId;
+}
+
+void ARecordStation::PlaceJacket(ARecordItem& Item)
+{
+	if (FChannelState* State = FindState())
+	{
+		State->Record.JacketId = Item.GetMaterial()->MaterialId;
+		RefreshItems();
+	}
+}
+
+void ARecordStation::RestoreJacket(const UChannelMaterialDefinition& Shelved)
+{
+	FChannelState* State = FindState();
+
+	if (State && !State->LoadedMaterialId.IsNone() && State->Record.JacketId == Shelved.MaterialId)
+	{
+		State->Record.JacketId = State->LoadedMaterialId;
+		RefreshItems();
+	}
+}
+
+float ARecordStation::GetDust(const UChannelMaterialDefinition& Material, bool bBackSide) const
+{
+	const FChannelState* State = GetChannelState();
+	return State ? State->Record.Dust.FindRef(Material.MaterialId).Get(bBackSide) : 0.f;
+}
+
+void ARecordStation::SetDust(const UChannelMaterialDefinition& Material, bool bBackSide, float Dust)
+{
+	if (FChannelState* State = FindState())
+	{
+		State->Record.Dust.FindOrAdd(Material.MaterialId).Get(bBackSide) = FMath::Clamp(Dust, 0.f, 1.f);
+	}
+}
+
+float ARecordStation::GetCleanDust() const
+{
+	const URecordBehavior& Behavior = GetRecordBehavior();
+	return Behavior.SleepCleanHours / FMath::Max(Behavior.DustHours, 0.1f);
+}
+
+const URecordBehavior& ARecordStation::GetRecordBehavior() const
+{
+	const URecordBehavior* Behavior = Cast<URecordBehavior>(&Definition->GetBehavior());
+	return Behavior ? *Behavior : *GetDefault<URecordBehavior>();
+}
+
+#if !UE_BUILD_SHIPPING
+void ARecordStation::DebugToggleSkip()
+{
+	FChannelState* State = FindState();
+
+	if (State && !GetRecordBehavior().FixSkip(MakeContext(), *State))
+	{
+		GetRecordBehavior().StartSkip(MakeContext(), *State);
+	}
+}
+
+void ARecordStation::DebugSetDust(float Dust)
+{
+	for (const UChannelMaterialDefinition* Material : Definition->Materials)
+	{
+		if (Material && GetTotalStock(*Material) > 0)
+		{
+			SetDust(*Material, false, Dust);
+			SetDust(*Material, true, Dust);
+		}
+	}
+
+	RefreshItems();
+}
+
+void ARecordStation::DebugTurnOver()
+{
+	const UChannelMaterialDefinition* Loaded = FindLoadedMaterial();
+	FChannelState* State = FindState();
+
+	if (!State || !Loaded)
+	{
+		return;
+	}
+
+	GetRecordBehavior().FixSkip(MakeContext(), *State);
+	State->Record.bBackSide = !State->Record.bBackSide;
+	State->Record.bAutoFlipped = false;
+	State->Gauges[PlayGaugeIndex] = 1.f;
+	RefreshBroadcastState();
+}
+#endif
 
 void ARecordStation::OnProgressLoaded()
 {
@@ -344,31 +549,33 @@ const URecordDefinition* ARecordStation::FindPlayingRecord() const
 	return URecordBehavior::FindLoadedRecord(*Definition, *State);
 }
 
-const URecordDefinition* ARecordStation::FindWantedRecord() const
+const URecordDefinition* ARecordStation::FindForcedRecord() const
 {
 	const int32 Override = CVarRecordGenreOverride.GetValueOnGameThread() - 1;
+	return Definition->Materials.IsValidIndex(Override) ? Cast<URecordDefinition>(Definition->Materials[Override]) : nullptr;
+}
 
-	if (Definition->Materials.IsValidIndex(Override))
-	{
-		if (const URecordDefinition* Record = Cast<URecordDefinition>(Definition->Materials[Override]))
-		{
-			return Record;
-		}
-	}
+const URecordDefinition* ARecordStation::FindWantedRecord() const
+{
+	const URecordDefinition* Forced = FindForcedRecord();
+	return Forced ? Forced : URecordBehavior::FindLoadedRecord(*Definition, *GetChannelState());
+}
 
-	return URecordBehavior::FindLoadedRecord(*Definition, *GetChannelState());
+const URecordDefinition* ARecordStation::FindWantedJacket() const
+{
+	const URecordDefinition* Forced = FindForcedRecord();
+	return Forced ? Forced : URecordBehavior::FindRecord(*Definition, GetChannelState()->Record.JacketId);
 }
 
 void ARecordStation::ApplyRecord(const URecordDefinition* Record)
 {
 	ShownRecord = Record;
+	bShownBackSide = GetChannelState()->Record.bBackSide;
 	DiscMesh->SetVisibility(Record != nullptr);
-	JacketMesh->SetVisibility(Record != nullptr);
 
 	if (Record)
 	{
 		DiscMesh->SetMaterial(LabelMaterialIndex, Record->LabelMaterial);
-		JacketMesh->SetMaterial(0, Record->JacketMaterial);
 	}
 
 	for (UStaticMeshComponent* Disc : StackDiscs)
@@ -382,6 +589,17 @@ void ARecordStation::ApplyRecord(const URecordDefinition* Record)
 	}
 }
 
+void ARecordStation::ApplyJacket(const URecordDefinition* Record)
+{
+	ShownJacket = Record;
+	JacketMesh->SetVisibility(Record != nullptr);
+
+	if (Record)
+	{
+		JacketMesh->SetMaterial(0, Record->JacketMaterial);
+	}
+}
+
 int32 ARecordStation::GetWantedDiscIndex(float Gauge) const
 {
 	const int32 Count = GetMachine().DiscCount;
@@ -391,7 +609,10 @@ int32 ARecordStation::GetWantedDiscIndex(float Gauge) const
 float ARecordStation::GetPlayYaw(float Gauge) const
 {
 	const FRecordMachine& Machine = GetMachine();
-	const float Played = FMath::Frac((1.f - Gauge) * Machine.DiscCount * Machine.RepeatCount);
+
+	//음악이 있으면 바늘이 곡과 함께 한 번만 안쪽까지 감
+	const bool bHasMusic = ShownRecord && ShownRecord->GetMusicLength(bShownBackSide) > 0.f;
+	const float Played = FMath::Frac((1.f - Gauge) * Machine.DiscCount * (bHasMusic ? 1 : Machine.RepeatCount));
 	return FMath::Lerp(Machine.ArmStartYaw, Machine.ArmEndYaw, Played);
 }
 
@@ -399,12 +620,12 @@ void ARecordStation::StartFromState()
 {
 	bStarted = true;
 	bSwapRequested = false;
-	bJacketRequested = false;
-	bJacketMoves = false;
 	SwapPhase = ERecordSwapPhase::None;
 	SwapAlpha = 0.f;
+	JacketAlpha = 0.f;
 	SetDiscShadowMoving(false);
 	ApplyRecord(FindWantedRecord());
+	ApplyJacket(FindWantedJacket());
 
 	const float Gauge = GetPlayGauge();
 	DiscIndex = GetWantedDiscIndex(Gauge);
@@ -419,8 +640,7 @@ void ARecordStation::StartFromState()
 void ARecordStation::UpdateSwap(float DeltaSeconds)
 {
 	const URecordDefinition* Wanted = FindWantedRecord();
-	bJacketRequested |= Wanted != ShownRecord;
-	bSwapRequested |= Wanted != ShownRecord;
+	bSwapRequested |= Wanted != ShownRecord || (Wanted && GetChannelState()->Record.bBackSide != bShownBackSide);
 
 	//매달린 다음 판은 플래터가 도는 채로 떨어지고, 그 밖에는 판을 치우고 새로 올림
 	const int32 WantedDisc = GetWantedDiscIndex(GetPlayGauge());
@@ -452,8 +672,9 @@ void ARecordStation::UpdateSwap(float DeltaSeconds)
 			return;
 		}
 
+		//빈 플래터에는 치울 판이 없으므로 바로 새 판을 올림
 		SwapPhase = ERecordSwapPhase::TakeOff;
-		bJacketMoves = bJacketRequested;
+		SwapAlpha = ShownRecord ? 0.f : 1.f;
 		SetDiscShadowMoving(true);
 		break;
 	case ERecordSwapPhase::TakeOff:
@@ -461,14 +682,8 @@ void ARecordStation::UpdateSwap(float DeltaSeconds)
 
 		if (SwapAlpha >= 1.f)
 		{
-			//판만 치우는 도중에 새 앨범이 들어왔으면 이번 판을 올린 뒤 재킷과 함께 다시 바꿈
-			if (bJacketMoves || !bJacketRequested)
-			{
-				bSwapRequested = false;
-				bJacketRequested = false;
-				ApplyRecord(Wanted);
-			}
-
+			bSwapRequested = false;
+			ApplyRecord(Wanted);
 			DiscIndex = WantedDisc;
 			SwapPhase = ERecordSwapPhase::PutOn;
 		}
@@ -497,6 +712,74 @@ void ARecordStation::UpdateSwap(float DeltaSeconds)
 	}
 
 	PlaceSwapMeshes();
+}
+
+void ARecordStation::UpdateJacket(float DeltaSeconds)
+{
+	const URecordDefinition* Wanted = FindWantedJacket();
+	const bool bChanging = Wanted != ShownJacket;
+
+	if (!bChanging && JacketAlpha <= 0.f)
+	{
+		return;
+	}
+
+	JacketAlpha = FMath::FInterpConstantTo(JacketAlpha, bChanging ? 1.f : 0.f, DeltaSeconds, 1.f / SwapTime);
+
+	//세워 둔 재킷이 없으면 치우는 연출 없이 바로 새 재킷을 가져옴
+	if (bChanging && (JacketAlpha >= 1.f || !ShownJacket))
+	{
+		JacketAlpha = 1.f;
+		ApplyJacket(Wanted);
+	}
+
+	FTransform Jacket = JacketOnStand;
+	Jacket.AddToTranslation(JacketSwapOffset * FMath::InterpEaseIn(0.f, 1.f, JacketAlpha, 2.f));
+	JacketMesh->SetRelativeTransform(Jacket);
+}
+
+void ARecordStation::RefreshItems()
+{
+	for (ARecordItem* Item : TActorRange<ARecordItem>(GetWorld()))
+	{
+		if (Item->GetStation() == this)
+		{
+			Item->RefreshLook();
+		}
+	}
+}
+
+void ARecordStation::UpdateMusic()
+{
+	const FChannelState& State = *GetChannelState();
+	const UGameClockSubsystem* Clock = GetWorld()->GetSubsystem<UGameClockSubsystem>();
+	const UBroadcastSimSubsystem* Broadcast = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
+
+	//자는 동안에는 시간이 빠르게 흘러 소리를 맞출 수 없음
+	if (Broadcast->IsAsleep())
+	{
+		Music->StopPlayback(SleepFadeTime);
+		return;
+	}
+
+	FRecordPlayback Playback;
+
+	//바꾸는 연출이 끝나 바늘이 내려간 뒤에 소리가 나야 함
+	if (SwapPhase == ERecordSwapPhase::None && !bSwapRequested)
+	{
+		Playback.Record = FindPlayingRecord();
+	}
+
+	if (Playback.Record)
+	{
+		Playback.bBackSide = State.Record.bBackSide;
+		Playback.Seconds = GetRecordBehavior().GetMusicSeconds(*Playback.Record, Playback.bBackSide, State.Gauges[PlayGaugeIndex]);
+		Playback.bSkipping = State.Record.bSkipping;
+		Playback.bPaused = Clock->IsClockPaused();
+		Playback.ClockSpeed = Clock->GetTimeScale();
+	}
+
+	Music->UpdatePlayback(Playback);
 }
 
 void ARecordStation::UpdateMachine(float DeltaSeconds)
@@ -547,7 +830,9 @@ void ARecordStation::UpdateShelf()
 			continue;
 		}
 
-		const int32 Stock = FMath::Min(GetAvailableStock(*Definition->Materials[Index]), MaxJacketsPerSlot);
+		//재킷이 받침대에 있으면 판이 책장에 있어도 꽂힌 재킷은 없음
+		const UChannelMaterialDefinition& Material = *Definition->Materials[Index];
+		const int32 Stock = FMath::Clamp(GetAvailableStock(Material) - (IsJacketOnStand(Material) ? 1 : 0), 0, MaxJacketsPerSlot);
 
 		if (Stock == ShownStocks[Index])
 		{
@@ -594,7 +879,7 @@ void ARecordStation::PlaceSwapMeshes()
 	const bool bDropping = SwapPhase == ERecordSwapPhase::Drop;
 	const float Carried = bDropping ? 0.f : SwapAlpha;
 
-	//판은 축에서 빠진 뒤에, 재킷은 처음부터 부드럽게 출발
+	//판은 축에서 빠진 뒤에 옮김
 	const FVector Carry = FVector(0.f, 0.f, Machine.DiscRise * FMath::SmoothStep(0.f, 0.35f, Carried)) + Machine.DiscAway.GetLocation() * GetDiscMove();
 	const auto GetStackLocation = [&Machine](int32 Index) { return Machine.DiscLocation + FVector(0.f, 0.f, DiscThickness * Index); };
 
@@ -620,16 +905,6 @@ void ARecordStation::PlaceSwapMeshes()
 			StackDiscs[Index]->SetRelativeLocation((bPlayed ? GetStackLocation(Index) : Machine.WaitingDiscs[Index]) + Carry);
 		}
 	}
-
-	FTransform Jacket = JacketOnStand;
-
-	//이어 트는 판은 같은 앨범이므로 판을 바꿔 끼워도 재킷은 그대로 둠
-	if (bJacketMoves)
-	{
-		Jacket.AddToTranslation(JacketSwapOffset * FMath::InterpEaseIn(0.f, 1.f, Carried, 2.f));
-	}
-
-	JacketMesh->SetRelativeTransform(Jacket);
 }
 
 void ARecordStation::PlaceMachineParts()

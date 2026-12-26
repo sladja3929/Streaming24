@@ -37,5 +37,8 @@ private:
 #pragma region "Private Functions"
 	void HandleGoalReached();
 	void DrawPrompt(const FText& Text, float CenterX, float Y);
+
+	//Progress는 0~1
+	void DrawProgressBar(float Progress, float CenterX, float Y);
 #pragma endregion
 };

@@ -6,6 +6,7 @@
 #include "Broadcast/BroadcastSimSubsystem.h"
 #include "Broadcast/ClipEvents.h"
 #include "Channel/ChannelStation.h"
+#include "Channel/Record/RecordStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -223,6 +224,30 @@ namespace StreamDebugCommands
 		Ar.Log(Station->Refill(0, static_cast<float>(Percent / 100.0)) ? TEXT("보충 완료") : TEXT("보충할 수 없음"));
 	}
 
+	static void RecordDeck(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>(World, Ar);
+		ARecordStation* Station = Simulation && Args.Num() >= 2 ? Cast<ARecordStation>(Simulation->FindStation(FName(*Args[0]))) : nullptr;
+		double Percent = 0.0;
+
+		if (Station && Args[1].Equals(TEXT("Skip"), ESearchCase::IgnoreCase))
+		{
+			Station->DebugToggleSkip();
+		}
+		else if (Station && Args[1].Equals(TEXT("TurnOver"), ESearchCase::IgnoreCase))
+		{
+			Station->DebugTurnOver();
+		}
+		else if (Station && Args.Num() == 3 && Args[1].Equals(TEXT("Dust"), ESearchCase::IgnoreCase) && LexTryParseString(Percent, *Args[2]))
+		{
+			Station->DebugSetDust(static_cast<float>(Percent / 100.0));
+		}
+		else
+		{
+			Ar.Log(TEXT("사용법: Stream.RecordDeck <레코드판 채널 ID> <Skip|TurnOver|Dust 퍼센트>"));
+		}
+	}
+
 	static void ForceClipEvent(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>(World, Ar);
@@ -366,6 +391,7 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SeasonCommand(TEXT("Stream.Season"), TEXT("계절 강제: <Spring|Summer|Autumn|Winter|Auto>"), FCommandDelegate::CreateStatic(&ForceSeason));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RefillCommand(TEXT("Stream.Refill"), TEXT("첫 게이지 보충: <채널 ID> [퍼센트]"), FCommandDelegate::CreateStatic(&Refill));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RecordDeckCommand(TEXT("Stream.RecordDeck"), TEXT("레코드판 튐·뒤집기·먼지: <채널 ID> <Skip|TurnOver|Dust 퍼센트>"), FCommandDelegate::CreateStatic(&RecordDeck));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipEventCommand(TEXT("Stream.ClipEvent"), TEXT("클립 이벤트 강제 발생: <채널 ID> [이벤트 ID]"), FCommandDelegate::CreateStatic(&ForceClipEvent));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipCommand(TEXT("Stream.Clip"), TEXT("진행 중인 이벤트를 클립으로 저장: <채널 ID>"), FCommandDelegate::CreateStatic(&SaveClip));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice BuyCommand(TEXT("Stream.Buy"), TEXT("상점 항목 구매: <항목 ID>"), FCommandDelegate::CreateStatic(&Buy));

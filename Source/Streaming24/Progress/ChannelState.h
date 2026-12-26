@@ -40,6 +40,65 @@ struct FActiveClipEvent
 	bool IsActive() const { return !EventId.IsNone(); }
 };
 
+//판 한 장의 먼지. 면마다 따로 쌓임
+USTRUCT(BlueprintType)
+struct FRecordDust
+{
+	GENERATED_BODY()
+
+	//0은 방금 닦은 상태, 1은 가장 더러운 상태
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	float Front = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	float Back = 0.f;
+
+	float& Get(bool bBackSide) { return bBackSide ? Back : Front; }
+	float Get(bool bBackSide) const { return bBackSide ? Back : Front; }
+};
+
+//레코드판 채널에만 있는 상태. 규칙은 URecordBehavior가 담당
+USTRUCT(BlueprintType)
+struct FRecordDeckState
+{
+	GENERATED_BODY()
+
+	//판을 집어 가서 기계가 비어 있음. 이때 LoadedMaterialId는 None
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bEmpty = false;
+
+	//기계가 비어 있던 시간 (게임 분)
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	int32 EmptyMinutes = 0;
+
+	//올린 판의 뒷면이 위를 보는지 여부
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bBackSide = false;
+
+	//판을 올린 뒤 기계가 한 번 뒤집었는지 여부. 양면을 다 틀면 멈춤
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bAutoFlipped = false;
+
+	//받침대에 세운 재킷의 MaterialId
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	FName JacketId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	bool bSkipping = false;
+
+	//튀기 시작한 뒤 흐른 시간 (게임 분)
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	int32 SkipMinutes = 0;
+
+	//이 시각 전에는 튀지 않음 (1일차 0시부터 누적한 게임 분)
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	int32 NextSkipMinutes = 0;
+
+	//MaterialId별 먼지. 없으면 깨끗한 판
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	TMap<FName, FRecordDust> Dust;
+};
+
 //개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation과 ClipEvents가 담당
 USTRUCT(BlueprintType)
 struct FChannelState
@@ -95,4 +154,8 @@ struct FChannelState
 	//클립이 늘린 유입. 시간이 지나며 0으로 줄어듦
 	UPROPERTY(BlueprintReadOnly, Category = "Clip")
 	double ClipInflow = 0.0;
+
+	//레코드판 채널이 아니면 기본값
+	UPROPERTY(BlueprintReadOnly, Category = "Record")
+	FRecordDeckState Record;
 };

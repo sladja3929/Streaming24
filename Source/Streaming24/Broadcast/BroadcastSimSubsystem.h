@@ -44,6 +44,11 @@ public:
 	//현재 시각·기후·업그레이드를 담은 계산 조건. Definition보다 오래 보관 금지
 	FChannelContext MakeContext(const UChannelDefinition& Definition) const;
 
+	//잠든 시각을 채널 규칙에 알림. 깨어나면 INDEX_NONE
+	void SetSleepStart(int32 TotalMinutes) { SleepStartMinutes = TotalMinutes; }
+
+	bool IsAsleep() const { return SleepStartMinutes != INDEX_NONE; }
+
 	//등록된 채널의 현재 목표 시청자
 	TOptional<FViewerTarget> GetViewerTarget(FName ChannelId) const;
 
@@ -75,6 +80,8 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AChannelStation>> Stations;
+
+	int32 SleepStartMinutes = INDEX_NONE;
 #pragma endregion
 
 #pragma region "Private Functions"

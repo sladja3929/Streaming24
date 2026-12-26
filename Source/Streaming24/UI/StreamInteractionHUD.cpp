@@ -7,6 +7,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Interaction/InteractionComponent.h"
+#include "Interaction/StreamCarryableItem.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
 #include "Player/StreamPlayerController.h"
@@ -62,6 +63,21 @@ void AStreamInteractionHUD::DrawHUD()
 		return;
 	}
 
+	const AStreamCarryableItem* Carried = Player->GetCarryComponent()->GetCarriedItem();
+
+	if (Carried)
+	{
+		const float HintY = Canvas->ClipY * 0.88f;
+		DrawPrompt(Carried->GetHeldHint(), Canvas->ClipX * 0.5f, HintY);
+
+		if (Player->IsUsingItem())
+		{
+			//쓰는 동안에는 시점이 고정되어 조준점과 상호작용 문구가 필요 없음
+			DrawProgressBar(Carried->GetUseProgress(), Canvas->ClipX * 0.5f, HintY + 32.f);
+			return;
+		}
+	}
+
 	const UInteractionComponent* Interaction = Player->GetInteractionComponent();
 	const bool bHasTarget = Interaction->GetFocusedTarget() != nullptr;
 	const float CenterX = Canvas->ClipX * 0.5f;
@@ -77,10 +93,11 @@ void AStreamInteractionHUD::DrawHUD()
 
 	if (bHasTarget)
 	{
-		const FText Format = Interaction->GetFocusedHoldTime() > 0.f ? LOCTEXT("Hold", "[E] 꾹 눌러 {0}") : LOCTEXT("Press", "[E] {0}");
+		const float HoldTime = Interaction->GetFocusedHoldTime();
+		const FText Format = HoldTime > 0.f ? LOCTEXT("Hold", "[E] 꾹 눌러 {0}") : HoldTime < 0.f ? INVTEXT("{0}") : LOCTEXT("Press", "[E] {0}");
 		DrawPrompt(FText::Format(Format, Interaction->GetFocusedPrompt()), CenterX, PromptY);
 	}
-	else if (Player->GetCarryComponent()->IsCarrying())
+	else if (Carried)
 	{
 		const FText Prompt = Player->GetCarryComponent()->CanPutDown() ? LOCTEXT("PutDown", "[E] 내려놓기") : LOCTEXT("CannotPutDown", "여기에는 놓을 수 없음");
 		DrawPrompt(Prompt, CenterX, PromptY);
@@ -90,10 +107,15 @@ void AStreamInteractionHUD::DrawHUD()
 
 	if (HoldProgress > 0.f)
 	{
-		constexpr float BarWidth = 160.f;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), CenterX - BarWidth * 0.5f, PromptY + 32.f, BarWidth, 8.f);
-		DrawRect(FLinearColor(1.f, 0.75f, 0.1f), CenterX - BarWidth * 0.5f, PromptY + 32.f, BarWidth * HoldProgress, 8.f);
+		DrawProgressBar(HoldProgress, CenterX, PromptY + 32.f);
 	}
+}
+
+void AStreamInteractionHUD::DrawProgressBar(float Progress, float CenterX, float Y)
+{
+	constexpr float BarWidth = 160.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), CenterX - BarWidth * 0.5f, Y, BarWidth, 8.f);
+	DrawRect(FLinearColor(1.f, 0.75f, 0.1f), CenterX - BarWidth * 0.5f, Y, BarWidth * Progress, 8.f);
 }
 
 void AStreamInteractionHUD::DrawPrompt(const FText& Text, float CenterX, float Y)

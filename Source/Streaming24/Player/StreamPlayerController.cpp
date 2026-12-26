@@ -36,9 +36,10 @@ UStreamScreenWidget* AStreamPlayerController::OpenScreen(TSubclassOf<UStreamScre
 	//화면이 열린 동안에는 키를 떼는 입력이 게임에 오지 않으므로 누르던 상태를 미리 정리
 	FlushPressedKeys();
 
-	if (const AStreamPlayerCharacter* StreamCharacter = GetPawn<AStreamPlayerCharacter>())
+	if (AStreamPlayerCharacter* StreamCharacter = GetPawn<AStreamPlayerCharacter>())
 	{
 		StreamCharacter->GetInteractionComponent()->EndInteract();
+		StreamCharacter->StopUsingItem();
 	}
 
 	FInputModeUIOnly InputMode;

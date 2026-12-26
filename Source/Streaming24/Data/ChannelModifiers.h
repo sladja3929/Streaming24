@@ -32,6 +32,14 @@ struct STREAMING24_API FChannelModifiers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
 	FDayPhaseMultipliers PhaseMultipliers;
 
+	//레코드판이 튈 확률 배율
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record", meta = (ClampMin = "0"))
+	float SkipChanceMultiplier = 1.f;
+
+	//레코드판의 한 면이 끝나면 기계가 반대 면으로 뒤집음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record")
+	bool bAutoFlip = false;
+
 	//배율은 곱하고 유입은 더함
 	void Combine(const FChannelModifiers& Other)
 	{
@@ -40,5 +48,7 @@ struct STREAMING24_API FChannelModifiers
 		ViewerMultiplier *= Other.ViewerMultiplier;
 		BaseInflowBonus += Other.BaseInflowBonus;
 		PhaseMultipliers.Combine(Other.PhaseMultipliers);
+		SkipChanceMultiplier *= Other.SkipChanceMultiplier;
+		bAutoFlip |= Other.bAutoFlip;
 	}
 };

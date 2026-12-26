@@ -25,26 +25,30 @@ UMaterialRefillComponent::UMaterialRefillComponent()
 bool UMaterialRefillComponent::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	//지금 보충할 수 없어도 이유를 프롬프트로 보여 주기 위해 대상에서 제외하지 않음
-	return GetUsableMaterial(Interactor) != nullptr;
+	return GetUsableItem(Interactor) || CanUseBareHand(Interactor);
 }
 
 FText UMaterialRefillComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const UChannelMaterialDefinition* Material = GetUsableMaterial(Interactor);
-
-	if (!Material)
+	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
 	{
-		return FText::GetEmpty();
+		const UChannelMaterialDefinition& Material = *Item->GetMaterial();
+		return FText::Format(GetStation()->CanUseMaterial(Material) ? Material.UsePrompt : Material.BlockedPrompt, Material.DisplayName);
 	}
 
-	const FText& Prompt = GetUsableItem(Interactor) ? Material->UsePrompt : Material->ReusePrompt;
-	return FText::Format(GetStation()->CanUseMaterial(*Material) ? Prompt : Material->BlockedPrompt, Material->DisplayName);
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandPrompt() : FText::GetEmpty();
 }
 
 float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const UChannelMaterialDefinition* Material = GetUsableMaterial(Interactor);
-	return Material ? GetStation()->GetRefillHoldTime(*Material) : 0.f;
+	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
+	{
+		//막힌 동안에는 누르라는 안내 없이 이유만 표시
+		const UChannelMaterialDefinition& Material = *Item->GetMaterial();
+		return GetStation()->CanUseMaterial(Material) ? GetStation()->GetRefillHoldTime(Material) : -1.f;
+	}
+
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandHoldTime() : 0.f;
 }
 
 void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
@@ -53,9 +57,9 @@ void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* I
 	{
 		GetStation()->UseMaterialItem(*Item);
 	}
-	else if (GetUsableMaterial(Interactor))
+	else if (CanUseBareHand(Interactor))
 	{
-		GetStation()->ReuseLoadedMaterial();
+		GetStation()->InteractBareHand(*Interactor);
 	}
 }
 
@@ -70,13 +74,8 @@ AChannelMaterialItem* UMaterialRefillComponent::GetUsableItem(const AStreamPlaye
 	return Item && Item->GetMaterial() && Item->GetStation() && Item->GetStation() == GetStation() ? Item : nullptr;
 }
 
-const UChannelMaterialDefinition* UMaterialRefillComponent::GetUsableMaterial(const AStreamPlayerCharacter* Interactor) const
+bool UMaterialRefillComponent::CanUseBareHand(const AStreamPlayerCharacter* Interactor) const
 {
-	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
-	{
-		return Item->GetMaterial();
-	}
-
 	const AChannelStation* Station = GetStation();
-	return Station && Interactor && !Interactor->GetCarryComponent()->IsCarrying() ? Station->FindLoadedMaterial() : nullptr;
+	return Station && Interactor && !Interactor->GetCarryComponent()->IsCarrying() && !Station->GetBareHandPrompt().IsEmpty();
 }

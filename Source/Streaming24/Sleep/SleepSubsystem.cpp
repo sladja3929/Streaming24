@@ -102,6 +102,7 @@ bool USleepSubsystem::StartSleep()
 	PendingMinutes = 0.f;
 	bClockWasPaused = Clock->IsClockPaused();
 	Clock->SetClockPaused(true);
+	Simulation->SetSleepStart(Clock->GetTotalMinutes());
 	Recorder.Begin(Clock->GetTotalMinutes(), Weather->GetWeather(), Progress->GetChannels());
 
 	DEBUG_LOG(TEXT("수면 시작: %d일차 %02d:%02d, 깨어 있던 시간 %.1f"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), GetAwakeHours());
@@ -131,6 +132,7 @@ void USleepSubsystem::AdvanceSleep(float DeltaTime)
 void USleepSubsystem::WakeUp()
 {
 	State = ESleepState::Report;
+	Simulation->SetSleepStart(INDEX_NONE);
 	Report = Recorder.Finish(Progress->GetChannels());
 	Progress->SetWakeMinutes(Clock->GetTotalMinutes());
 	Report.bSaved = Progress->SaveProgress();
@@ -150,6 +152,7 @@ void USleepSubsystem::DismissReport()
 void USleepSubsystem::EndSleep()
 {
 	State = ESleepState::Awake;
+	Simulation->SetSleepStart(INDEX_NONE);
 	Clock->SetClockPaused(bClockWasPaused);
 	OnSleepEnded.Broadcast();
 }

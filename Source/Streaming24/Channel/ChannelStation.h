@@ -7,11 +7,13 @@
 #include "ChannelStation.generated.h"
 
 class AChannelMaterialItem;
+class AStreamPlayerCharacter;
 class UBroadcastCameraComponent;
 class UBroadcastSimSubsystem;
 class UChannelDefinition;
 class UChannelMaterialDefinition;
 class UStreamProgressSubsystem;
+struct FChannelContext;
 struct FChannelState;
 
 //월드에 놓인 채널 공간 1곳. 채널 상태를 바꾸는 입구이며, 상태 값은 UStreamProgressSubsystem에만 보관
@@ -80,10 +82,14 @@ public:
 	float GetRefillHoldTime(const UChannelMaterialDefinition& Material) const;
 
 	//재료를 채널에 쓰고 물체를 제거. 받아들이지 않으면 그대로 두고 false 반환
-	bool UseMaterialItem(AChannelMaterialItem& Item);
+	virtual bool UseMaterialItem(AChannelMaterialItem& Item);
 
-	//채널에 놓여 있는 재료를 다시 씀. 없거나 받아들이지 않으면 false 반환
-	bool ReuseLoadedMaterial();
+	//빈손으로 보충 지점을 조준했을 때 할 수 있는 일의 문구. 비어 있으면 할 일이 없음
+	virtual FText GetBareHandPrompt() const { return FText::GetEmpty(); }
+
+	virtual float GetBareHandHoldTime() const { return 0.f; }
+
+	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) {}
 #pragma endregion
 
 protected:
@@ -111,6 +117,15 @@ protected:
 
 	//개설되지 않았으면 nullptr. 포인터는 보관하지 않고 쓸 때마다 다시 얻음
 	const FChannelState* GetChannelState() const { return FindState(); }
+
+	//채널별 조작이 상태를 바꿀 때 사용. 개설되지 않았으면 nullptr
+	FChannelState* FindState() const;
+
+	//개설된 뒤에만 호출
+	FChannelContext MakeContext() const;
+
+	//상태를 바꾼 뒤 다음 스텝을 기다리지 않고 방송 상태에 반영
+	void RefreshBroadcastState() const;
 
 	//BeginPlay 전에는 nullptr
 	UStreamProgressSubsystem* GetProgress() const { return Progress; }
@@ -144,9 +159,6 @@ private:
 
 	//재고가 있고 채널 규칙이 받아들이면 쓰고 true 반환
 	bool UseMaterial(const UChannelMaterialDefinition& Material);
-
-	//개설되지 않았으면 nullptr
-	FChannelState* FindState() const;
 
 	void DestroyClipActor();
 #pragma endregion

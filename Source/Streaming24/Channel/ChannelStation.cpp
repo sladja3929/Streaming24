@@ -276,12 +276,6 @@ bool AChannelStation::UseMaterialItem(AChannelMaterialItem& Item)
 	return true;
 }
 
-bool AChannelStation::ReuseLoadedMaterial()
-{
-	const UChannelMaterialDefinition* Material = FindLoadedMaterial();
-	return Material && UseMaterial(*Material);
-}
-
 bool AChannelStation::UseMaterial(const UChannelMaterialDefinition& Material)
 {
 	FChannelState* State = FindState();
@@ -337,6 +331,19 @@ void AChannelStation::DiscardTakenMaterials()
 FChannelState* AChannelStation::FindState() const
 {
 	return bRegistered ? Progress->FindChannel(Definition->ChannelId) : nullptr;
+}
+
+FChannelContext AChannelStation::MakeContext() const
+{
+	return Simulation->MakeContext(*Definition);
+}
+
+void AChannelStation::RefreshBroadcastState() const
+{
+	if (FChannelState* State = FindState())
+	{
+		BroadcastSimulation::RefreshBroadcastState(MakeContext(), *State);
+	}
 }
 
 void AChannelStation::EndPlay(const EEndPlayReason::Type EndPlayReason)

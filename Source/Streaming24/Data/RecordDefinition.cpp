@@ -1,6 +1,8 @@
 //Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Data/RecordDefinition.h"
+#include "Misc/DataValidation.h"
+#include "Sound/SoundWave.h"
 #include "Weather/StreamWeather.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -45,5 +47,38 @@ FText URecordDefinition::GetFitText() const
 
 	return FText::Join(INVTEXT(", "), Names);
 }
+
+float URecordDefinition::GetMusicLength(bool bBackSide) const
+{
+	float Seconds = 0.f;
+
+	for (const USoundWave* Track : GetTracks(bBackSide))
+	{
+		Seconds += Track ? Track->Duration : 0.f;
+	}
+
+	return Seconds;
+}
+
+#if WITH_EDITOR
+EDataValidationResult URecordDefinition::IsDataValid(FDataValidationContext& Context) const
+{
+	EDataValidationResult Result = Super::IsDataValid(Context);
+
+	for (const bool bBackSide : { false, true })
+	{
+		for (const USoundWave* Track : GetTracks(bBackSide))
+		{
+			if (!Track || Track->bLooping)
+			{
+				Context.AddError(FText::FromString(TEXT("곡 목록에 빈 항목이나 반복 재생으로 설정된 곡이 있음")));
+				Result = EDataValidationResult::Invalid;
+			}
+		}
+	}
+
+	return Result;
+}
+#endif
 
 #undef LOCTEXT_NAMESPACE

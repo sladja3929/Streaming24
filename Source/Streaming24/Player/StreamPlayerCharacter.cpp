@@ -15,6 +15,7 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Interaction/InteractionComponent.h"
+#include "Interaction/StreamCarryableItem.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerController.h"
 #include "Sleep/SleepSubsystem.h"
@@ -141,6 +142,18 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 	{
 		EnhancedInput->BindAction(PipSelectAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::SelectPipView);
 	}
+
+	if (TurnOverAction)
+	{
+		EnhancedInput->BindAction(TurnOverAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::TurnOverItem);
+	}
+
+	if (UseItemAction)
+	{
+		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::UseItemPressed);
+		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Completed, this, &AStreamPlayerCharacter::StopUsingItem);
+		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Canceled, this, &AStreamPlayerCharacter::StopUsingItem);
+	}
 }
 
 FVector AStreamPlayerCharacter::GetPawnViewLocation() const
@@ -162,12 +175,51 @@ void AStreamPlayerCharacter::Look(const FInputActionValue& Value)
 	//당겨 볼수록 화면이 크게 움직이므로 배율만큼 느리게 회전
 	const FVector2D Input = Value.Get<FVector2D>() / CurrentZoom;
 
+	if (AStreamCarryableItem* Item = UsedItem.Get())
+	{
+		//시점 입력의 Y는 아래쪽이 양수
+		Item->MoveUse(FVector2D(Input.X, -Input.Y));
+		return;
+	}
+
 	AddControllerYawInput(Input.X);
 	AddControllerPitchInput(Input.Y);
 }
 
+void AStreamPlayerCharacter::TurnOverItem()
+{
+	if (AStreamCarryableItem* Item = CarryComponent->GetCarriedItem())
+	{
+		StopUsingItem();
+		Item->TurnOver();
+	}
+}
+
+void AStreamPlayerCharacter::UseItemPressed()
+{
+	AStreamCarryableItem* Item = CarryComponent->GetCarriedItem();
+
+	if (Item && !IsUsingItem() && Item->BeginUse())
+	{
+		UsedItem = Item;
+		InteractionComponent->EndInteract();
+	}
+}
+
+void AStreamPlayerCharacter::StopUsingItem()
+{
+	if (AStreamCarryableItem* Item = UsedItem.Get())
+	{
+		Item->EndUse();
+	}
+
+	UsedItem.Reset();
+}
+
 void AStreamPlayerCharacter::InteractPressed()
 {
+	StopUsingItem();
+
 	//바라보는 대상이 없을 때만 들고 있는 물체를 내려놓음
 	if (!InteractionComponent->BeginInteract())
 	{
@@ -271,6 +323,8 @@ void AStreamPlayerCharacter::HandleSleepStarted()
 	{
 		return;
 	}
+
+	StopUsingItem();
 
 	//PC를 쓰다가 상한을 넘기면 PC 화면을 닫고 잠듦
 	PlayerController->CloseScreen();

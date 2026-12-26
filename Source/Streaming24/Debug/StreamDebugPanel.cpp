@@ -162,6 +162,9 @@ namespace
 		void ToggleBroadcasting(FName ChannelId) const;
 		void SetAllBroadcasting(bool bOn) const;
 		void ForceClipEvent(FName ChannelId, FName EventId) const;
+
+		//없으면 nullptr
+		ARecordStation* FindRecordStation(FName ChannelId) const;
 		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
 		void ToggleDecor(const UDecorShopItem* Decor) const;
 		void SetQuality(int32 Level) const;
@@ -486,6 +489,30 @@ namespace
 				++MachineStage;
 			}
 
+			const auto AddRecordButton = [this, ChannelId = Definition.ChannelId](const TSharedRef<SWrapBox>& Buttons, const FText& Label, TFunction<void(ARecordStation&)> Action)
+			{
+				AddButton(Buttons, Label, [this, ChannelId, Action]()
+				{
+					if (ARecordStation* Record = FindRecordStation(ChannelId))
+					{
+						Action(*Record);
+					}
+				});
+			};
+
+			const TSharedRef<SWrapBox> DeckButtons = MakeButtonBox();
+			AddRecordButton(DeckButtons, INVTEXT("튐 시작·멈춤"), [](ARecordStation& Record) { Record.DebugToggleSkip(); });
+			AddRecordButton(DeckButtons, INVTEXT("면 뒤집기"), [](ARecordStation& Record) { Record.DebugTurnOver(); });
+
+			const TSharedRef<SWrapBox> DustButtons = MakeButtonBox();
+
+			for (const int32 Percent : { 0, 50, 100 })
+			{
+				AddRecordButton(DustButtons, FText::FromString(FString::Printf(TEXT("%d%%"), Percent)), [Percent](ARecordStation& Record) { Record.DebugSetDust(Percent / 100.f); });
+			}
+
+			AddRow(Rows, INVTEXT("재생 상태"), DeckButtons);
+			AddRow(Rows, INVTEXT("판 먼지"), DustButtons);
 			AddRow(Rows, INVTEXT("기계 모습"), MachineButtons);
 			AddRow(Rows, INVTEXT("재생 모습"), MakeConsoleSlider(RecordGaugeOverrideName));
 			AddRow(Rows, INVTEXT("판 모습"), GenreButtons);
@@ -881,6 +908,12 @@ namespace
 				Station->SetBroadcasting(bOn);
 			}
 		}
+	}
+
+	ARecordStation* SStreamDebugPanel::FindRecordStation(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+		return Simulation ? Cast<ARecordStation>(Simulation->FindStation(ChannelId)) : nullptr;
 	}
 
 	void SStreamDebugPanel::ForceClipEvent(FName ChannelId, FName EventId) const

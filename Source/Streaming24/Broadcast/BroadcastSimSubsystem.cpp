@@ -77,7 +77,8 @@ AChannelStation* UBroadcastSimSubsystem::FindStation(FName ChannelId) const
 
 FChannelContext UBroadcastSimSubsystem::MakeContext(const UChannelDefinition& Definition) const
 {
-	return FChannelContext{ Definition, Clock->GetPhaseWeights(), Weather->GetWeather(), Shop->GetModifiers(Definition.ChannelId), Weather->GetSeason(), Clock->GetPhase(), Clock->GetTotalMinutes() };
+	return FChannelContext{ Definition, Clock->GetPhaseWeights(), Weather->GetWeather(), Shop->GetModifiers(Definition.ChannelId), Weather->GetSeason(), Clock->GetPhase(), Clock->GetTotalMinutes(),
+		Progress->GetWeatherSeed(), SleepStartMinutes, Clock->GetTuning().RealSecondsPerGameHour };
 }
 
 TOptional<FViewerTarget> UBroadcastSimSubsystem::GetViewerTarget(FName ChannelId) const

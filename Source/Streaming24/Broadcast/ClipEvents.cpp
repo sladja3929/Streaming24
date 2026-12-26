@@ -2,10 +2,10 @@
 
 #include "Broadcast/ClipEvents.h"
 #include "Broadcast/BroadcastSimulation.h"
+#include "Broadcast/StreamRoll.h"
 #include "Channel/ChannelBehavior.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/ClipEventDefinition.h"
-#include "Misc/Crc.h"
 #include "Progress/ChannelState.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -25,26 +25,6 @@ namespace
 
 	//이보다 작은 보너스는 시청자 수에 드러나지 않으므로 0으로 정리
 	constexpr double MinClipInflow = 0.01;
-
-	//이웃한 입력도 서로 무관한 값이 되도록 비트를 섞음 (MurmurHash3 finalizer)
-	uint32 MixBits(uint32 Value)
-	{
-		Value ^= Value >> 16;
-		Value *= 0x85ebca6b;
-		Value ^= Value >> 13;
-		Value *= 0xc2b2ae35;
-		Value ^= Value >> 16;
-		return Value;
-	}
-
-	//0 이상 1 미만. FName 해시는 실행마다 달라지므로 채널은 글자로 구분하고, FName처럼 대소문자는 무시
-	float MakeRoll(int32 Seed, FName ChannelId, int32 TotalMinutes, uint32 Salt)
-	{
-		const uint32 Channel = FCrc::StrCrc32(*ChannelId.ToString().ToLower());
-		//용도를 시각과 바로 XOR하면 가까운 시각의 다른 용도와 값이 겹치므로 따로 섞음
-		const uint32 Hash = MixBits(static_cast<uint32>(Seed) ^ MixBits(Channel ^ MixBits(Salt ^ MixBits(static_cast<uint32>(TotalMinutes)))));
-		return static_cast<float>(Hash >> 8) / static_cast<float>(1 << 24);
-	}
 
 	template <typename ValueType>
 	bool AllowsValue(const TArray<ValueType>& Allowed, ValueType Value)
@@ -145,12 +125,12 @@ void ClipEvents::AdvanceMinute(const FChannelContext& Context, const FClipTuning
 		return;
 	}
 
-	if (MakeRoll(Seed, Definition.ChannelId, Context.TotalMinutes, StartSalt) >= GetStartChance(Definition.ClipEventsPerDay, Tuning.MinGapHours))
+	if (StreamRoll::Make(Seed, Definition.ChannelId, Context.TotalMinutes, StartSalt) >= GetStartChance(Definition.ClipEventsPerDay, Tuning.MinGapHours))
 	{
 		return;
 	}
 
-	if (const FClipEventDefinition* Event = Pick(Context, State, MakeRoll(Seed, Definition.ChannelId, Context.TotalMinutes, PickSalt)))
+	if (const FClipEventDefinition* Event = Pick(Context, State, StreamRoll::Make(Seed, Definition.ChannelId, Context.TotalMinutes, PickSalt)))
 	{
 		Start(*Event, Tuning, Context.TotalMinutes, State);
 	}

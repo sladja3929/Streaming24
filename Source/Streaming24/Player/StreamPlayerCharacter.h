@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "StreamPlayerCharacter.generated.h"
 
+class AStreamCarryableItem;
 class UCameraComponent;
 class UCarryComponent;
 class UDrowsinessWidget;
@@ -39,6 +40,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Player")
 	UCarryComponent* GetCarryComponent() const { return CarryComponent; }
+
+	//든 물체를 쓰는 중이면 멈추고 시점 고정을 풂
+	void StopUsingItem();
+
+	//든 물체를 쓰는 중이라 시점이 고정되어 있는지 여부
+	bool IsUsingItem() const { return UsedItem.IsValid(); }
 #pragma endregion
 
 protected:
@@ -96,6 +103,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> PipSelectAction;
 
+	//든 물체를 뒤집기 (레코드판의 앞면과 뒷면)
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> TurnOverAction;
+
+	//누르고 있는 동안 든 물체를 쓰기 (레코드판 닦기)
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> UseItemAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UPipHandheldWidget> PipHandheldClass;
 
@@ -128,6 +143,9 @@ private:
 	//자는 동안에만 있음
 	UPROPERTY(Transient)
 	TObjectPtr<UStreamScreenWidget> SleepScreen;
+
+	//지금 쓰고 있는 든 물체. 쓰는 도중 제거될 수 있음
+	TWeakObjectPtr<AStreamCarryableItem> UsedItem;
 #pragma endregion
 
 #pragma region "Private Functions"
@@ -139,6 +157,8 @@ private:
 	void SavePipClip();
 	void HandleWheel(const FInputActionValue& Value);
 	void SelectPipView();
+	void TurnOverItem();
+	void UseItemPressed();
 
 	//배율이 목표에 닿을 때까지만 틱을 켬
 	void SetTargetZoom(float Zoom);

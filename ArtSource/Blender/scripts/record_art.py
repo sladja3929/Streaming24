@@ -6,7 +6,7 @@
 
 산출물 (ArtSource/Export 아래):
 - RecordJacket/T_RecordJacket_<장르>_BC.png 2048x1024 (왼쪽 앞면, 오른쪽 뒷면, 칸마다 오른쪽 24 px은 옆면) + 공용 T_RecordJacket_N/_ORM
-- RecordDisc/T_RecordLabel_<장르>_BC.png 512 + 공용 T_RecordLabel_N/_ORM, T_RecordVinyl_BC/_N/_ORM 1024
+- RecordDisc/T_RecordLabel_<장르>_BC.png 1024×512(왼쪽 A면, 오른쪽 B면) + 공용 T_RecordLabel_N/_ORM, T_RecordVinyl_BC/_N/_ORM 1024
 UV 배치는 record_props.py의 make_jacket·make_disc와 맞물린다.
 음반사(LOW LANTERN)와 제목은 모두 지어낸 것이고, 그림은 도형·색·글자만 쓴다. 제목이 곧 잘 맞는 시간대와 날씨다.
 """
@@ -433,42 +433,49 @@ def contact_sheet():
 
 
 # ------------------------------------------------------------------ 라벨
+def label_side(g, side, X, Y, r, grain):
+    """한 면의 라벨 (N×N). B면은 두 색의 위아래를 바꿔 글자를 읽지 않아도 앞뒤가 구별됨"""
+    N = len(X)
+    px = 1.0 / N
+    a, b = g["label"][::-1] if side else g["label"]
+    img = np.broadcast_to(np.array(a, np.float32), (N, N, 3)).copy()
+    over(img, fill(Y - 0.40, px), b)                      #아래쪽을 다른 색으로 나눠 도는 것이 보이게 함
+    lum = lambda c: 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]
+    ink_a = (0.12, 0.12, 0.13) if lum(a) > 0.45 else (0.95, 0.90, 0.78)
+    ink_b = (0.12, 0.12, 0.13) if lum(b) > 0.45 else (0.95, 0.90, 0.78)
+    ring = fill(np.abs(r - 0.93) - 0.006, px * 2)
+    over(img, ring * (Y >= 0.40), ink_a)
+    over(img, ring * (Y < 0.40), ink_b)
+    lantern(X, Y, 0.5, 0.765, 0.062, img, ink_a)
+    small, name = SMALL, "AB"[side]
+    txt = letters([(BRAND, small, 0.052, 0.5, 0.665, "CENTER", ink_a), ("SIDE", small, 0.030, 0.185, 0.565, "CENTER", ink_a), (name, small, 0.110, 0.185, 0.500, "CENTER", ink_a),
+                   ("33 RPM", small, 0.034, 0.815, 0.535, "CENTER", ink_a), (f"{g['no']}-{name}", small, 0.028, 0.815, 0.485, "CENTER", ink_a), ("STEREO", small, 0.028, 0.815, 0.440, "CENTER", ink_a),
+                   (g["title"], g["font"], min(0.080, 1.05 / len(g["title"])), 0.5, 0.315, "CENTER", ink_b), (g["genre"], small, 0.032, 0.5, 0.235, "CENTER", ink_b)], N, N)
+    img = img * (1 - txt[..., 3:]) + txt[..., :3] * txt[..., 3:]
+    img *= (1.0 + 0.018 * grain)[..., None]
+    img *= (1.0 - 0.75 * fill(r - 0.078, px * 2) - 0.18 * np.exp(-((r - 0.085) / 0.03) ** 2))[..., None]        #축 구멍과 그 둘레의 닳음
+    return img
+
+
 def make_labels():
+    """라벨 한 장은 왼쪽 칸이 A면, 오른쪽 칸이 B면 (record_props.make_disc의 UV와 짝)"""
     N = 512
     X, Y = grid(N, N)
     r = np.hypot(X - 0.5, Y - 0.5) * 2.0
-    grain = noise((N, N), 1.0, 5)
-    px = 1.0 / N
+    grain = [noise((N, N), 1.0, seed) for seed in (5, 6)]
     sheets = []
 
     for key, g in GENRES.items():
-        a, b = g["label"]
-        img = np.broadcast_to(np.array(a, np.float32), (N, N, 3)).copy()
-        over(img, fill(Y - 0.40, px), b)                  #아래쪽을 다른 색으로 나눠 도는 것이 보이게 함
-        lum = lambda c: 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]
-        ink_a = (0.12, 0.12, 0.13) if lum(a) > 0.45 else (0.95, 0.90, 0.78)
-        ink_b = (0.12, 0.12, 0.13) if lum(b) > 0.45 else (0.95, 0.90, 0.78)
-        ring = fill(np.abs(r - 0.93) - 0.006, px * 2)
-        over(img, ring * (Y >= 0.40), ink_a)
-        over(img, ring * (Y < 0.40), ink_b)
-        lantern(X, Y, 0.5, 0.765, 0.062, img, ink_a)
-        small = SMALL
-        txt = letters([(BRAND, small, 0.052, 0.5, 0.665, "CENTER", ink_a), ("SIDE A", small, 0.034, 0.185, 0.520, "CENTER", ink_a),
-                       ("33 RPM", small, 0.034, 0.815, 0.520, "CENTER", ink_a), (g["no"], small, 0.028, 0.815, 0.470, "CENTER", ink_a),
-                       ("STEREO", small, 0.028, 0.185, 0.470, "CENTER", ink_a),
-                       (g["title"], g["font"], min(0.080, 1.05 / len(g["title"])), 0.5, 0.315, "CENTER", ink_b), (g["genre"], small, 0.032, 0.5, 0.235, "CENTER", ink_b)], N, N)
-        img = img * (1 - txt[..., 3:]) + txt[..., :3] * txt[..., 3:]
-        img *= (1.0 + 0.018 * grain)[..., None]
-        img *= (1.0 - 0.75 * fill(r - 0.078, px * 2) - 0.18 * np.exp(-((r - 0.085) / 0.03) ** 2))[..., None]    #축 구멍과 그 둘레의 닳음
+        img = np.concatenate([label_side(g, i, X, Y, r, grain[i]) for i in (0, 1)], 1)
         save(f"{EXPORT}/RecordDisc/T_RecordLabel_{key}_BC.png", img)
         sheets.append(img)
 
-    h = 0.25 * grain[::2, ::2] + 3.0 * np.exp(-((r[::2, ::2] - 0.62) / 0.012) ** 2)                 #압착 때 생기는 얕은 고리
-    save(f"{EXPORT}/RecordDisc/T_RecordLabel_N.png", normal_dx(h, 0.10))
-    orm = np.ones((N // 2, N // 2, 3), np.float32)
-    orm[..., 1], orm[..., 2] = 0.60 + 0.03 * grain[::2, ::2], 0.0
+    press = 3.0 * np.exp(-((r[::2, ::2] - 0.62) / 0.012) ** 2)                                      #압착 때 생기는 얕은 고리
+    save(f"{EXPORT}/RecordDisc/T_RecordLabel_N.png", np.concatenate([normal_dx(0.25 * n[::2, ::2] + press, 0.10) for n in grain], 1))
+    orm = np.ones((N // 2, N, 3), np.float32)
+    orm[..., 1], orm[..., 2] = 0.60 + 0.03 * np.concatenate([n[::2, ::2] for n in grain], 1), 0.0
     save(f"{EXPORT}/RecordDisc/T_RecordLabel_ORM.png", orm)
-    save(f"{SHOTS}/labels.png", np.concatenate(sheets, 1))
+    save(f"{SHOTS}/labels.png", np.concatenate(sheets, 0))
 
 
 # ------------------------------------------------------------------ 비닐

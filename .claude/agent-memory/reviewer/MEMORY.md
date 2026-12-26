@@ -14,3 +14,4 @@
 - [카메라·입력 검수 점검점](camera-input-review-checks.md) — Enhanced Input에는 FOV 감도 보정 없음, 컬 거리·든 물체
 - [Nanite 플래그·팩 추적 해제 점검점](nanite-usage-and-pack-untrack-checks.md) — 로그의 missing usage flag, 파생 산출물·이력·제외 폴더의 자작 에셋
 - [텍스처 재베이크 검수 점검점](retexture-review-checks.md) — UV 마스크 평균색 대조, 주석이 주장하는 머티리얼 기능 확인
+- [움직이는 부품 검사 좌표계](moving-part-check-frame.md) — 기계는 Yaw 180이라 데크 기준 X·Y가 뒤집힘, 굽지 않는 재현 확인법

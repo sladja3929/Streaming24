@@ -58,5 +58,121 @@
    10.0,
    42.0
   ]
+ },
+ "flipper": {
+  "deck": {
+   "loc": [
+    0.0,
+    0.0,
+    2.6
+   ],
+   "quat": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  "axis": [
+   -4.5,
+   0.0,
+   12.01
+  ],
+  "turn_axis": "X",
+  "turn_degrees": 180.0,
+  "rise": 19.5,
+  "grip_stroke": 0.75,
+  "parts": {
+   "lift": [
+    -4.5,
+    0.0,
+    12.01
+   ],
+   "ring": [
+    -4.5,
+    0.0,
+    12.01
+   ],
+   "grips": [
+    {
+     "loc": [
+      -4.5,
+      0.0,
+      12.01
+     ],
+     "yaw": 0.0,
+     "open_offset": [
+      0.75,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "loc": [
+      -4.5,
+      0.0,
+      12.01
+     ],
+     "yaw": 180.0,
+     "open_offset": [
+      -0.75,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  "disc_from_axis": [
+   0.0,
+   0.0,
+   -0.11
+  ],
+  "steps": [
+   {
+    "name": "arm_home",
+    "seconds": 1.6,
+    "note": "톤암을 3도 이상 든 채로 거치대(Yaw 0)로. 들지 않으면 고리에 닿음"
+   },
+   {
+    "name": "grip_close",
+    "seconds": 0.4,
+    "note": "양쪽 집게가 grip_stroke만큼 안쪽으로 들어와 판 테두리를 묾. 플래터는 이미 멈춰 있어야 함"
+   },
+   {
+    "name": "rise",
+    "seconds": 1.4,
+    "note": "승강 뭉치·고리·집게·판이 rise만큼 위로"
+   },
+   {
+    "name": "turn",
+    "seconds": 1.8,
+    "note": "고리·집게·판이 axis를 지나는 X축으로 180도"
+   },
+   {
+    "name": "lower",
+    "seconds": 1.4,
+    "note": "제자리로 내려옴"
+   },
+   {
+    "name": "grip_open",
+    "seconds": 0.4,
+    "note": "집게가 바깥으로 물러남. 고리 각도를 0으로 되돌려도 모양이 같음"
+   },
+   {
+    "name": "arm_play",
+    "seconds": 1.6,
+    "note": "톤암을 든 채로 바깥 골 위까지 간 뒤 내림"
+   }
+  ],
+  "disc_away": {
+   "loc": [
+    45.0,
+    35.0,
+    30.0
+   ],
+   "rise": 6.0,
+   "note": "손으로 판을 꺼낼 때의 DiscAway·DiscRise(데크 기준). FRecordMachine 기본값 그대로 써도 닿는 것이 없음"
+  },
+  "note": "axis와 parts는 기계 메시 원점 기준이라 deck을 더하지 않음(데크 밑에 붙이면 deck만큼 빼야 함). parts의 자리는 rise 0일 때. 틀 때 고리는 플래터 둘레에 내려와 있고 집게는 open_offset만큼 열려 있음. 판의 피벗은 밑면이라 도는 중심은 axis"
  }
 }

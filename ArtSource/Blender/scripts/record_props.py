@@ -4,9 +4,11 @@
 
 대상 (생략하면 전부):
 - turntable: 1단계 턴테이블. SM_RecordTurntable_Body / _Platter / _Arm, 텍스처 한 벌(T_RecordTurntable)
-- disc:      SM_RecordDisc (칸 0 비닐, 칸 1 라벨)
+- disc:      SM_RecordDisc (칸 0 비닐, 칸 1 라벨. 라벨 텍스처의 왼쪽 절반이 앞면 A, 오른쪽 절반이 뒷면 B)
 - jacket:    SM_RecordJacket (텍스처는 record_art.py)
 - rack:      SM_RecordShelfRack(서재 책장 빈자리에 넣는 장르 칸막이) + SM_RecordStand(재생 중인 재킷 받침), 텍스처 한 벌(T_RecordRack)
+- stand3:    SM_RecordStand3 (3단계용 재킷 3장 받침. 자리는 record_kit.json의 stand3_slots, 뽑는 방향은 stand3_pull)
+- brush:     SM_RecordBrush (판 닦는 솔. 피벗은 밑면 가운데, +Z가 판에서 멀어지는 쪽)
 
 정면은 -Y. 톤암은 받침축이 원점이고 각도 0이 거치대 위치(바늘이 -Y 쪽).
 자리와 각도는 ArtSource/Export/RecordTurntable/record_kit.json에 UE 값(cm)으로 적고 C++·BP 기본값에 넣는다.
@@ -15,6 +17,7 @@
 import json, math, os, sys
 
 import bmesh, bpy
+from bpy_extras.mesh_utils import mesh_linked_uv_islands
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -244,8 +247,84 @@ def arm_yaw(r):
 
 
 # ------------------------------------------------------------------ UV와 굽기
-def fine_unwrap(obj, weights=None):
-    """조각 간격을 장 크기의 0.4%(2K에서 8 px)로 맞춘 UV. weights: 재질 이름 끝 → 텍스처 자리 배율"""
+def cut_frames(me, sectors=8):
+    """가운데가 빈 고리·테두리 UV 조각을 부채꼴로 나눔. 통째로 두면 안쪽 빈 자리가 텍스처를 차지함"""
+    uv = me.uv_layers["UVMap"].data
+
+    for isle in mesh_linked_uv_islands(me):
+        faces = [me.polygons[i] for i in isle]
+        pts = [uv[li].uv for f in faces for li in f.loop_indices]
+        lo, hi = Vector(map(min, zip(*pts))), Vector(map(max, zip(*pts)))
+        mid = (lo + hi) / 2
+        hole = min(min((uv[li].uv - mid).length for li in f.loop_indices) for f in faces)
+
+        if len(faces) < 16 or hole < 0.3 * min(hi - lo):
+            continue
+
+        for f in faces:
+            c = sum((uv[li].uv for li in f.loop_indices), Vector((0, 0))) / f.loop_total - mid
+            n = round(math.atan2(c.y, c.x) / math.tau * sectors) % sectors
+
+            for li in f.loop_indices:
+                uv[li].uv = uv[li].uv + Vector((10.0 * (n + 1), 0.0))
+
+
+def strip_uv(o, prof, r_min=0.0, sectors=8):
+    """회전체의 옆면을 둘레 방향으로 곧게 편 UV를 strip 층에 넣음. 얇은 모서리가 휜 조각으로 잘리면 텍셀 계단이 톱니처럼 보임.
+    prof: k.lathe에 준 단면. 반지름 r_min 안쪽 면은 빼고 fine_unwrap이 펼치게 둠"""
+    me = o.data
+    uv = me.uv_layers.new(name="strip").data
+    run = [0.0]
+
+    for a, b in zip(prof, prof[1:]):
+        run.append(run[-1] + math.dist(a, b))
+
+    big = max(p[0] for p in prof)
+
+    for f in me.polygons:
+        co = [me.vertices[me.loops[li].vertex_index].co for li in f.loop_indices]
+        rz = [(math.hypot(c.x, c.y), c.z) for c in co]
+
+        if min(q[0] for q in rz) < r_min:
+            continue
+
+        seg = min(range(len(prof) - 1), key=lambda i: sum(min(math.dist(q, prof[i]), math.dist(q, prof[i + 1])) for q in rz))
+        mid = math.atan2(f.center.y, f.center.x)
+        n = round(mid / math.tau * sectors)
+        base = n * math.tau / sectors
+
+        for li, c, q in zip(f.loop_indices, co, rz):
+            a = (math.atan2(c.y, c.x) - base + math.pi) % math.tau - math.pi
+            e = seg if math.dist(q, prof[seg]) < math.dist(q, prof[seg + 1]) else seg + 1
+            uv[li].uv = (100.0 + 10.0 * (n % sectors) + a * big, run[e])
+
+    return o
+
+
+def apply_strips(me):
+    uv, src = me.uv_layers["UVMap"].data, me.uv_layers["strip"].data
+    marked = [src[f.loop_start].uv.x > 50.0 for f in me.polygons]
+    a2 = a3 = 0.0
+
+    for f, m in zip(me.polygons, marked):
+        if not m:
+            p = [uv[i].uv for i in f.loop_indices]
+            a2 += abs(sum(p[i].x * p[(i + 1) % len(p)].y - p[(i + 1) % len(p)].x * p[i].y for i in range(len(p)))) / 2
+            a3 += f.area
+
+    scale = math.sqrt(a2 / a3)
+
+    for f, m in zip(me.polygons, marked):
+        if m:
+            #물건마다 단면 길이가 겹쳐도 이어 붙지 않게 조각 자리로 띄움
+            far = 5.0 * round(f.center.y / GAP)
+
+            for li in f.loop_indices:
+                uv[li].uv = (src[li].uv + Vector((0.0, far))) * scale
+
+
+def fine_unwrap(obj, weights=None, cut=False):
+    """조각 간격을 장 크기의 0.4%(2K에서 8 px)로 맞춘 UV. weights: 재질 이름 끝 → 텍스처 자리 배율. cut: 고리 모양 조각을 잘라 배치"""
     me = obj.data
 
     if not me.uv_layers.get("UVMap"):
@@ -260,6 +339,12 @@ def fine_unwrap(obj, weights=None):
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
+
+    if cut:
+        cut_frames(me)
+
+    if me.uv_layers.get("strip"):
+        apply_strips(me)
 
     if weights:
         uv = me.uv_layers["UVMap"].data
@@ -326,9 +411,9 @@ def split(obj, name, y_mid, collection, baked=False):
     return o
 
 
-def make_kit(name, builders, budget, size, do_bake, weights=None, wrap=None, glow=None):
+def make_kit(name, builders, budget, size, do_bake, weights=None, wrap=None, glow=None, cut=False):
     """여러 조각을 한 텍스처로 굽고 SM_<조각>으로 나눠 내보냄. builders: [(조각 이름, 부품 목록)]
-    wrap: 결을 둘레로 감을 본체의 (재질 이름, 폭, 깊이), 또는 scan 층을 고치는 함수(obj). glow: 발광 마스크 값(prop_common.glow_layer)"""
+    wrap: 결을 둘레로 감을 본체의 (재질 이름, 폭, 깊이), 또는 scan 층을 고치는 함수(obj). glow: 발광 마스크 값(prop_common.glow_layer). cut: fine_unwrap 참고"""
     parts = []
 
     for i, (_, P) in enumerate(builders):
@@ -348,7 +433,7 @@ def make_kit(name, builders, budget, size, do_bake, weights=None, wrap=None, glo
         if wrap:
             wrap(obj) if callable(wrap) else wrap_veneer(obj, *wrap)
 
-        fine_unwrap(obj, weights)
+        fine_unwrap(obj, weights, cut)
         k.bake(obj, size=size, samples=32, keep_uv=True)
         fm.drop_layers(obj)
 
@@ -389,7 +474,8 @@ def make_turntable(do_bake):
 
 # ------------------------------------------------------------------ 판
 def make_disc(do_bake):
-    """피벗은 판 밑면 중심. UV는 비닐·라벨 모두 위에서 본 평면이고 밑면은 좌우를 뒤집어 글자가 바로 읽힘"""
+    """피벗은 판 밑면 중심. UV는 위에서 본 평면이고 밑면은 좌우를 뒤집어 글자가 바로 읽힘.
+    라벨은 텍스처의 왼쪽 칸이 앞면(A), 오른쪽 칸이 뒷면(B). 비닐은 두 면이 같은 자리를 씀(먼지는 UV가 아닌 메시 좌표로 그림)"""
     vinyl, label = k.flat("M_RecordVinyl", (0.012, 0.012, 0.013), 0.25), k.flat("M_RecordLabel", (0.7, 0.45, 0.2), 0.7)
     h, g = DISC_H, 0.0003
     prof = [(0.0037, g), (LABEL_R, g), (LABEL_R + 0.0012, 0.0005), (0.1455, 0.0005), (0.1480, g), (0.1500, g), (DISC_R, 0.0007), (DISC_R, h - 0.0007),
@@ -408,7 +494,12 @@ def make_disc(do_bake):
 
         for li in f.loop_indices:
             c = me.vertices[me.loops[li].vertex_index].co
-            uv[li].uv = (0.5 + flip * c.x / half / 2, 0.5 + c.y / half / 2)
+            u = 0.5 + flip * c.x / half / 2
+
+            if is_label:
+                u = u / 2 + (0.5 if flip < 0 else 0.0)
+
+            uv[li].uv = (u, 0.5 + c.y / half / 2)
 
     k.link(o, "RecordDisc")
     k.stats([o.name], budget="interact")
@@ -525,6 +616,136 @@ def build_stand(wx, wz):
     return P
 
 
+TIERS, TIER_D, TIER_H = 3, 0.031, 0.045                  #재킷 3장 받침: 칸 수, 칸마다 뒤로 가는 거리와 올라가는 높이
+
+
+def tier_slot(i):
+    """재킷 3장 받침의 i번째 자리. 0이 맨 앞이고 한 장용 받침의 자리와 같음"""
+    return T((0.0, TIER_D * i, TIER_H * i)) @ stand_slot()
+
+
+def extrude_x(name, yz, x0, x1, mat, bev=0.0015):
+    """(y, z) 다각형을 X 방향으로 늘린 판"""
+    bm = bmesh.new()
+    rows = [[bm.verts.new((x, y, z)) for y, z in yz] for x in (x0, x1)]
+
+    for i in range(len(yz)):
+        j = (i + 1) % len(yz)
+        bm.faces.new((rows[0][i], rows[0][j], rows[1][j], rows[1][i]))
+
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = new_obj(name, bm)
+    k.assign(o, mat)
+    k.bevel(o, bev, 2)
+    return o
+
+
+def build_tiers(wx, wz):
+    """재킷 3장을 계단처럼 세우는 받침. 앞 두 장은 바로 뒷칸의 턱에, 맨 뒷장은 등받이 두 개에 기댐"""
+    y0, z0, base = -0.018, 0.0160, 0.0150
+    lip = lambda i: y0 + TIER_D * i - 0.0120
+    P = [place(slab("foot", 0.250, 0.166, 0.0, base, 0.010, wx, 0.0025, 3, 6), T((0, 0.0305, 0)))]
+
+    for i in range(TIERS):
+        z = z0 - 0.0010 + TIER_H * i                     #기운 재킷의 뒤쪽 모서리가 0.5 mm 내려가므로 바닥은 자리보다 1 mm 낮음
+        P.append(box(f"lip{i}", (-0.1175, lip(i), z - 0.0120 if i else base - 0.0005), (0.1175, lip(i) + 0.0080, z + 0.0125), wx, 0.0018, 3))
+
+        if i:
+            back = lip(i + 1) if i + 1 < TIERS else y0 + TIER_D * i + 0.026
+            P.append(box(f"board{i}", (-0.1165, lip(i) + 0.0060, z - 0.0115), (0.1165, back + 0.004, z), wx, 0.0012, 2))
+
+    #계단 모양 옆판
+    a, b, c = lip(1) + 0.0030, lip(2) + 0.0030, y0 + TIER_D * 2 + 0.024
+    z1, z2 = z0 + TIER_H - 0.0110, z0 + TIER_H * 2 - 0.0110
+
+    for s in (-1, 1):
+        P.append(extrude_x(f"side{s}", [(a, base - 0.0005), (a, z1), (b, z1), (b, z2), (c, z2), (c + 0.018, base - 0.0005)], s * 0.092 - 0.0065, s * 0.092 + 0.0065, wz))
+
+    M = tier_slot(TIERS - 1) @ T((0, 0.0035, -0.0020))
+
+    for s in (-1, 1):
+        P.append(place(box(f"rail{s}", (s * 0.075 - 0.013, 0.0, 0.0), (s * 0.075 + 0.013, 0.011, 0.180), wz, 0.0018, 2), M))
+
+    P.append(place(box("cross", (-0.0625, 0.0015, 0.115), (0.0625, 0.0105, 0.145), wx, 0.0018, 2), M))
+    return P
+
+
+def make_tiers(do_bake):
+    wx, wz = oak("P_RStand_Wood"), oak("P_RStand_WoodV", "Z")
+    o, = make_kit("RecordStand3", [("RecordStand3", build_tiers(wx, wz))], "prop", 1024, do_bake)
+    #재킷을 뺄 때는 기운 면을 따라 먼저 뽑아야 턱과 앞 재킷에 닿지 않음
+    a = math.radians(STAND_LEAN)
+    save_kit(stand3_slots=[k.ue_transform(tier_slot(i)) for i in range(TIERS)], stand3_pull=[0.0, round(-33.0 * math.sin(a), 2), round(33.0 * math.cos(a), 2)])
+    k.shot([o], f"{SHOTS}/stand3.png", direction=(-0.5, -1.0, 0.5), pad=1.2)
+    k.shot([o], f"{SHOTS}/stand3_side.png", direction=(-1.0, -0.05, 0.05), pad=1.2)
+
+
+BRUSH_R = 0.035                                          #닦는 면 반지름. RecordItem.h의 BrushRadius와 같음
+
+
+def turned_grain(obj):
+    """깎아 만든 나무(회전체)의 결. 면마다 투영 방향을 고르면 굽은 면에서 결이 계단처럼 끊겨, 높이를 섞은 한 방향 투영으로 이음 없이 이음"""
+    me = obj.data
+    uv, part = me.uv_layers["scan"].data, me.color_attributes["part"].data
+
+    for f in me.polygons:
+        if me.materials[f.material_index].name != "P_RBrush_Wood":
+            continue
+
+        for li in f.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv[li].uv = (co.x + 0.35 * co.z + 0.31, co.y + 0.60 * co.z + 0.17)
+            c = part[li].color
+            part[li].color = (c[0], 0.0, c[2], c[3])                                               #단면 표시도 면마다 갈리므로 끔
+
+
+def drop_faces(obj, test):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if test(f)], context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def round_profile(pts, first, last):
+    """회전체 단면의 first~last번 점 사이마다 곡선 위의 가운데 점을 하나씩 더해 옆선을 둥글게 함"""
+    out = []
+
+    for i, p in enumerate(pts):
+        out.append(p)
+
+        if first <= i < last:
+            a, b, c = pts[i - 1], pts[i + 1], pts[i + 2]
+            out.append(tuple((9 * (p[n] + b[n]) - a[n] - c[n]) / 16 for n in range(2)))
+
+    return out
+
+
+def make_brush(do_bake):
+    """판 닦는 둥근 벨벳 솔. 피벗은 판에 닿는 밑면 가운데, +Z가 판에서 멀어지는 쪽"""
+    wood = fm.pbr("P_RBrush_Wood", "wood", (0.150, 0.066, 0.031), color2=(0.075, 0.032, 0.016), rough=0.28, wear=0.12, grime=0.3, edge=0.0008, axis="X")
+    brass = fm.pbr("P_RBrush_Brass", "metal", (0.660, 0.440, 0.170), rough=0.24, wear=0.10, grime=0.4, edge=0.0004)
+    fm.CLOTH["P_RBrush_Felt"] = ("Fabric030", 0.10, 0.0, 0.0, 0.8)                             #벨벳처럼 보이게 짜임을 가늘게
+    felt = fm.pbr("P_RBrush_Felt", "fabric", (0.150, 0.022, 0.028), rough=0.95, wear=0.0, grime=0.1, edge=0.0008)
+    R = BRUSH_R
+    pad = [(0, 0), (R - 0.0030, 0), (R - 0.0012, 0.0006), (R - 0.0002, 0.0020), (R, 0.0040), (R - 0.0006, 0.0062), (R - 0.0020, 0.0070), (0, 0.0070)]
+    band = [(R - 0.0030, 0.0062), (R + 0.0004, 0.0062), (R + 0.0010, 0.0067), (R + 0.0010, 0.0083), (R + 0.0004, 0.0088), (R - 0.0030, 0.0088)]
+    top = [(R - 0.0006, 0.0084), (R + 0.0002, 0.0092), (R + 0.0002, 0.0125), (R - 0.0008, 0.0146), (R - 0.0035, 0.0162), (R - 0.0100, 0.0180), (0.0180, 0.0200),
+           (0.0130, 0.0228), (0.0108, 0.0262), (0.0104, 0.0295), (0.0118, 0.0328), (0.0148, 0.0358), (0.0172, 0.0392), (0.0180, 0.0430), (0.0172, 0.0468),
+           (0.0146, 0.0498), (0.0108, 0.0516), (0.0078, 0.0520), (0, 0.0520), (0, 0.0084)]
+    top = round_profile(top, 7, 16)                                                                 #목에서 손잡이 위까지
+    cap = [(0.0080, 0.0512), (0.0080, 0.0522), (0.0072, 0.0527), (0.0030, 0.0531), (0, 0.0532)]
+    ring = [(0.0100, 0.0268), (0.0112, 0.0268), (0.0117, 0.0273), (0.0117, 0.0283), (0.0112, 0.0288), (0.0100, 0.0288)]
+    P = [k.lathe("pad", pad, felt, 64), k.lathe("band", band, brass, 64), k.lathe("top", top, wood, 64), k.lathe("cap", cap, brass, 40), k.lathe("ring", ring, brass, 40)]
+    #맞붙어 보이지 않는 넓은 원판은 텍스처만 차지하므로 지움
+    drop_faces(P[0], lambda f: f.normal.z > 0.9 and f.calc_center_median().z > 0.0066)
+    drop_faces(P[2], lambda f: f.normal.z < -0.9 and f.calc_center_median().z < 0.0086)
+    o, = make_kit("RecordBrush", [("RecordBrush", P)], "interact", 1024, do_bake, wrap=turned_grain)
+    k.shot([o], f"{SHOTS}/brush.png", direction=(-0.4, -1.0, 0.7), pad=1.3)
+
+
 def make_rack(do_bake):
     metal = fm.pbr("P_RRack_Metal", "painted", (0.030, 0.030, 0.032), color2=(0.30, 0.30, 0.31), rough=0.5, wear=0.25, grime=0.3, edge=0.0004)
     wx, wz = oak("P_RRack_Wood"), oak("P_RRack_WoodV", "Z")
@@ -536,7 +757,7 @@ def make_rack(do_bake):
     k.shot([stand], f"{SHOTS}/stand.png", direction=(-0.5, -1.0, 0.5), pad=1.2)
 
 
-MAKE = {"turntable": make_turntable, "disc": make_disc, "jacket": make_jacket, "rack": make_rack}
+MAKE = {"turntable": make_turntable, "disc": make_disc, "jacket": make_jacket, "rack": make_rack, "stand3": make_tiers, "brush": make_brush}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

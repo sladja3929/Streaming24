@@ -56,6 +56,7 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 
 모두 CC0 1.0이다. 상업 이용·수정·재배포가 자유롭고 저작자 표시 의무가 없다. 표시할 때는 "곡 제목 - 작곡자 (CC0)"로 적는다.
 원본은 `ArtSource/Audio/Record/<장르>/`에 두고, 용량 때문에 git에 올리지 않는다. `ArtSource/Audio/level_tracks.js`로 음량을 맞추고 끝의 긴 무음을 자른 것이 `Content/Channels/Record/Audio/SW_Record_*`다. 곡을 바꾸는 방법은 `ArtGuide.md` "레코드판 곡 바꾸기"에 있다.
+이 폴더도 곡을 확정할 때까지 git에서 뺀다(`.gitignore`). 판 에셋은 이 곡들을 참조한 채 올라가 있어, 새로 복제한 작업 폴더에서는 음악이 나오지 않고 한 면이 바로 끝난다. 아래 표의 8곡은 커밋 `19e2ee1`에 남아 있어 `git restore --source=19e2ee1 -- Content/Channels/Record/Audio`로 받을 수 있다.
 
 | 곡 | 작곡자 | 받은 날 | 쓰는 곳 |
 |---|---|---|---|

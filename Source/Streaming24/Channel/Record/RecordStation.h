@@ -529,6 +529,9 @@ private:
 	//같은 판의 면만 바뀌어 기계가 직접 뒤집을 차례인지 여부. 뒤집기 시작한 뒤의 진행은 SwapPhase가 정함
 	bool ShouldFlip() const;
 
+	//지금부터 톤암과 플래터가 멈추고 하던 연출도 끝나 판을 만질 수 있을 때까지의 현실 시간
+	float GetStopSeconds() const;
+
 	void UpdateSwap(float DeltaSeconds);
 
 	void UpdateJackets(float DeltaSeconds);

@@ -110,7 +110,7 @@ struct FRecordDeckState
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	bool bAutoFlipped = false;
 
-	//기계가 스스로 면이나 판을 바꾼 면에서 첫 곡이 더 늦게 시작하는 현실 시간(초)
+	//기계가 스스로 면이나 판을 바꾸거나, 트는 중에 판을 갈아서 첫 곡이 더 늦게 시작하는 현실 시간(초)
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	float ExtraLeadSeconds = 0.f;
 

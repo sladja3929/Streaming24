@@ -388,7 +388,18 @@ void ARecordStation::Tick(float DeltaSeconds)
 void ARecordStation::OnMaterialUsed(const UChannelMaterialDefinition& Material)
 {
 	//차례를 기다리는 판은 아직 플래터에 올리지 않음
-	bSwapRequested |= FindLoadedMaterial() == &Material;
+	if (FindLoadedMaterial() != &Material)
+	{
+		return;
+	}
+
+	bSwapRequested = true;
+
+	//트는 중에 갈면 톤암이 돌아가고 플래터가 멈춘 뒤에야 판을 만지므로, 그만큼 첫 곡도 늦춤
+	//게이지가 1분 단위로 줄어 곡이 일찍 시작할 수 있으므로 여유를 더함
+	constexpr float Margin = 0.5f;
+	const float StopSeconds = GetStopSeconds();
+	FindState()->Record.ExtraLeadSeconds = StopSeconds > 0.f ? StopSeconds + Margin : 0.f;
 }
 
 bool ARecordStation::UseMaterialItem(AChannelMaterialItem& Item)
@@ -799,6 +810,32 @@ bool ARecordStation::ShouldFlip() const
 	return !bSwapRequested && ShownRecord && GetMachine().Flipper.RingMesh && FindWantedRecord() == ShownRecord && GetChannelState()->Record.bBackSide != bShownBackSide;
 }
 
+float ARecordStation::GetStopSeconds() const
+{
+	//판을 만지는 동안에는 톤암과 플래터가 이미 멈춰 있음
+	switch (SwapPhase)
+	{
+	case ERecordSwapPhase::PutOn:
+		return SwapAlpha * SwapTime;
+	case ERecordSwapPhase::Flip:
+		return FMath::Max(GetMachine().Flipper.GetTotalTime() - FlipTime, 0.f);
+	case ERecordSwapPhase::TakeOff:
+		return 0.f;
+	case ERecordSwapPhase::None:
+		break;
+	}
+
+	const float SpinDownTime = SpinSpeed / FMath::Max(SpinDegreesPerSecond, 1.f) * SpinUpTime;
+
+	if (ArmYaw <= 0.f)
+	{
+		return FMath::Max(ArmLift * ArmLiftTime, SpinDownTime);
+	}
+
+	//톤암을 들어 거치대로 옮긴 뒤, 내리는 동안 플래터도 함께 멈춤
+	return (1.f - ArmLift) * ArmLiftTime + ArmYaw / ArmSwingSpeed + FMath::Max(ArmLiftTime, SpinDownTime);
+}
+
 void ARecordStation::UpdateSwap(float DeltaSeconds)
 {
 	const URecordDefinition* Wanted = FindWantedRecord();
@@ -966,7 +1003,7 @@ void ARecordStation::UpdateMachine(float DeltaSeconds)
 	const bool bPlaying = Gauge > 0.f && ShownRecord && SwapPhase == ERecordSwapPhase::None && !bSwapRequested && !ShouldFlip();
 	const float SpinTarget = bPlaying ? SpinDegreesPerSecond : 0.f;
 
-	//멈출 때는 바늘을 먼저 들고, 틀 때는 제 속도가 된 뒤에 바늘을 옮김
+	//멈출 때는 바늘을 먼저 들고, 틀 때는 제 속도가 된 뒤에 바늘을 옮김. 멈추는 순서를 바꾸면 GetStopSeconds도 함께 고침
 	const bool bArmOnRest = ArmYaw <= 0.f;
 
 	if (bPlaying || bArmOnRest)

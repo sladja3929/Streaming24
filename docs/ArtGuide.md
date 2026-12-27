@@ -49,6 +49,7 @@
 | 스태틱 메시 | `SM_<Name>` | `SM_Turntable_T2` |
 | 텍스처 | `T_<Name>_BC` / `_N` (DirectX) / `_ORM` (AO·Roughness·Metallic) | `T_Turntable_ORM` |
 | 머티리얼 | `M_<Name>`, 인스턴스는 `MI_<Name>` | `MI_Turntable` |
+| 소리 | `SW_<Name>` | `SW_Record_Biolumina` |
 | 콜리전 | UE에서 단순 형태로 넣는다 (`ue_import.py`의 `collision=`) | |
 - 원본 아트: `ArtSource/Blender/<Name>.blend`, 내보낸 파일: `ArtSource/Export/<Name>/` (UE `Content/` 밖에 둔다).
 - UE 경로 제안: `Content/Channels/<Channel>/Meshes|Textures|Materials`, 공용 소품은 `Content/Props/`.
@@ -70,6 +71,14 @@
 - `_ORM`: Masks 압축, sRGB 끔. 마스터 머티리얼 `M_PropMaster` 하나를 만들고 에셋마다 `MI_`로 연결한다.
 - 야외에 놓는 에셋의 BaseColor: `Main` 레벨의 풀·흙·나무는 sRGB 0.15~0.2로 어둡고 그만큼 노출이 올라가 있다. 넓은 면을 sRGB 0.6 이상으로 두면 햇빛에서 하얗게 뜬다. 어둡고 거친 면(지붕 등)이 햇빛에 밝게 뜨면 `MI_`의 `Specular`(기본 0.5)를 낮춘다.
 - Nanite: hero/prop은 켜도 되고 꺼도 됨. 건축·바위·Megascans와 방송 카메라가 가까이 찍는 불투명 소품은 켠다. 잎처럼 마스크 재질이 든 메시는 켜 두어도 Nanite로 그려지지 않는다(아래 "메시").
+
+## 레코드판 곡 바꾸기
+곡은 판 에셋 `Content/Data/Materials/DA_Material_Record_<장르>`의 `Front Tracks`·`Back Tracks`에만 적혀 있다. 코드에는 곡 이름이나 길이가 없고, 한 면의 재생 시간은 넣은 곡의 길이 합으로 계산된다. 곡 수도 자유다(비우면 소리 없이 돈다).
+1. 원본을 영문·숫자 이름으로 `ArtSource/Audio/Record/<장르>/`에 둔다.
+2. `node ArtSource/Audio/level_tracks.js <원본 파일이나 폴더>`를 실행한다(ffmpeg 필요). 음량을 -20 LUFS로 맞추고 끝의 긴 무음을 자른 `SW_Record_<이름>.wav`가 `WorkData/Record/audio/`에 생긴다.
+3. WAV를 `Content/Channels/Record/Audio/`에 임포트한다. 설정은 기본값 그대로 쓴다: 조각씩 읽는 스트리밍이 기본이고, 압축 품질 80, Looping은 끈다(켜져 있으면 데이터 검사에서 오류).
+4. 판 에셋의 곡 목록에서 원하는 칸을 새 곡으로 바꾸고 저장한다. 같은 이름의 곡 파일만 바꿀 때는 그 SoundWave를 다시 임포트하면 된다.
+5. `AssetLicenses.md` "음원" 표를 고치고, 안 쓰는 SoundWave를 지운다.
 
 ## 최적화와 그래픽 설정
 에셋·레벨·머티리얼·코드를 만들거나 바꿀 때마다 함께 확인한다. 목표는 **낮음 단계에서 저사양 PC도 원활히 돌아가는 것**이고, 높은 단계의 품질은 그대로 둔다.

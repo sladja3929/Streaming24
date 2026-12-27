@@ -52,6 +52,27 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 | [rough_linen](https://polyhaven.com/a/rough_linen) | 침구·쿠션, 책 표지의 짜임 |
 | [Fabric030](https://ambientcg.com/a/Fabric030), [Fabric036](https://ambientcg.com/a/Fabric036) | 소파·안락의자·의자 천의 짜임 (Fabric036은 침구·쿠션에도 섞음), 레코드 2단계 기계의 펠트, 주크박스 스피커 천 |
 
+### 음원 (레코드판 곡)
+
+모두 CC0 1.0이다. 상업 이용·수정·재배포가 자유롭고 저작자 표시 의무가 없다. 표시할 때는 "곡 제목 - 작곡자 (CC0)"로 적는다.
+원본은 `ArtSource/Audio/Record/<장르>/`에 두고, 용량 때문에 git에 올리지 않는다. `ArtSource/Audio/level_tracks.js`로 음량을 맞추고 끝의 긴 무음을 자른 것이 `Content/Channels/Record/Audio/SW_Record_*`다. 곡을 바꾸는 방법은 `ArtGuide.md` "레코드판 곡 바꾸기"에 있다.
+
+| 곡 | 작곡자 | 받은 날 | 쓰는 곳 |
+|---|---|---|---|
+| [Harmony in the Mists](https://opengameart.org/content/harmony-in-the-mists) | Tsorthan Grove | 2026-12-27 | 앰비언트 앞면 1 |
+| [Biolumina](https://opengameart.org/content/biolumina) | Tsorthan Grove | 2026-12-27 | 앰비언트 앞면 2 |
+| [Echoes of Yesterday](https://opengameart.org/content/echoes-of-yesterday) (드럼 없는 버전) | Tsorthan Grove | 2026-12-27 | 앰비언트 뒷면 1 |
+| [Waking States](https://opengameart.org/content/waking-states) | Tsorthan Grove | 2026-12-27 | 앰비언트 뒷면 2 |
+| [Foggy Headed](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/foggy-headed/) | HoliznaCC0 | 2026-12-27 | 로파이 힙합 앞면 1 |
+| [Pretty Little Lies](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/pretty-little-lies-1/) | HoliznaCC0 | 2026-12-27 | 로파이 힙합 앞면 2 |
+| [Something In the Air](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/something-in-the-air/) | HoliznaCC0 | 2026-12-27 | 로파이 힙합 뒷면 1 |
+| [Creature Comforts](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/creature-comforts/) | HoliznaCC0 | 2026-12-27 | 로파이 힙합 뒷면 2 |
+
+- Tsorthan Grove는 각 곡 페이지에 "Free to use, no attribution required"라고 적었고, [자기 사이트](https://tsorthangrove.co.uk/)에서 AI를 쓰지 않는다고 밝혔다
+- HoliznaCC0의 곡은 작곡자가 OpenGameArt에 올린 [Lo-Fi and Chill 묶음 3](https://opengameart.org/node/161819)에서 받았다. 배포 페이지와 Free Music Archive의 곡 페이지에 모두 CC0로 적혀 있고, 곡 페이지에 연주곡·AI 생성 아님으로 표시돼 있다. 같은 작곡자의 [Bandcamp 앨범](https://holiznacc0.bandcamp.com/album/lofi-and-chill)에는 CC BY 4.0으로 표시된 곡이 있어, 크레딧에 이름을 적어 두는 것이 안전하다
+- 같은 묶음의 Come Again은 쓰지 않는다. 이 곡을 넣은 다른 게임에서 [Twitch 음소거가 보고됐다](https://steamcommunity.com/app/3244210/discussions/0/604149124789498603/)
+- CC0여도 방송 플랫폼의 자동 저작권 신고(YouTube Content ID, Twitch 음소거)가 잘못 걸리지 않는다는 보장은 없다. 신고가 걸리면 위 링크를 근거로 이의를 제기하고, 되풀이되면 곡을 바꾼다
+
 ## git에서 뺀 에셋
 
 `.gitignore`에 적힌 아래 경로는 디스크에만 있다. Fab 팩 원본과 그것을 복제하거나 고치거나 뽑아낸 것이다.

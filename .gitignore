@@ -127,3 +127,6 @@ __pycache__/
 
 # 내려받은 CC0 스캔 원본. 용량이 커서 올리지 않음 (목록과 받는 곳: docs/AssetLicenses.md)
 /ArtSource/Scans/
+
+# 내려받은 CC0 음원 원본. 용량이 커서 올리지 않음 (목록과 받는 곳: docs/AssetLicenses.md)
+/ArtSource/Audio/Record/

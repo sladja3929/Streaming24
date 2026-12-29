@@ -131,5 +131,5 @@ __pycache__/
 # 내려받은 CC0 음원 원본. 용량이 커서 올리지 않음 (목록과 받는 곳: docs/AssetLicenses.md)
 /ArtSource/Audio/Record/
 
-# 레코드판 곡. 바꿀 때마다 LFS 용량이 쌓이므로 곡을 확정하면 이 줄을 지우고 올림 (docs/ArtGuide.md "레코드판 곡 바꾸기")
+# 레코드판 곡. 바꿀 때마다 LFS 용량이 쌓이므로 올리지 않고, 프로젝트를 끝낼 때 GitHub Releases에 올림 (docs/ArtGuide.md "레코드판 곡 바꾸기")
 /Content/Channels/Record/Audio/

@@ -41,7 +41,26 @@ FENCE_CTRL = [
 ]
 GATE_X = 6.0                  # 대문 구간 중심(현관 정면)
 
-CAMPFIRE = (8.9, 20.0)
+CAMPFIRE = (8.9, 18.0)
+# 모닥불 옆 장작 작업장의 밟힌 흙 (폭 m, 지나가는 점). 데크 길에서 갈라지는 샛길, 장작 보관함 앞, 절단목 더미 앞, 그루터기 쪽
+WOODYARD_DIRT = [
+    (1.5, [(9.0, 13.8), (10.8, 15.4), (13.0, 17.4)]),
+    (1.9, [(11.3, 18.6), (11.3, 20.1)]),
+    (1.7, [(12.9, 19.6), (14.5, 19.6)]),
+    (1.9, [(13.1, 17.5), (12.2, 18.6), (11.3, 19.0)]),
+    (2.0, [(13.1, 17.6), (13.7, 19.3)]),
+]
+# 장작 보관함, 절단목 받침 셋, 그루터기와 서는 곳, 그 사이의 바닥. 풀이 소품을 뚫고 나오지 않게 흙만 남긴다
+PROP_FLOOR = [
+    [(11.3, 18.7), (11.3, 20.5)],
+    [(12.6, 20.1), (14.8, 20.1)],
+    [(13.1, 17.5), (14.1, 17.5)],
+    [(13.1, 17.5), (12.2, 19.2), (11.3, 19.2)],
+    [(13.1, 17.5), (13.7, 20.1)],
+    [(12.6, 19.4), (14.8, 19.4)],
+    [(11.0, 16.6), (13.1, 17.0)],
+]
+STUMP = (13.1, 17.5)          # 장작 패는 그루터기. 둘레 흙 반경 약 1.5 m
 DECK_STEP = (8.9, 10.9)       # 뒷데크 계단 아래
 PORCH = (6.48, -2.6)
 FEEDER = (12.5, -4.5)         # 새 모이대 제안 위치
@@ -50,7 +69,37 @@ TELESCOPE = (13.5, 8.9)       # 망원경 제안 위치
 YARD_TREES = [(-5.6, -8.2, "Hemlock_E", 0.95)]      # 울타리 안 앞마당 구석의 나무
 # 자리·방향을 손으로 정한 나무 (x, y, 종류, 크기, 방향(도), 묻힌 깊이(cm)). 난수를 쓰지 않아 넣고 빼도 다른 배치가 바뀌지 않는다
 # 모닥불 옆 나무: 방송 카메라(모닥불 남동쪽 낮은 자리에서 올려다봄) 화면 오른쪽에 줄기와 수관이 걸린다. 모닥불에서 4.5 m, 숲 쪽 울타리에서 약 4.5 m 안쪽
-FIXED_TREES = [(8.2, 24.4, "Hemlock_A", 0.9, 130.0, 10.0)]
+FIXED_TREES = [(8.2, 22.4, "Hemlock_A", 0.9, 130.0, 10.0)]
+# 어항 창(8.6, 3.45, 동향) 배경의 나무 (형식은 FIXED_TREES와 같음, FT_<종류>_Near로 뿌림). 울타리 밖이라 충돌이 없다
+# 50~70 m의 두 무리는 창 가운데를 비워 두고, 망원경에서 본 꼭대기 높이각이 12도를 넘지 않게 키를 낮췄다
+# 25 m쯤의 어린 나무 두 그루는 어항 창 오른쪽의 가까운 층이다. 망원경 화면 안이라 역시 12도 아래로 둔다
+MID_TREES = [
+    (62.6, 21.6, "Hemlock_D", 1.20, 40.0, 8.0), (69.0, 21.2, "Hemlock_C", 0.78, 200.0, 8.0),
+    (62.3, 15.4, "Hemlock_D", 1.05, 310.0, 8.0), (73.5, 15.6, "Hemlock_C", 0.74, 95.0, 8.0),
+    (64.8, -3.6, "Hemlock_C", 0.72, 20.0, 8.0), (71.0, -4.9, "Hemlock_D", 1.20, 150.0, 8.0),
+    (60.7, -8.4, "Hemlock_D", 1.15, 265.0, 8.0), (72.5, -11.2, "Hemlock_C", 0.80, 330.0, 8.0),
+    (65.8, -13.4, "Hemlock_D", 1.25, 75.0, 8.0), (57.6, -13.0, "Hemlock_C", 0.70, 180.0, 8.0),
+    (32.2, -5.2, "Hemlock_D", 0.68, 120.0, 60.0), (35.4, -6.4, "Hemlock_D", 0.52, 230.0, 50.0),
+]
+# 모닥불 불꽃 뒤의 울타리는 쓰러진 나무에 무너져 있다 (구간 20~22). 난수는 그대로 뽑고 결과만 바꿔 다른 배치가 움직이지 않는다
+# 기둥: None이면 없앰, 값이면 (pitch, yaw, roll). 가로대: None이면 없앰, 값이면 양 끝이 땅에 닿은 자리의 울타리 바깥 거리(m), 끝이 None이면 기둥에 달린 채
+BROKEN_SPANS = (20, 21, 22)
+BROKEN_POSTS = {21: None, 22: (24.0, 60.0, 14.0)}
+BROKEN_RAILS = {(20, 0): None, (20, 1): (None, 0.35), (21, 0): None, (21, 1): (-0.55, 0.30), (22, 0): (0.45, None), (22, 1): None}
+# 무너진 자리를 채우는 것 (종류, x, y, 크기, pitch, yaw, roll, 묻힌 깊이(cm)). 충돌이 없는 종류라 울타리 선 바깥에 둔다
+# 덤불·고사리는 _Gap 종류를 쓴다. 숲의 종류는 낮은 그래픽 단계에서 솎여 손으로 놓은 것이 빠진다
+GAP_PROPS = [
+    ("DeadTree", -2.1, 25.3, 1.25, 3.0, -50.0, 0.0, -6.0),
+    ("Rock_F", -3.9, 25.7, 1.0, 0.0, 270.0, 0.0, -20.0), ("Rock_E", -0.6, 27.2, 1.0, 0.0, 200.0, 0.0, 0.0),
+    ("Bush_B_Gap", -4.3, 24.4, 1.05, 0.0, 70.0, 0.0, 6.0), ("Bush_D_Gap", -1.4, 27.9, 0.95, 0.0, 250.0, 0.0, 6.0),
+    ("Bush_A_Gap", -3.6, 26.3, 1.15, 0.0, 140.0, 0.0, 6.0),
+    #어린 나무는 밑동의 가지 없는 줄기를 묻어 땅에서부터 잎이 나게 한다
+    ("Hemlock_D_Near", -3.7, 24.0, 0.42, 0.0, 15.0, 0.0, 65.0), ("Hemlock_D_Near", -5.6, 26.6, 0.52, 0.0, 80.0, 0.0, 80.0),
+    ("Hemlock_D_Near", -2.7, 27.4, 0.34, 0.0, 190.0, 0.0, 55.0), ("Hemlock_D_Near", -4.8, 23.1, 0.30, 0.0, 300.0, 0.0, 48.0),
+    ("Fern_A_Gap", -2.9, 23.5, 1.15, 0.0, 20.0, 0.0, 2.0), ("Fern_C_Gap", -2.2, 24.3, 1.05, 0.0, 110.0, 0.0, 2.0),
+    ("Fern_A_Gap", -1.6, 25.2, 1.20, 0.0, 290.0, 0.0, 2.0), ("Fern_C_Gap", -0.9, 26.3, 1.05, 0.0, 160.0, 0.0, 2.0),
+    ("Fern_A_Gap", -0.1, 27.5, 1.05, 0.0, 330.0, 0.0, 2.0), ("Fern_C_Gap", -3.5, 22.5, 0.95, 0.0, 240.0, 0.0, 2.0),
+]
 
 FOREST_DIR = 140.0            # 숲이 있는 방향(도, 0 동 · 90 북). 모닥불 카메라가 보는 쪽
 FOREST_LINE = -8.0            # 숲 가장자리 선이 마당 중심에서 숲 방향으로 떨어진 거리(m). 음수면 마당이 숲에 반쯤 묻힌다
@@ -401,6 +450,18 @@ ground = np.maximum(ground, 1.0 - smooth(2.4, 3.8, d_fire))
 FIRE_PATH = [DECK_STEP, (DECK_STEP[0] - 0.7, (DECK_STEP[1] + CAMPFIRE[1]) * 0.5), CAMPFIRE]
 ground = np.maximum(ground, 0.85 * (1.0 - smooth(0.5, 1.5, path_dist(HX, HY, FIRE_PATH))))
 
+# 장작 작업장: 밟힌 흙이라 모닥불 자리보다 옅고 가장자리가 들쭉날쭉하다
+wear = 0.22 * vnoise(1.7, SEED + 21) + 0.12 * vnoise(3.3, SEED + 22)
+yard_dirt = smooth(-0.95, 0.75, 1.5 - np.hypot(HX - STUMP[0], HY - STUMP[1]) + wear)
+
+for width, points in WOODYARD_DIRT:
+    yard_dirt = np.maximum(yard_dirt, smooth(-0.9, 0.65, 0.5 * width - path_dist(HX, HY, points) + wear))
+
+ground = np.maximum(ground, 0.88 * yard_dirt)
+
+for points in PROP_FLOOR:
+    ground = np.maximum(ground, 1.0 - smooth(0.9, 1.8, path_dist(HX, HY, points)))
+
 # 포치 → 대문, 대문 → 길, 시골길
 ground = np.maximum(ground, 0.9 * (1.0 - smooth(0.6, 1.7, seg_dist(HX, HY, PORCH[0], PORCH[1], GATE_C[0], GATE_C[1]))))
 ground = np.maximum(ground, 0.92 * (1.0 - smooth(0.9, 2.0, d_drive)))
@@ -710,8 +771,14 @@ for k in range(post_count):
     yaw = float(frng.uniform(0.0, 360.0))
     base = np.array([x * 100.0 + frng.uniform(-2.5, 2.5), -y * 100.0 + frng.uniform(-2.5, 2.5),
                      ground_z - frng.uniform(0.0, 4.0)])
-    fence_posts.setdefault(key, []).append([round(float(base[0]), 1), round(float(base[1]), 1), round(float(base[2]), 1),
-                                            round(pitch, 2), round(yaw, 1), round(roll, 2), round(scale, 3)])
+
+    if k in BROKEN_POSTS:
+        pitch, yaw, roll = BROKEN_POSTS[k] or (pitch, yaw, roll)
+
+    if BROKEN_POSTS.get(k, True):
+        fence_posts.setdefault(key, []).append([round(float(base[0]), 1), round(float(base[1]), 1), round(float(base[2]), 1),
+                                                round(pitch, 2), round(yaw, 1), round(roll, 2), round(scale, 3)])
+
     post_base.append(base)
     post_axis.append(rot_z(pitch, yaw, roll))
     post_size.append((r0 * scale, r1 * scale, top * scale))
@@ -738,6 +805,21 @@ for k in range(post_count - 1):
             ends[1] = np.array([post_base[k + 1][0] + outward[0] * 17.0, post_base[k + 1][1] + outward[1] * 17.0,
                                 post_ground[k + 1] + 4.0])
 
+        spin = round(float(frng.uniform(-7.0, 7.0)), 2)
+
+        if k in BROKEN_SPANS:
+            fallen = BROKEN_RAILS[(k, level)]
+
+            if fallen is None:
+                continue
+
+            for i, away in enumerate(fallen):
+                if away is not None:
+                    ends[i] = np.array([post_base[k + i][0] + outward[0] * away * 100.0, post_base[k + i][1] + outward[1] * away * 100.0,
+                                        post_ground[k + i] + 5.0])
+
+            key += "_Fallen"                      #땅에 눕힌 가로대는 충돌 없는 종류. 막는 것은 투명 벽이다
+
         axis = ends[0] - ends[1]                  #가로대 로컬 +X는 앞 기둥 쪽, +Y(못 머리)가 바깥쪽
         length = float(np.linalg.norm(axis))
         axis /= length
@@ -745,7 +827,7 @@ for k in range(post_count - 1):
         fence_rails.setdefault(key, []).append([
             round(float(mid[0]), 1), round(float(mid[1]), 1), round(float(mid[2]), 1),
             round(math.degrees(math.asin(float(axis[2]))), 2), round(math.degrees(math.atan2(axis[1], axis[0])), 2),
-            round(float(frng.uniform(-7.0, 7.0)), 2), round(min(max(length / (SPAN * 100.0), 0.92), 1.08), 3)])
+            spin, round(min(max(length / (SPAN * 100.0), 0.92), 1.08), 3)])
 
 #울타리 밑동의 식생: 예초기가 닿지 않는 기둥 옆에 고사리, 숲 쪽 바깥에 덤불 몇 포기
 fence_extra = {}
@@ -774,6 +856,14 @@ for k in range(2, post_count - 2):
 for (x, y, key, scale, yaw, sink) in FIXED_TREES:
     foliage.setdefault(f"{key}_Yard", []).append([round(x * 100.0, 1), round(-y * 100.0, 1),
                                                   round(float(sample(height, x, y)) * 100.0 - sink, 1), 0.0, yaw, 0.0, scale])
+
+for (x, y, key, scale, yaw, sink) in MID_TREES:
+    foliage.setdefault(f"{key}_Near", []).append([round(x * 100.0, 1), round(-y * 100.0, 1),
+                                                  round(float(sample(height, x, y)) * 100.0 - sink, 1), 0.0, yaw, 0.0, scale])
+
+for (key, x, y, scale, pitch, yaw, roll, sink) in GAP_PROPS:
+    foliage.setdefault(key, []).append([round(x * 100.0, 1), round(-y * 100.0, 1),
+                                        round(float(sample(height, x, y)) * 100.0 - sink, 1), pitch, yaw, roll, scale])
 
 summary = {}
 
@@ -806,6 +896,10 @@ fence = {
     "post_gap": round(POST_GAP, 4), "spans": post_count - 1, "loose_span": LOOSE_SPAN,
     "posts_xy": [[round(float(q[0]), 3), round(float(q[1]), 3)] for q in POSTS],
     "counts": fence_summary, "removed": fence_removed, "extra": fence_extra,
+    #가로대가 없는 구간을 막는 투명 벽 (yard_fence.py가 구간마다 하나씩 놓는다)
+    "broken_spans": list(BROKEN_SPANS),
+    "walls_ue": [[[round(float(POSTS[j][0]) * 100.0, 1), round(-float(POSTS[j][1]) * 100.0, 1), round(post_ground[j], 1)]
+                  for j in (k, k + 1)] for k in BROKEN_SPANS],
 }
 
 with open(f"{OUT}/fence.json", "w", encoding="utf-8") as file:
@@ -820,6 +914,7 @@ layout = {
     "fence_count": post_count - 1, "terrain_outline_scale": round(FENCE_SCALE, 5),
     "feeder_ue": [FEEDER[0] * 100.0, -FEEDER[1] * 100.0], "telescope_ue": [TELESCOPE[0] * 100.0, -TELESCOPE[1] * 100.0],
     "fixed_trees_ue": [[round(x * 100.0, 1), round(-y * 100.0, 1), key] for (x, y, key, scale, yaw, sink) in FIXED_TREES],
+    "mid_trees_ue": [[round(x * 100.0, 1), round(-y * 100.0, 1), key] for (x, y, key, scale, yaw, sink) in MID_TREES],
 }
 
 with open(f"{OUT}/layout.json", "w", encoding="utf-8") as file:
@@ -853,11 +948,12 @@ def preview(name, half, zoom):
                 rgb[b - half_px:b + half_px + 1, a - half_px:a + half_px + 1, :3] = color
 
     mark([(p[0], p[1]) for p in tree_points], (0.02, 0.18, 0.06), 1 + 3 * big)
-    mark([(t[0], t[1]) for t in FIXED_TREES], (0.02, 0.18, 0.06), 1 + 3 * big)
+    mark([(t[0], t[1]) for t in FIXED_TREES + MID_TREES], (0.02, 0.18, 0.06), 1 + 3 * big)
     mark([(p[0], p[1]) for p in bushes], (0.35, 0.85, 0.2), 2 * big)
     mark([(p[0], p[1]) for p in ferns], (0.1, 0.4, 0.3), 0) if big else None
     mark([(p[0], p[1]) for p in rocks], (0.75, 0.75, 0.8), 2 * big)
     mark([(p[0], p[1]) for p in logs], (0.5, 0.3, 0.1), 1 + big)
+    mark([(p[1], p[2]) for p in GAP_PROPS], (0.5, 0.3, 0.1), big)
     line = []
 
     for k in range(post_count):

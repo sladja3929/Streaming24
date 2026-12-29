@@ -228,10 +228,12 @@
  "counts": {
   "YardPost_A": 20,
   "YardPost_B": 14,
-  "YardPost_C": 17,
-  "YardRail_A": 40,
-  "YardRail_B": 38,
-  "YardRail_C": 26
+  "YardPost_C": 16,
+  "YardRail_A": 37,
+  "YardRail_A_Fallen": 2,
+  "YardRail_B": 37,
+  "YardRail_C": 24,
+  "YardRail_C_Fallen": 1
  },
  "removed": {},
  "extra": {
@@ -242,5 +244,48 @@
   "Bush_D": 1,
   "Bush_C": 1,
   "Bush_B": 1
- }
+ },
+ "broken_spans": [
+  20,
+  21,
+  22
+ ],
+ "walls_ue": [
+  [
+   [
+    -320.3,
+    -2158.9,
+    0.0
+   ],
+   [
+    -201.0,
+    -2368.8,
+    0.0
+   ]
+  ],
+  [
+   [
+    -201.0,
+    -2368.8,
+    0.0
+   ],
+   [
+    -95.7,
+    -2586.0,
+    0.0
+   ]
+  ],
+  [
+   [
+    -95.7,
+    -2586.0,
+    0.0
+   ],
+   [
+    74.7,
+    -2757.0,
+    0.0
+   ]
+  ]
+ ]
 }

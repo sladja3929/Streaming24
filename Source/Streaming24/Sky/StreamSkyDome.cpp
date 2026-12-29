@@ -40,7 +40,6 @@ namespace
 	const FName StarRotationName(TEXT("StarRotation"));
 	const FName StarVisibilityName(TEXT("Star Visibility"));
 	const FName MoonPhaseName(TEXT("MoonPhase"));
-	const FName MoonBrightnessName(TEXT("Moon Albedo Gain"));
 	const FName MoonDirectionName(TEXT("MoonDirection"));
 	const FName MoonRightName(TEXT("MoonRight"));
 	const FName MoonUpName(TEXT("MoonUp"));
@@ -137,8 +136,12 @@ void AStreamSkyDome::ApplySky(double TotalMinutes, const FStreamCelestialPose& P
 	const float HourOfDay = static_cast<float>(FMath::Fmod(TotalMinutes, static_cast<double>(GameTime::MinutesPerDay)) / GameTime::MinutesPerHour);
 	const float Override = CVarCloudOverride.GetValueOnGameThread();
 
-	ApplyTime(TotalMinutes, StreamSky::GetCurveHour(HourOfDay, Tuning), Pose, Weather.Overcast, Tuning.MoonCycleDays);
-	ApplyClouds(FMath::Clamp(Override >= 0.f ? Override : Weather.CloudCoverage, 0.f, 1.f));
+	const float CurveHour = StreamSky::GetCurveHour(HourOfDay, Tuning);
+	const float Coverage = FMath::Clamp(Override >= 0.f ? Override : Weather.CloudCoverage, 0.f, 1.f);
+
+	ApplyTime(TotalMinutes, CurveHour, Weather.Overcast);
+	ApplySunMoon(TotalMinutes, CurveHour, Pose, Coverage, Tuning.MoonCycleDays);
+	ApplyClouds(Coverage);
 }
 
 bool AStreamSkyDome::EnsureMaterial()
@@ -160,7 +163,7 @@ bool AStreamSkyDome::EnsureMaterial()
 	return true;
 }
 
-void AStreamSkyDome::ApplyTime(double TotalMinutes, float CurveHour, const FStreamCelestialPose& Pose, float Overcast, int32 MoonCycleDays)
+void AStreamSkyDome::ApplyTime(double TotalMinutes, float CurveHour, float Overcast)
 {
 	DynamicMaterial->SetScalarParameterValue(CurveHourName, CurveHour);
 	DynamicMaterial->SetVectorParameterValue(OverlayColorName, ApplyOvercast(Evaluate(OverlayColor, CurveHour), Overcast));
@@ -168,14 +171,21 @@ void AStreamSkyDome::ApplyTime(double TotalMinutes, float CurveHour, const FStre
 	DynamicMaterial->SetVectorParameterValue(HorizonColorName, ApplyOvercast(HorizonColor ? FLinearColor(HorizonColor->GetVectorValue(CurveHour)) : FLinearColor::Black, Overcast));
 	DynamicMaterial->SetVectorParameterValue(CloudColorName, ApplyOvercast(Evaluate(CloudColor, CurveHour), Overcast));
 
+	DynamicMaterial->SetScalarParameterValue(UseStarName, Evaluate(NightAmount, CurveHour));
+	DynamicMaterial->SetScalarParameterValue(StarRotationName, StreamSky::GetStarRotation(TotalMinutes));
+}
+
+void AStreamSkyDome::ApplySunMoon(double TotalMinutes, float CurveHour, const FStreamCelestialPose& Pose, float Coverage, int32 MoonCycleDays)
+{
+	const float Visibility = FadeByCoverage(Coverage, SunMoonFadeCoverage, 0.f);
+
 	DynamicMaterial->SetVectorParameterValue(LightDirectionName, FLinearColor(-Pose.SunDirection));
 	DynamicMaterial->SetScalarParameterValue(SunLightName, Evaluate(SunLight, CurveHour));
-	DynamicMaterial->SetScalarParameterValue(SunBrightnessName, GetBaseScalar(SunBrightnessName) * FMath::Clamp(1.f - Overcast / SunHiddenOvercast, 0.f, 1.f));
+	//해는 화면에서 하얗게 넘칠 만큼 밝아 그대로 곱하면 끝에서 갑자기 사라져 보임
+	DynamicMaterial->SetScalarParameterValue(SunBrightnessName, GetBaseScalar(SunBrightnessName) * FMath::Square(Visibility));
 
-	const float Night = Evaluate(NightAmount, CurveHour);
-	DynamicMaterial->SetScalarParameterValue(UseStarName, Night);
-	DynamicMaterial->SetScalarParameterValue(UseMoonName, Night);
-	DynamicMaterial->SetScalarParameterValue(StarRotationName, StreamSky::GetStarRotation(TotalMinutes));
+	//달 원반뿐 아니라 달무리와 빛 번짐까지 함께 줄어드는 파라미터
+	DynamicMaterial->SetScalarParameterValue(UseMoonName, Evaluate(NightAmount, CurveHour) * Visibility);
 
 	if (!Pose.bSunUp)
 	{
@@ -204,7 +214,6 @@ void AStreamSkyDome::ApplyClouds(float Coverage)
 	}
 
 	DynamicMaterial->SetScalarParameterValue(StarVisibilityName, FadeByCoverage(Coverage, StarFadeCoverage, CoveredStarVisibility));
-	DynamicMaterial->SetScalarParameterValue(MoonBrightnessName, GetBaseScalar(MoonBrightnessName) * FadeByCoverage(Coverage, MoonFadeCoverage, CoveredMoonBrightness));
 }
 
 float AStreamSkyDome::GetBaseScalar(FName Parameter) const

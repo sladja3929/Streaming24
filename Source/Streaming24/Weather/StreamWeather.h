@@ -96,11 +96,11 @@ struct FWeatherLook
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
 	float SnowAmount = 0.f;
 
-	//하늘에 깔리는 구름의 양. 별과 달도 이만큼 가려짐
+	//하늘에 깔리는 구름의 양. 많을수록 해·달·별이 가려짐
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
 	float CloudCoverage = 0.2f;
 
-	//하늘과 구름의 색을 잿빛으로 누르고 해를 가리는 정도
+	//하늘과 구름의 색을 잿빛으로 누르는 정도
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Look", meta = (ClampMin = "0", ClampMax = "1"))
 	float Overcast = 0.f;
 };

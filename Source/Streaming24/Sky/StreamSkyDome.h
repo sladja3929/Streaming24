@@ -69,20 +69,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Sky|Weather", meta = (ClampMin = "0", ClampMax = "1"))
 	float CoveredStarVisibility = 0.04f;
 
-	//구름량이 이 범위를 지나며 달이 흐려짐
+	//구름량이 이 범위를 지나며 해와 달이 흐려지고, 끝값부터는 보이지 않음
 	UPROPERTY(EditDefaultsOnly, Category = "Sky|Weather")
-	FVector2f MoonFadeCoverage = FVector2f(0.5f, 0.9f);
-
-	UPROPERTY(EditDefaultsOnly, Category = "Sky|Weather", meta = (ClampMin = "0", ClampMax = "1"))
-	float CoveredMoonBrightness = 0.3f;
+	FVector2f SunMoonFadeCoverage = FVector2f(0.2f, 0.7f);
 
 	//FWeatherLook::Overcast가 1일 때 하늘색의 밝기에 곱하는 색
 	UPROPERTY(EditDefaultsOnly, Category = "Sky|Weather", meta = (HideAlphaChannel))
 	FLinearColor OvercastTint = FLinearColor(0.7f, 0.78f, 0.88f);
-
-	//FWeatherLook::Overcast가 이 값에 이르면 해가 완전히 가려짐
-	UPROPERTY(EditDefaultsOnly, Category = "Sky|Weather", meta = (ClampMin = "0.01", ClampMax = "1"))
-	float SunHiddenOvercast = 0.5f;
 
 	//에디터 뷰포트에 보여 줄 맑은 날의 시각
 	UPROPERTY(EditAnywhere, Category = "Sky", meta = (ClampMin = "0", ClampMax = "24", Units = "Hours"))
@@ -104,11 +97,13 @@ private:
 #pragma region "Private Functions"
 	bool EnsureMaterial();
 
-	void ApplyTime(double TotalMinutes, float CurveHour, const FStreamCelestialPose& Pose, float Overcast, int32 MoonCycleDays);
+	void ApplyTime(double TotalMinutes, float CurveHour, float Overcast);
+
+	void ApplySunMoon(double TotalMinutes, float CurveHour, const FStreamCelestialPose& Pose, float Coverage, int32 MoonCycleDays);
 
 	void ApplyClouds(float Coverage);
 
-	//SkyMaterial에 지정된 값. 구름량·흐림 배율의 기준
+	//SkyMaterial에 지정된 값. 구름량 배율의 기준
 	float GetBaseScalar(FName Parameter) const;
 
 	FLinearColor ApplyOvercast(const FLinearColor& Color, float Overcast) const;

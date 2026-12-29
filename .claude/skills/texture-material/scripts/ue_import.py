@@ -319,7 +319,9 @@ def import_mesh(file, dest, materials, lods=((0.3, 0.5), (0.1, 0.2)), nanite=Tru
     build.set_editor_property('use_full_precision_u_vs', True)
     sms.set_lod_build_settings(mesh, 0, build)
 
-    steps = [unreal.EditorScriptingMeshReductionSettings(percent_triangles=1.0, screen_size=1.0)]
+    #LOD1을 화면보다 크게 보일 때(1 초과)부터 쓰면 LOD0의 값도 그보다 커야 함
+    first = max(1.0, lods[0][0] * 1.25) if lods else 1.0
+    steps = [unreal.EditorScriptingMeshReductionSettings(percent_triangles=1.0, screen_size=first)]
     steps += [unreal.EditorScriptingMeshReductionSettings(percent_triangles=pct, screen_size=size) for size, pct in lods]
     sms.set_lods_with_notification(mesh, unreal.EditorScriptingMeshReductionOptions(
         auto_compute_lod_screen_size=False, reduction_settings=steps), True)

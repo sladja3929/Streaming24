@@ -83,16 +83,20 @@ public:
 	void SetBackSide(FChannelState& State, FName MaterialId, bool bBackSide) const;
 
 	//새 재킷이 들어갈 자리. 빈자리가 있으면 가장 앞의 빈자리, 없으면 바라보는 자리
+	//꺼낼 수 있는 판이 자리 수까지라 플레이 중에는 빈자리가 항상 있고, 어긋난 상태에서도 재킷을 세울 수 있도록 바라보는 자리를 남겨 둠
 	int32 FindJacketTarget(const FChannelContext& Context, const FChannelState& State, int32 AimedSlot) const;
 
 	//재킷을 그 자리에 세움. 세워 둔 재킷은 치우고, 넣어 둔 판은 새 판을 넣을 때까지 그대로 둠
 	void PlaceJacket(FChannelState& State, int32 Slot, FName MaterialId) const;
 
-	//넣지 않은 판을 책장에 꽂을 때 호출. 그 자리에 다른 판이 있으면 그 판의 재킷을 다시 세우고, 자리가 여럿이면 비워서 다음 재킷이 들어갈 자리를 냄
-	void ReturnJacket(const FChannelContext& Context, FChannelState& State, FName MaterialId) const;
+	//판에 씌우려고 재킷을 받침대에서 뺌. 그 자리에 다른 판이 있으면 그 판의 재킷을 다시 세우고, 없으면 자리를 비움
+	void TakeJacket(FChannelState& State, FName MaterialId) const;
 
 	//불러온 뒤 호출. 들고 있던 판은 모두 책장으로 돌아갔으므로 판 없이 서 있는 재킷을 같은 규칙으로 정리
-	void ReturnAllJackets(const FChannelContext& Context, FChannelState& State) const;
+	void ReturnAllJackets(FChannelState& State) const;
+
+	//책장에서 판을 더 꺼낼 수 있는지 여부. 기계에 넣은 판과 밖에 든 판(HeldCount)을 합쳐 기계의 자리 수까지
+	static bool CanTakeOutRecord(const FChannelContext& Context, const FChannelState& State, int32 HeldCount);
 
 	//재생 중인 면이 튀기 시작함. 재생 중이 아니거나 이미 튀고 있으면 false 반환
 	bool StartSkip(const FChannelContext& Context, FChannelState& State) const;

@@ -42,27 +42,33 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	UpdateHold(DeltaTime);
 }
 
-bool UInteractionComponent::BeginInteract()
+void UInteractionComponent::BeginInteract()
 {
-	if (!FocusedTarget.IsValid())
+	if (!CanInteractNow())
 	{
-		return false;
+		return;
 	}
 
-	if (FocusedHoldTime <= 0.f)
+	if (FocusedHoldTime == 0.f)
 	{
 		ExecuteInteract();
-		return true;
+		return;
 	}
 
 	bHolding = true;
 	HoldElapsed = 0.f;
-	return true;
+	bExecuteOnRelease = IStreamInteractable::Execute_ExecutesOnRelease(FocusedTarget.Get(), OwnerCharacter);
 }
 
 void UInteractionComponent::EndInteract()
 {
+	const bool bExecute = IsReadyToRelease();
 	CancelHold();
+
+	if (bExecute)
+	{
+		ExecuteInteract();
+	}
 }
 
 float UInteractionComponent::GetHoldProgress() const
@@ -157,27 +163,34 @@ void UInteractionComponent::UpdateFocus()
 {
 	UObject* NewTarget = FindTarget();
 	const FText NewPrompt = NewTarget ? IStreamInteractable::Execute_GetInteractionPrompt(NewTarget, OwnerCharacter) : FText::GetEmpty();
+	const FText NewBlockReason = NewTarget ? IStreamInteractable::Execute_GetInteractionBlockReason(NewTarget, OwnerCharacter) : FText::GetEmpty();
 	const float NewHoldTime = NewTarget ? IStreamInteractable::Execute_GetInteractionHoldTime(NewTarget, OwnerCharacter) : 0.f;
+	const FName NewSubject = NewTarget ? IStreamInteractable::Execute_GetInteractionSubject(NewTarget, OwnerCharacter) : FName();
 
 	//파괴된 대상과 nullptr을 구분해야 프롬프트 숨김 알림이 빠지지 않음
 	const bool bTargetChanged = !FocusedTarget.HasSameIndexAndSerialNumber(TWeakObjectPtr<UObject>(NewTarget));
 
-	if (!bTargetChanged && NewHoldTime == FocusedHoldTime && NewPrompt.EqualTo(FocusedPrompt))
+	//같은 대상이라도 할 일이 바뀌면 처음부터 다시 눌러야 함. 문구는 누르는 중에도 바뀔 수 있어 비교하지 않음
+	const bool bBlockChanged = NewBlockReason.IsEmpty() != FocusedBlockReason.IsEmpty();
+	const bool bActionChanged = bTargetChanged || bBlockChanged || NewHoldTime != FocusedHoldTime || NewSubject != FocusedSubject;
+
+	if (!bActionChanged && NewPrompt.EqualTo(FocusedPrompt) && NewBlockReason.EqualTo(FocusedBlockReason))
 	{
 		return;
 	}
 
-	//같은 대상이라도 할 일이 바뀌면 처음부터 다시 눌러야 함
-	if (bTargetChanged || NewHoldTime != FocusedHoldTime)
+	if (bActionChanged)
 	{
 		CancelHold();
 	}
 
 	FocusedTarget = NewTarget;
 	FocusedPrompt = NewPrompt;
+	FocusedBlockReason = NewBlockReason;
 	FocusedHoldTime = NewHoldTime;
+	FocusedSubject = NewSubject;
 
-	OnFocusChanged.Broadcast(NewTarget, NewPrompt, NewHoldTime);
+	OnFocusChanged.Broadcast(NewTarget, NewPrompt, NewHoldTime, NewBlockReason);
 }
 
 void UInteractionComponent::UpdateHold(float DeltaTime)
@@ -189,9 +202,9 @@ void UInteractionComponent::UpdateHold(float DeltaTime)
 
 	HoldElapsed += DeltaTime;
 
-	if (HoldElapsed < FocusedHoldTime)
+	if (HoldElapsed < FocusedHoldTime || bExecuteOnRelease)
 	{
-		OnHoldProgress.Broadcast(HoldElapsed / FocusedHoldTime);
+		OnHoldProgress.Broadcast(GetHoldProgress());
 		return;
 	}
 
@@ -216,7 +229,10 @@ void UInteractionComponent::ExecuteInteract()
 	UObject* Target = FocusedTarget.Get();
 
 	//포커스 갱신 이후 대상 상태가 바뀌었을 수 있어 실행 직전 재확인
-	if (Target && IStreamInteractable::Execute_CanInteract(Target, OwnerCharacter))
+	if (Target && IStreamInteractable::Execute_CanInteract(Target, OwnerCharacter)
+		&& IStreamInteractable::Execute_GetInteractionBlockReason(Target, OwnerCharacter).IsEmpty()
+		&& IStreamInteractable::Execute_GetInteractionHoldTime(Target, OwnerCharacter) == FocusedHoldTime
+		&& IStreamInteractable::Execute_GetInteractionSubject(Target, OwnerCharacter) == FocusedSubject)
 	{
 		DEBUG_LOG(TEXT("상호작용 실행: %s"), *GetNameSafe(Target));
 		IStreamInteractable::Execute_Interact(Target, OwnerCharacter);

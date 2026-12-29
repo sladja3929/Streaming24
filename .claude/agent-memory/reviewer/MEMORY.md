@@ -9,9 +9,16 @@
 - [하늘 돔 검수 점검점](sky-dome-review-checks.md) — 해 원반은 0.2배로도 안 가려짐, 0.05초 갱신 간격, 별·달 곡선의 0 구간
 - [장면 캡처·클립 검수 점검점](scene-capture-review-checks.md) — 저빈도 캡처의 노출 지연, Salt XOR 난수 겹침, 스텝 루프 안 액터 생성
 - [텍스처 재생성 검수 점검점](texture-regen-review-checks.md) — FileMD5 대조·픽셀 재현 확인, 젖음·눈 미검증, 실내로 번지는 Trim
-- [채널 스테이션 검수 점검점](channel-station-review-checks.md) — float 시간 누적, 제자리 로드, 화면용 추종 값, 꾹 누르는 중 행동 바뀜, 실물 1개의 중복 표시
+- [채널 스테이션 검수 점검점](channel-station-review-checks.md) — float 시간 누적, 제자리 로드, 꾹 누르는 중 행동 바뀜, 실물 1개의 중복 표시, 한도와 유예 시간
 - [머티리얼 HLSL 검수 점검점](material-shader-review-checks.md) — 픽셀별 주파수×Time 잡음, 마스크 sin 등고선, 층 문턱값, 굴절의 화면 비율 배율, UTF-16 코드 검색
-- [카메라·입력 검수 점검점](camera-input-review-checks.md) — Enhanced Input에는 FOV 감도 보정 없음, 컬 거리·든 물체
+- [카메라·입력 검수 점검점](camera-input-review-checks.md) — FOV 감도 보정은 없고 마우스 0.07은 적용됨, 주입 입력은 감도 우회, 컬 거리·든 물체
 - [Nanite 플래그·팩 추적 해제 점검점](nanite-usage-and-pack-untrack-checks.md) — 로그의 missing usage flag, 파생 산출물·이력·제외 폴더의 자작 에셋
 - [텍스처 재베이크 검수 점검점](retexture-review-checks.md) — UV 마스크 평균색 대조, 주석이 주장하는 머티리얼 기능 확인
 - [움직이는 부품 검사 좌표계](moving-part-check-frame.md) — 기계는 Yaw 180이라 데크 기준 X·Y가 뒤집힘, 굽지 않는 재현 확인법
+- [메시 자리 트랜스폼 점검점](mesh-slot-transform-checks.md) — 비행 메시와 표시 메시의 길이축·피벗 불일치, kit json으로 관통 계산
+- [채널 소품 에셋 검수 점검점](channel-prop-asset-review-checks.md) — 회전 한계의 지지부 이탈, 안 보이는 특별 기능, 작은 반투명 LOD, fm.pbr 스캔 대조
+- [구성 컴포넌트 쿡 누락 점검점](construction-component-cook-check.md) — OnConstruction의 NewObject 컴포넌트는 저장 안 됨, PIE만 정상
+- [SCS 삭제 뒤 재저장 점검점](scs-delete-resave-check.md) — 외부 액터에 지운 컴포넌트가 남았는지 이름표·저장 시각 비교, 오목 메시의 볼록 충돌
+- [손 배치 식생·눕힌 울타리](hand-placed-foliage-review-checks.md) — 밀도 조절로 낮은 단계에서 사라짐, 눕힌 가로대에 남는 충돌 턱
+- [방송 중 표시 검수 점검점](onair-indicator-review-checks.md) — 실내에서 안 보이는 빛 번짐, 조명의 방송 화면 누출, pip는 EXR
+- [텍스처 그룹 검수 점검점](texture-group-review-checks.md) — 분류 누락, git에 안 남는 lod_group, 높음 상한, 낮음의 타일링 뭉갬

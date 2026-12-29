@@ -25,7 +25,7 @@ void URecordSelectWidget::SetShelf(URecordShelfComponent& InShelf, AStreamPlayer
 {
 	Shelf = &InShelf;
 	Interactor = &InInteractor;
-	Selected = InShelf.FindHeldRecord(&InInteractor);
+	Selected = nullptr;
 	RecordList->ClearChildren();
 	Entries.Reset();
 
@@ -80,21 +80,16 @@ void URecordSelectWidget::Refresh()
 
 	if (Selected)
 	{
-		HintText->SetText(FText::Format(LOCTEXT("Selected", "닫으면 {0} 판을 듭니다. 다시 누르면 고르기 취소"), Selected->DisplayName));
+		HintText->SetText(FText::Format(LOCTEXT("Selected", "창을 닫으면 {0}|hpp(을,를) 꺼냅니다 (다시 누르면 취소)"), Selected->DisplayName));
 	}
 	else
 	{
-		HintText->SetText(Shelf->FindHeldRecord(Interactor.Get()) ? LOCTEXT("PutBack", "닫으면 들고 있던 판을 다시 꽂습니다") : LOCTEXT("Select", "틀고 싶은 판을 고르세요"));
+		HintText->SetText(Station->CanTakeOutRecord() ? LOCTEXT("Select", "꺼낼 레코드를 골라 주세요") : LOCTEXT("Full", "밖에 있는 레코드를 먼저 보관해 주세요"));
 	}
 }
 
 FText URecordSelectWidget::GetStatusText(const ARecordStation& Station, const URecordDefinition& Record) const
 {
-	if (Shelf->FindHeldRecord(Interactor.Get()) == &Record)
-	{
-		return LOCTEXT("Held", "들고 있음");
-	}
-
 	if (Station.GetAvailableStock(Record) > 0)
 	{
 		return LOCTEXT("Owned", "보관 중");
@@ -109,16 +104,16 @@ FText URecordSelectWidget::GetStatusText(const ARecordStation& Station, const UR
 	case ERecordDiscStatus::Finished:
 		return LOCTEXT("Finished", "다 틀었음");
 	default:
-		return Station.GetTotalStock(Record) > 0 ? LOCTEXT("TakenOut", "꺼내 둠") : LOCTEXT("NotOwned", "없음 - PC에서 구매");
+		return LOCTEXT("NotOwned", "없음");
 	}
 }
 
 void URecordSelectWidget::RequestClose()
 {
-	//강제 수면처럼 이 함수를 거치지 않고 닫히면 고른 판은 버리고 손에 든 것을 그대로 둠
-	if (Shelf.IsValid() && Interactor.IsValid())
+	//강제 수면처럼 이 함수를 거치지 않고 닫히면 고른 판은 꺼내지 않음
+	if (Selected && Shelf.IsValid() && Interactor.IsValid())
 	{
-		Shelf->HoldRecord(Interactor.Get(), Selected);
+		Shelf->TakeOutRecord(*Interactor, *Selected);
 	}
 
 	Super::RequestClose();

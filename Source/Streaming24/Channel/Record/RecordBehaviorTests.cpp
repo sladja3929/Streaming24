@@ -135,6 +135,14 @@ bool FRecordSwapTest::RunTest(const FString& Parameters)
 
 	State.LoadedMaterialId = TEXT("Removed");
 	TestTrue(TEXT("없어진 장르는 첫 장르로 봄"), URecordBehavior::FindLoadedRecord(*Fixture.Definition, State) == Fixture.Ambient);
+
+	//새로 개설: 목록 앞에 사야 하는 판이 있어도 처음부터 가진 판만 받음
+	Fixture.Ambient->InitialStock = 0;
+	Fixture.Jazz->InitialStock = 1;
+	FChannelState Opened;
+	Fixture.Definition->PrepareState(Opened);
+	TestEqual(TEXT("처음부터 가진 판을 올려 둠"), Opened.LoadedMaterialId, FName(TEXT("Jazz")));
+	TestEqual(TEXT("목록 첫 판을 거저 받지 않음"), Opened.MaterialStock.FindRef(TEXT("Ambient")), 0);
 	return true;
 }
 
@@ -302,22 +310,38 @@ bool FRecordSlotTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("기다리던 판으로 넘어감"), State.LoadedMaterialId == TEXT("Jazz") && !Deck.bEmpty && State.Gauges[0] == 1.f);
 	TestTrue(TEXT("기다리는 판이 없으면 빔"), Behavior.TakeOffRecord(Fixture.MakeContext(), State, 1) && Deck.bEmpty && State.LoadedMaterialId.IsNone());
 
-	//꽉 찬 받침대에서는 바라보는 자리의 재킷과 바꾸고, 꽂은 판의 재킷은 자리를 비움
+	//꽉 찬 받침대에서는 바라보는 자리의 재킷과 바꾸고, 판에 씌운 재킷은 자리를 비움
 	TestEqual(TEXT("빈자리가 없으면 바라보는 자리"), Behavior.FindJacketTarget(Fixture.MakeContext(), State, 2), 2);
-	Behavior.ReturnJacket(Fixture.MakeContext(), State, TEXT("Jazz"));
-	TestTrue(TEXT("꽂은 판의 재킷 치움"), Deck.Slots[1].JacketId.IsNone());
+	Behavior.TakeJacket(State, TEXT("Jazz"));
+	TestTrue(TEXT("씌운 재킷은 받침대에서 빠짐"), Deck.Slots[1].JacketId.IsNone());
 	TestEqual(TEXT("비운 자리부터 채움"), Behavior.FindJacketTarget(Fixture.MakeContext(), State, 2), 1);
 	Behavior.PlaceJacket(State, 1, TEXT("Ambient"));
 	TestTrue(TEXT("이미 세운 재킷은 또 세우지 않음"), Deck.Slots[1].JacketId.IsNone());
 
-	//자리가 하나인 기계는 꽂아도 재킷이 남고, 다른 판이 있으면 그 판의 재킷을 다시 세움
+	//그 자리에 다른 판이 있으면 그 판의 재킷을 다시 세우고, 없으면 비움
 	FRecordFixture Single;
 	Single.Behavior->PlaceJacket(Single.State, 0, TEXT("Jazz"));
-	Single.Behavior->ReturnJacket(Single.MakeContext(), Single.State, TEXT("Jazz"));
+	Single.Behavior->TakeJacket(Single.State, TEXT("Jazz"));
 	TestEqual(TEXT("틀던 판의 재킷 복구"), Single.State.Record.Slots[0].JacketId, FName(TEXT("Ambient")));
 	Single.Behavior->TakeOffRecord(Single.MakeContext(), Single.State, 0);
-	Single.Behavior->ReturnJacket(Single.MakeContext(), Single.State, TEXT("Ambient"));
-	TestEqual(TEXT("한 자리 받침대는 재킷 유지"), Single.State.Record.Slots[0].JacketId, FName(TEXT("Ambient")));
+	TestFalse(TEXT("재킷을 세우지 않은 판은 올릴 수 없음"), Single.Behavior->UseMaterial(Single.MakeContext(), Single.State, *Single.Jazz));
+	Single.Behavior->TakeJacket(Single.State, TEXT("Ambient"));
+	TestTrue(TEXT("한 자리 받침대도 씌우면 빔"), Single.State.Record.Slots[0].JacketId.IsNone());
+	TestFalse(TEXT("재킷을 씌운 판은 올릴 수 없음"), Single.Behavior->UseMaterial(Single.MakeContext(), Single.State, *Single.Ambient));
+	Single.Behavior->PlaceJacket(Single.State, 0, TEXT("Ambient"));
+	TestTrue(TEXT("다시 세우면 올릴 수 있음"), Single.Behavior->UseMaterial(Single.MakeContext(), Single.State, *Single.Ambient));
+
+	//밖에 나온 판은 기계의 자리 수까지
+	FRecordFixture Limit;
+	TestFalse(TEXT("한 자리 기계에 판이 있으면 더 꺼낼 수 없음"), URecordBehavior::CanTakeOutRecord(Limit.MakeContext(), Limit.State, 0));
+	Limit.Behavior->TakeOffRecord(Limit.MakeContext(), Limit.State, 0);
+	TestFalse(TEXT("손에 든 판도 밖에 나온 판"), URecordBehavior::CanTakeOutRecord(Limit.MakeContext(), Limit.State, 1));
+	TestTrue(TEXT("모두 꽂으면 꺼낼 수 있음"), URecordBehavior::CanTakeOutRecord(Limit.MakeContext(), Limit.State, 0));
+	Limit.Modifiers.RecordSlots = 3;
+	Limit.Behavior->PlaceJacket(Limit.State, 0, TEXT("Ambient"));
+	Limit.Behavior->UseMaterial(Limit.MakeContext(), Limit.State, *Limit.Ambient);
+	TestTrue(TEXT("세 자리 기계는 세 번째 판까지"), URecordBehavior::CanTakeOutRecord(Limit.MakeContext(), Limit.State, 1));
+	TestFalse(TEXT("세 장이 나와 있으면 더 꺼낼 수 없음"), URecordBehavior::CanTakeOutRecord(Limit.MakeContext(), Limit.State, 2));
 
 	//자리를 기록하지 않던 저장
 	FChannelState Old = Single.State;
@@ -382,7 +406,7 @@ bool FRecordSlotTest::RunTest(const FString& Parameters)
 	Loaded.Record.Slots[0].JacketId = TEXT("CityPop");
 	Loaded.Record.Slots[1].DiscId = NAME_None;
 	Fixture.Definition->PrepareState(Loaded);
-	Behavior.ReturnAllJackets(Fixture.MakeContext(), Loaded);
+	Behavior.ReturnAllJackets(Loaded);
 	TestTrue(TEXT("불러오면 재킷을 넣어 둔 판에 맞춤"), Loaded.Record.Slots[0].JacketId == TEXT("Ambient") && Loaded.Record.Slots[1].JacketId.IsNone());
 
 	//여러 기계를 사도 가장 많은 자리와 가장 짧은 시간을 씀

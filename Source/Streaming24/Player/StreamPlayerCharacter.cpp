@@ -150,9 +150,14 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 
 	if (UseItemAction)
 	{
-		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::UseItemPressed);
-		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Completed, this, &AStreamPlayerCharacter::StopUsingItem);
-		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Canceled, this, &AStreamPlayerCharacter::StopUsingItem);
+		EnhancedInput->BindAction(UseItemAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::ToggleUseItem);
+	}
+
+	if (ApplyItemAction)
+	{
+		EnhancedInput->BindAction(ApplyItemAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::ApplyItemPressed);
+		EnhancedInput->BindAction(ApplyItemAction, ETriggerEvent::Completed, this, &AStreamPlayerCharacter::ApplyItemReleased);
+		EnhancedInput->BindAction(ApplyItemAction, ETriggerEvent::Canceled, this, &AStreamPlayerCharacter::ApplyItemReleased);
 	}
 }
 
@@ -190,19 +195,65 @@ void AStreamPlayerCharacter::TurnOverItem()
 {
 	if (AStreamCarryableItem* Item = CarryComponent->GetCarriedItem())
 	{
+		const bool bWasUsing = IsUsingItem();
+		const bool bWasApplying = bApplyHeld;
 		StopUsingItem();
 		Item->TurnOver();
+
+		//닦던 중이면 뒤집은 면을 이어서 닦음
+		if (bWasUsing)
+		{
+			StartUsingItem();
+
+			//버튼을 누른 채 뒤집으면 눌림 이벤트가 다시 오지 않으므로 직접 이어 줌
+			if (bWasApplying)
+			{
+				ApplyItemPressed();
+			}
+		}
 	}
 }
 
-void AStreamPlayerCharacter::UseItemPressed()
+void AStreamPlayerCharacter::ToggleUseItem()
+{
+	if (IsUsingItem())
+	{
+		StopUsingItem();
+	}
+	else
+	{
+		StartUsingItem();
+	}
+}
+
+void AStreamPlayerCharacter::ApplyItemPressed()
+{
+	if (AStreamCarryableItem* Item = UsedItem.Get())
+	{
+		bApplyHeld = true;
+		Item->SetUsePressed(true);
+	}
+}
+
+void AStreamPlayerCharacter::ApplyItemReleased()
+{
+	bApplyHeld = false;
+
+	if (AStreamCarryableItem* Item = UsedItem.Get())
+	{
+		Item->SetUsePressed(false);
+	}
+}
+
+void AStreamPlayerCharacter::StartUsingItem()
 {
 	AStreamCarryableItem* Item = CarryComponent->GetCarriedItem();
 
 	if (Item && !IsUsingItem() && Item->BeginUse())
 	{
 		UsedItem = Item;
-		InteractionComponent->EndInteract();
+		Item->OnUseFinished.BindUObject(this, &AStreamPlayerCharacter::StopUsingItem);
+		InteractionComponent->CancelHold();
 	}
 }
 
@@ -214,17 +265,18 @@ void AStreamPlayerCharacter::StopUsingItem()
 	}
 
 	UsedItem.Reset();
+	bApplyHeld = false;
 }
 
 void AStreamPlayerCharacter::InteractPressed()
 {
-	StopUsingItem();
-
-	//바라보는 대상이 없을 때만 들고 있는 물체를 내려놓음
-	if (!InteractionComponent->BeginInteract())
+	//쓰는 상태에서는 상호작용 문구가 보이지 않으므로 실행하지도 않음
+	if (IsUsingItem())
 	{
-		CarryComponent->PutDown();
+		return;
 	}
+
+	InteractionComponent->BeginInteract();
 }
 
 void AStreamPlayerCharacter::InteractReleased()
@@ -325,6 +377,7 @@ void AStreamPlayerCharacter::HandleSleepStarted()
 	}
 
 	StopUsingItem();
+	InteractionComponent->CancelHold();
 
 	//PC를 쓰다가 상한을 넘기면 PC 화면을 닫고 잠듦
 	PlayerController->CloseScreen();

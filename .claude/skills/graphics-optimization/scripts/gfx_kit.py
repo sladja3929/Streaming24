@@ -10,8 +10,8 @@ PIE 안에서 (내가 띄운 PIE에서만. 끝나면 k['restore']() 뒤 StopPIE)
     r = await k['measure'](call_tool, shots_dir='D:/unreal/Streaming24/WorkData/Environment/shots/', prefix='perf9')
     k['look']((x, y, z), (pitch, yaw, roll)); await k['shot'](call_tool, 경로)
     k['cmd']('foliage.ForceLOD 0')                         #폴리지 LOD 강제. 끝나면 -1
-    f = k['find_instance']('SM_Hemlock_A', 820, -2440)     #폴리지 인스턴스 하나 찾기
-    r = await k['instance_cost'](f, k['VIEWS']['campcam2']) #그 인스턴스를 넣었다 뺐다 하며 단계별 GPU 시간
+    f = k['find_instance']('SM_Hemlock_A', 820, -2240)     #폴리지 인스턴스 하나 찾기
+    r = await k['instance_cost'](f, k['VIEWS']['campcam3']) #그 인스턴스를 넣었다 뺐다 하며 단계별 GPU 시간
 
 PIE 밖에서 (에셋 로드·수정은 PIE 중에 되지 않는다)
     k['audit'](['/Game/Environment/Nature/Meshes/SM_Hemlock_A'], lods=(0, 1))
@@ -35,8 +35,9 @@ CSV_DIR = PROJECT + 'Saved/Profiling/CSV/'
 #측정 시점 (위치 cm, (pitch, yaw, roll)). 시점을 바꾸면 이전 수치와 비교할 수 없으니 이름을 새로 붙인다
 VIEWS = {
     'front': ((600, 1900, 170), (0, -90, 0)),
-    'campcam2': ((1060, -1890, 32), (18, 217, 0)),      #모닥불 방송 카메라 자리 (BP_ChannelStation_Campfire의 BroadcastCamera와 같은 위치·방향)
-    'campcam': ((1060, -1890, 110), (-12, 215, 0)),     #옛 방송 카메라 자리. 이전 측정값과 비교할 때만 쓴다
+    'campcam3': ((1060, -1690, 32), (18, 217, 0)),      #모닥불 방송 카메라 자리 (BP_ChannelStation_Campfire의 BroadcastCamera와 같은 위치·방향)
+    'campcam2': ((1060, -1890, 32), (18, 217, 0)),      #모닥불을 옮기기 전 자리. campcam과 함께 이전 측정값과 비교할 때만 쓴다
+    'campcam': ((1060, -1890, 110), (-12, 215, 0)),     #더 옛날 방송 카메라 자리
     'meadow': ((2000, -300, 170), (0, 25, 0)),
     'forest': ((-300, -1700, 170), (0, 200, 0)),
     'east': ((1350, -890, 170), (0, 0, 0)),
@@ -229,7 +230,7 @@ def read_cvars():
     return out
 
 
-async def measure(call_tool, levels=(0, 1, 2), views=None, shots_dir=None, prefix=None, shots=('campcam2', 'forest'), settle=5.0, span=4.0,
+async def measure(call_tool, levels=(0, 1, 2), views=None, shots_dir=None, prefix=None, shots=('campcam3', 'forest'), settle=5.0, span=4.0,
                   force=None, restore_cvars=None, res=None):
     """그래픽 단계를 있는 그대로 적용해 시점별 [GPU ms, VRAM MB]와 그 단계의 콘솔 변수 값을 잰다 (PIE 안에서).
 

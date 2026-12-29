@@ -15,6 +15,18 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+void AStreamPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	//화면을 한 번 누르지 않아도 처음부터 마우스로 시점을 돌림
+	if (IsLocalController())
+	{
+		SetInputMode(FInputModeGameOnly());
+		SetShowMouseCursor(false);
+	}
+}
+
 UStreamScreenWidget* AStreamPlayerController::OpenScreen(TSubclassOf<UStreamScreenWidget> ScreenClass)
 {
 	if (CurrentScreen || !ScreenClass)
@@ -33,14 +45,15 @@ UStreamScreenWidget* AStreamPlayerController::OpenScreen(TSubclassOf<UStreamScre
 	RefreshHandheld();
 	CurrentScreen->AddToPlayerScreen(1);
 
-	//화면이 열린 동안에는 키를 떼는 입력이 게임에 오지 않으므로 누르던 상태를 미리 정리
-	FlushPressedKeys();
-
+	//키를 떼는 순간 실행하는 상호작용이 화면을 열면서 실행되지 않도록 먼저 취소
 	if (AStreamPlayerCharacter* StreamCharacter = GetPawn<AStreamPlayerCharacter>())
 	{
-		StreamCharacter->GetInteractionComponent()->EndInteract();
+		StreamCharacter->GetInteractionComponent()->CancelHold();
 		StreamCharacter->StopUsingItem();
 	}
+
+	//화면이 열린 동안에는 키를 떼는 입력이 게임에 오지 않으므로 누르던 상태를 미리 정리
+	FlushPressedKeys();
 
 	FInputModeUIOnly InputMode;
 	InputMode.SetWidgetToFocus(CurrentScreen->TakeWidget());

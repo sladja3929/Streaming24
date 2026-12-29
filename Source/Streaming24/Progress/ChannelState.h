@@ -146,9 +146,13 @@ struct FChannelState
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	TArray<float> Gauges;
 
-	//재료별 재고(MaterialId → 수량). 꺼내 놓고 아직 쓰지 않은 재료도 포함
+	//재료별 재고(MaterialId → 수량). 꺼내 들고 아직 쓰지 않은 재료도 포함
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	TMap<FName, int32> MaterialStock;
+
+	//이 채널에서 해 본 행동의 횟수 (행동 이름 → 횟수). 상점 해금 조건으로 씀
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	TMap<FName, int32> ActionCounts;
 
 	//지금 쓰고 있는 재료(레코드 채널에서 기계에 올린 판)의 MaterialId. 구분하지 않는 채널은 None
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")

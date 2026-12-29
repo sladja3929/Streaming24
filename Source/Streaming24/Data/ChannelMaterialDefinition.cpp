@@ -13,6 +13,11 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+FText UChannelMaterialDefinition::GetStockText(int32 Stock) const
+{
+	return MaxStock > 0 ? FText::Format(NSLOCTEXT("ChannelMaterial", "LimitedStock", "{0}/{1}개"), Stock, MaxStock) : FText::Format(NSLOCTEXT("ChannelMaterial", "Stock", "{0}개"), Stock);
+}
+
 #if WITH_EDITOR
 EDataValidationResult UChannelMaterialDefinition::IsDataValid(FDataValidationContext& Context) const
 {

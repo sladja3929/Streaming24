@@ -31,8 +31,9 @@
 | small | 잡동사니 | 0.2k–2.5k | 512 / 공용 | ~512 px/m |
 | module | 직접 만드는 건축 조각 | 0.5k–8k | 타일링/트림 | 타일링 |
 
-- **등급 예외:** 모닥불 장작(`SM_Firewood_A|B|C`, `SM_FirewoodStack`)은 세 조각과 더미가 UV 한 장을 나눠 쓰고 방송 카메라가 바로 앞에서 찍으므로 2K로 굽는다 (수종 3종 + 숯 + 마스크).
+- **등급 예외:** 모닥불 장작(`SM_Firewood_A|B|C`, `SM_FirewoodStack`)은 세 조각과 더미가 UV 한 장을 나눠 쓰고 방송 카메라가 바로 앞에서 찍으므로 2K로 굽는다 (수종 3종 + 숯 + 마스크). 절단목(`SM_FirewoodBlock`, `_Half`, `_Quarter`)도 갈라진 조각까지 UV 한 장을 나눠 쓰고 팰 때 바로 앞에서 보므로 수종마다 2K다.
   화로 2·3단계(`SM_FirePit_T2|T3`)는 돌 표면적이 넓어 2K에서 약 660·440 px/m로 hero 기준에 못 미친다. 4K는 VRAM이 네 배라 쓰지 않는다. 더 선명해야 하면 공용 돌 디테일 노멀을 겹친다.
+  어항 2·3단계의 수초(`SM_Aquarium_T2|T3_Plants`)는 잎이 많아 LOD0이 7만~8만 남짓 삼각형으로 hero를 넘는다. 마스크 없이 형태로 만든 불투명 잎이라 Nanite로 그리고, 낮음·중간은 바로 앞(약 1 m)에서도 절반으로 줄인 LOD1이 나오게 화면 크기를 1보다 크게 잡았다. 3단계의 바닥과 바위(`SM_Aquarium_T3_Scape`)도 섬 바위가 많아 약 4만 5천이다. 3단계 어항은 한 벌(본체·바닥과 바위·수초·유리·물)이 LOD0 기준 약 16만 삼각형이다.
 - **형태:** 실루엣이 보이는 모서리는 실제 베벨(2–3단). 작은 모서리, 홈, 나사는 노멀맵으로 처리.
   원기둥은 소형 24–32, 중형 48, 대형·회전체(플래터 등) 64 세그먼트.
 - **표면:** 모든 소품에 결·마모·오염이 있어야 함 (완전 단색 금지). 유리·화면·물 같은 특수 재질만 UE에서 따로 만든다.
@@ -71,6 +72,26 @@
 - `_ORM`: Masks 압축, sRGB 끔. 마스터 머티리얼 `M_PropMaster` 하나를 만들고 에셋마다 `MI_`로 연결한다.
 - 야외에 놓는 에셋의 BaseColor: `Main` 레벨의 풀·흙·나무는 sRGB 0.15~0.2로 어둡고 그만큼 노출이 올라가 있다. 넓은 면을 sRGB 0.6 이상으로 두면 햇빛에서 하얗게 뜬다. 어둡고 거친 면(지붕 등)이 햇빛에 밝게 뜨면 `MI_`의 `Specular`(기본 0.5)를 낮춘다.
 - Nanite: hero/prop은 켜도 되고 꺼도 됨. 건축·바위·Megascans와 방송 카메라가 가까이 찍는 불투명 소품은 켠다. 잎처럼 마스크 재질이 든 메시는 켜 두어도 Nanite로 그려지지 않는다(아래 "메시").
+
+## 어항·망원경·새 모이통 (3단계 모델)
+메시는 `Content/Channels/Aquarium|Telescope|BirdFeeder/Meshes/SM_<이름>_T1|T2|T3_*`. 단계마다 움직이거나 재질이 다른 부분을 나눠 두었다.
+- **자리 값:** 게임에서 쓸 위치는 `ArtSource/Export/<이름>_kit.json`에 cm 단위로 있다. 어항은 물고기가 다닐 범위(`swim_min`, `swim_max`)·수면 높이·조명, 망원경은 회전축·고도 한계(`pitch_limit`)·접안렌즈, 모이통은 새가 앉을 자리(`perch`). `size_cm`은 받침까지 포함한 겉 크기이고, 물고기 범위는 수조 안쪽 기준이다. `place_y`가 있으면 받침 위에 놓을 때 앞뒤로 그만큼 옮긴다(앞이 휜 어항 2단계는 뒤로 4 cm). 나머지 자리 값은 모두 메시 원점 기준이라 물고기 범위·조명도 `place_y`만큼 함께 옮긴다.
+- **망원경:** `Base`(고정) → `Yaw`(좌우) → `Tube`(고도) 순서로 붙이고, `Tube`의 `mount` 자리에 둘 중 하나를 단다. 방송할 때는 `Camera`(촬영 카메라와 연결부), 눈으로 볼 때는 `Eyepiece`(접안부)이다. 고도는 카메라를 달았으면 `pitch_limit`, 접안부를 달았으면 `pitch_limit_eyepiece` 안에서만 돌린다. 넘으면 받침에 닿는다. 이 카메라에는 렌즈가 없다(망원경이 렌즈). 화면은 카메라 자리가 아니라 경통 앞(`lens`)에서 찍어야 경통 속이 나오지 않는다.
+- **망원경의 방송 중 표시:** `Tally`를 `Camera`와 같은 `mount` 자리에 함께 단다. 1단계는 카메라 뒤 화면의 `● LIVE`와 송신기 위의 등, 2·3단계는 카메라 뒤 테두리의 붉은 고리와, 방송 중에만 나타나는 작은 `LIVE` 등이다. 재질과 켜고 끄는 법은 공용 방송 카메라(아래)와 같다. 빛 번짐(`MI_Telescope_Glow`)과 조명은 kit의 `sign` 자리(`mount` 기준)에 두고, 어두운 곳에서 관측을 방해하지 않게 공용 카메라보다 약하게 한다. 지금은 방송 상태가 없어 임시 액터에서 F9 "소품(임시)" 탭으로 켜고 끈다. 채널을 구현할 때 실제 방송 상태에 잇는다.
+- **다시 만들기:** `ArtSource/Blender/scripts/`의 `channel_textures.py`(바닥재·모이·잎·달) → `aquarium_props.py`·`telescope_props.py`·`feeder_props.py`(인자 `t1|t2|t3`). 한 단계의 조각은 텍스처 한 벌을 나눠 쓰므로 다시 구우면 그 단계의 메시와 텍스처를 모두 다시 들인다. 망원경의 `Tally`만 고칠 때는 `--onair`를 붙이면 굽지 않고 그 메시만 다시 내보낸다. UE 임포트 스크립트 `WorkData/ChannelProps/tools/channel_props_ue.py`는 git에 없고 작업 PC에만 있다. 없으면 공용 `ue_import.py`로 재질 짝을 다시 적는다.
+
+## 공용 방송 카메라
+망원경을 뺀 모든 채널이 같은 카메라 한 종류를 쓴다. 메시는 `Content/Channels/Common/Meshes/SM_BroadcastCamera*`, 자리 값은 `ArtSource/Export/BroadcastCamera_kit.json`(cm), 만드는 스크립트는 `ArtSource/Blender/scripts/broadcast_camera.py`이다.
+- **본체**(`SM_BroadcastCamera`): 원점이 렌즈 앞 가운데, +X가 찍는 방향이다. `UBroadcastCameraComponent`의 메시로 그대로 넣으면 화면을 찍는 자리와 렌즈가 맞는다.
+- **채널에 달기**: 채널 스테이션 BP에서 `BroadcastCamera`·`CameraTallyMesh`·`CameraHeadMesh`·`CameraPoleMesh`·`CameraStandMesh`에 메시 다섯 개를, `Camera Glow Material`에 `M_CamGlow`(밝은 벽 앞의 실내 채널은 덮는 비율이 높은 `MI_CamGlow_Indoor`)를 넣고, 바닥이 스테이션 원점과 다르면 `Camera Floor Height`를 적는다. 표시등과 받침의 자리는 `AChannelStation::PlaceCameraParts`가 카메라에 맞춘다. 게임 중에 카메라를 옮기는 채널은 옮긴 뒤 이 함수를 부른다(모닥불 화로 단계). 카메라 부품은 그 채널의 방송 화면에 찍히지 않는다. 망원경 채널은 다섯 칸을 비워 둔다(빛 번짐과 조명도 켜지지 않는다. 망원경의 방송 중 표시는 위 "어항·망원경·새 모이통").
+- **방송 중 표시**: 스테이션이 방송 상태에 맞춰 함께 켜고 끈다. 새 채널도 위의 칸만 채우면 그대로 적용된다.
+  - `_Tally` 메시: 본체와 같은 자리에 붙인다. 손잡이 앞끝의 등과 화면 위의 등(`M_CamTally`), 화면 위 등의 앞뒤와 카메라 화면에 나오는 `● LIVE`(`M_CamLive`, 점만 깜빡임). 두 재질 모두 Custom Primitive Data 0번이 1이면 켜짐, 0이면 꺼짐. 화면 위의 등은 실제 장비에는 없는 표시라 방송 중에만 보인다: 두 재질을 마스크로 바꾼 인스턴스(`MI_CamSign`·`MI_CamSignLive`)를 써서 0이면 사라진다. 실제 카메라에도 있는 손잡이 앞의 등과 화면은 꺼진 채로 남는다.
+  - 빛 번짐(`CameraTallyGlow`, 재질 `M_CamGlow`)과 붉은 조명(`CameraTallyLight`): 화면 위의 등(kit의 `sign`) 자리에 둔다. 조명은 닿는 거리가 짧고 그림자·간접광이 없어 모든 그래픽 단계에서 켠다. 조명만은 방송 화면에서 숨길 수 없으므로 닿는 거리를 늘리면 방송 화면에 붉은빛이 찍히는지 확인한다.
+  - 더 눈에 띄게 하려면 재질의 세기 대신 면적이나 빛 번짐을 키운다. 세기를 1 넘게 올리면 화면 색 변환 때문에 빨강이 주황으로 뜬다.
+- **받침**(`_Head`·`_Pole`·`_Stand`): 머리는 본체의 `tilt` 자리에 두고 좌우만 따라 돌린다. 기둥은 길이 1 m이고 Z 배율로 높이를 맞춘다. 삼각 받침은 머리 바로 아래 바닥에 둔다. 식은 kit JSON의 `note`에 있고, 같은 값이 `ChannelStation.cpp` 위쪽 상수에 있다. 모델을 다시 만들어 kit 값이 바뀌면 상수도 고친다. 머리 자리는 바닥에서 `min_head`보다 낮출 수 없다(모닥불 카메라 자리가 거의 그 한계다). 더 낮으면 게임을 시작할 때 로그에 경고가 나온다. 플레이어는 삼각 받침의 다리에는 걸리지 않고 기둥에 막힌다.
+- **자리**: 본체는 렌즈 앞에서 뒤로 44 cm, 삼각 받침까지 세우면 뒤로 약 60 cm가 비어 있어야 한다.
+- **품질**: 방송 화면에 찍히지 않으므로 메인 오브젝트만큼 품질을 주지 않는다. 다섯 조각 합쳐 삼각형 약 1.2만 개, 텍스처 1K 한 벌이다. 망원경 촬영 카메라도 같은 기준이다(두 스크립트가 함께 쓰는 배율 `CAM_LITE`).
+- **다시 만들기**: `broadcast_camera.py`를 돌리고(`telescope_props.py`·`channel_kit.py`의 도우미를 가져다 쓴다) 조각 다섯과 텍스처 세 장을 모두 다시 들인다. 표시등만 고칠 때는 `--onair`를 붙이면 굽지 않고 `_Tally`만 다시 내보낸다. UE 임포트와 `M_CamTally`·`M_CamLive`·`M_CamGlow`와 그 인스턴스 만들기는 망원경과 같은 `channel_props_ue.py`(git에 없음)가 한다.
 
 ## 레코드판 곡 바꾸기
 곡은 판 에셋 `Content/Data/Materials/DA_Material_Record_<장르>`의 `Front Tracks`·`Back Tracks`에만 적혀 있다. 코드에는 곡 이름이나 길이가 없고, 한 면의 재생 시간은 넣은 곡의 길이 합으로 계산된다. 곡 수도 자유다(비우면 소리 없이 돈다).

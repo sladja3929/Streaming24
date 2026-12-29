@@ -32,10 +32,6 @@ protected:
 
 	//{0}은 깨어나는 시각
 	UPROPERTY(EditDefaultsOnly, Category = "Bed")
-	FText SleepPrompt = NSLOCTEXT("StreamBed", "Sleep", "잠자기 ({0}에 일어남)");
-
-	//잠들면 되돌릴 수 없으므로 잘못 누르지 않도록 누르고 있는 시간을 둠
-	UPROPERTY(EditDefaultsOnly, Category = "Bed", meta = (ClampMin = "0", Units = "s"))
-	float HoldSeconds = 0.8f;
+	FText SleepPrompt = NSLOCTEXT("StreamBed", "Sleep", "잠자기 ({0} 기상)");
 #pragma endregion
 };

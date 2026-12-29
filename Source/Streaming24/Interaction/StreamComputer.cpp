@@ -40,7 +40,7 @@ FText AStreamComputer::GetInteractionPrompt_Implementation(const AStreamPlayerCh
 
 float AStreamComputer::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	return 0.f;
+	return StreamInteraction::Press;
 }
 
 void AStreamComputer::Interact_Implementation(AStreamPlayerCharacter* Interactor)

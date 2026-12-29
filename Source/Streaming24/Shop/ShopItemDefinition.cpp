@@ -42,6 +42,17 @@ bool UShopItemDefinition::HasRequiredItem(const UStreamProgressSubsystem& Progre
 	return !RequiredItem || Progress.GetPurchaseCount(RequiredItem->ItemId) > 0;
 }
 
+int32 UShopItemDefinition::GetActionCount(const UStreamProgressSubsystem& Progress) const
+{
+	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	return State ? State->ActionCounts.FindRef(RequiredAction) : 0;
+}
+
+bool UShopItemDefinition::HasRequiredAction(const UStreamProgressSubsystem& Progress) const
+{
+	return RequiredAction.IsNone() || GetActionCount(Progress) >= RequiredActionCount;
+}
+
 FText UShopItemDefinition::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
 	return MaxPurchases > 1 ? FText::Format(LOCTEXT("Level", "{0}/{1}단계"), Progress.GetPurchaseCount(ItemId), MaxPurchases) : FText::GetEmpty();
@@ -61,6 +72,12 @@ EDataValidationResult UShopItemDefinition::IsDataValid(FDataValidationContext& C
 	if (!Channel)
 	{
 		Context.AddError(FText::FromString(TEXT("Channel이 없으면 살 수 없음")));
+		Result = EDataValidationResult::Invalid;
+	}
+
+	if (!RequiredAction.IsNone() && RequiredActionName.IsEmpty())
+	{
+		Context.AddError(FText::FromString(TEXT("RequiredActionName이 비어 있으면 해금 조건을 안내할 수 없음")));
 		Result = EDataValidationResult::Invalid;
 	}
 
@@ -102,6 +119,12 @@ bool UMaterialShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
 	return Super::IsUsable(Progress) && Material && Channel->Materials.Contains(Material);
 }
 
+bool UMaterialShopItem::HasStorageRoom(const UStreamProgressSubsystem& Progress) const
+{
+	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	return !State || !Material || Material->bReusable || Material->HasRoom(State->MaterialStock.FindRef(Material->MaterialId), Quantity);
+}
+
 void UMaterialShopItem::Apply(UStreamProgressSubsystem& Progress) const
 {
 	FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
@@ -116,7 +139,14 @@ void UMaterialShopItem::Apply(UStreamProgressSubsystem& Progress) const
 FText UMaterialShopItem::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
 	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
-	return State && Material && !Material->bReusable ? FText::Format(LOCTEXT("Stock", "재고 {0}개"), State->MaterialStock.FindRef(Material->MaterialId)) : FText::GetEmpty();
+
+	if (!State || !Material || Material->bReusable)
+	{
+		return FText::GetEmpty();
+	}
+
+	const int32 Stock = State->MaterialStock.FindRef(Material->MaterialId);
+	return FText::Format(LOCTEXT("Stock", "재고 {0}"), Material->GetStockText(Stock));
 }
 
 #if WITH_EDITOR
@@ -127,6 +157,12 @@ EDataValidationResult UMaterialShopItem::IsDataValid(FDataValidationContext& Con
 	if (!Material || (Channel && !Channel->Materials.Contains(Material)))
 	{
 		Context.AddError(FText::FromString(TEXT("Material은 Channel의 Materials에 있는 재료여야 함")));
+		Result = EDataValidationResult::Invalid;
+	}
+
+	if (Material && !Material->bReusable && !Material->HasRoom(0, Quantity))
+	{
+		Context.AddError(FText::FromString(TEXT("Quantity가 재료의 MaxStock보다 많아 보관함이 비어 있어도 살 수 없음")));
 		Result = EDataValidationResult::Invalid;
 	}
 

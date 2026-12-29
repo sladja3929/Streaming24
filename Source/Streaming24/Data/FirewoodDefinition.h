@@ -28,4 +28,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Firewood", meta = (ClampMin = "0"))
 	float SparkScale = 1.f;
 #pragma endregion
+
+#pragma region "Public Functions"
+	UFirewoodDefinition()
+	{
+		UsePrompt = NSLOCTEXT("FirewoodDefinition", "Use", "장작 넣기");
+		BlockReason = NSLOCTEXT("FirewoodDefinition", "Blocked", "장작이 가득 찼습니다");
+	}
+#pragma endregion
 };

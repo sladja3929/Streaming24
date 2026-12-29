@@ -39,13 +39,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Broadcast")
 	FText TurnOffPrompt = NSLOCTEXT("BroadcastCamera", "TurnOff", "방송 끄기");
 
-	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "0", Units = "s"))
-	float TurnOnHoldTime = 0.f;
-
-	//끄면 시청자가 0이 되므로 실수로 누르지 않게 꾹 누름
-	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "0", Units = "s"))
-	float TurnOffHoldTime = 0.5f;
-
 	//방송 화면의 가로 시야각
 	UPROPERTY(EditDefaultsOnly, Category = "Broadcast", meta = (ClampMin = "5", ClampMax = "170", Units = "deg"))
 	float FieldOfView = 90.f;

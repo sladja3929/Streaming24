@@ -30,18 +30,22 @@ URecordStandComponent::URecordStandComponent()
 
 bool URecordStandComponent::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	return FindJacketItem(Interactor) || FindTakeOutDisc(Interactor);
+	return FindJacketItem(Interactor) || FindBareItem(Interactor) || FindTakeOutDisc(Interactor);
 }
 
 FText URecordStandComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	const ARecordStation* Station = GetStation();
 
-	if (const ARecordItem* Item = FindJacketItem(Interactor))
+	if (FindJacketItem(Interactor))
 	{
 		const URecordDefinition* Old = Station->GetSlotCount() > 1 ? Station->FindSlotJacket(Station->FindJacketTarget(Slot)) : nullptr;
-		const FText& Name = Item->GetMaterial()->DisplayName;
-		return Old ? FText::Format(LOCTEXT("ReplaceJacket", "{0} 재킷 세우기 ({1} 치움)"), Name, Old->DisplayName) : FText::Format(LOCTEXT("PlaceJacket", "{0} 재킷 세우기"), Name);
+		return Old ? FText::Format(LOCTEXT("ReplaceJacket", "재킷 세우기 ({0} 재킷과 교체)"), Old->DisplayName) : LOCTEXT("PlaceJacket", "재킷 세우기");
+	}
+
+	if (FindBareItem(Interactor))
+	{
+		return LOCTEXT("CoverRecord", "재킷 씌우기");
 	}
 
 	if (const URecordDefinition* Disc = FindTakeOutDisc(Interactor))
@@ -56,7 +60,14 @@ FText URecordStandComponent::GetInteractionPrompt_Implementation(const AStreamPl
 
 float URecordStandComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	return HoldTime;
+	//재킷은 다시 세우거나 씌울 수 있지만, 꺼낸 판은 처음부터 다시 틀어야 함
+	return FindTakeOutDisc(Interactor) ? StreamInteraction::Confirm : StreamInteraction::Press;
+}
+
+FName URecordStandComponent::GetInteractionSubject_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const URecordDefinition* Disc = FindTakeOutDisc(Interactor);
+	return Disc ? Disc->MaterialId : FName();
 }
 
 void URecordStandComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
@@ -65,9 +76,13 @@ void URecordStandComponent::Interact_Implementation(AStreamPlayerCharacter* Inte
 	{
 		GetStation()->PlaceJacket(*Item, Slot);
 	}
+	else if (const ARecordItem* BareItem = FindBareItem(Interactor))
+	{
+		GetStation()->CoverRecord(*BareItem->GetMaterial());
+	}
 	else if (FindTakeOutDisc(Interactor))
 	{
-		GetStation()->TakeOffRecord(*Interactor, Slot, GetComponentTransform());
+		GetStation()->TakeOffRecord(*Interactor, Slot);
 	}
 }
 
@@ -84,9 +99,21 @@ ARecordStation* URecordStandComponent::GetStation() const
 
 ARecordItem* URecordStandComponent::FindJacketItem(const AStreamPlayerCharacter* Interactor) const
 {
+	ARecordItem* Item = FindHeldItem(Interactor);
+	return Item && !GetStation()->IsJacketOnStand(*Item->GetMaterial()) ? Item : nullptr;
+}
+
+ARecordItem* URecordStandComponent::FindBareItem(const AStreamPlayerCharacter* Interactor) const
+{
+	ARecordItem* Item = FindHeldItem(Interactor);
+	return Item && GetStation()->FindSlotJacket(Slot) == Item->GetMaterial() ? Item : nullptr;
+}
+
+ARecordItem* URecordStandComponent::FindHeldItem(const AStreamPlayerCharacter* Interactor) const
+{
 	const ARecordStation* Station = GetStation();
 	ARecordItem* Item = Interactor ? Cast<ARecordItem>(Interactor->GetCarryComponent()->GetCarriedItem()) : nullptr;
-	return Station && Item && Item->GetMaterial() && Item->GetStation() == Station && !Station->IsJacketOnStand(*Item->GetMaterial()) ? Item : nullptr;
+	return Station && Item && Item->GetMaterial() && Item->GetStation() == Station ? Item : nullptr;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -195,6 +195,63 @@ bool FShopRequiredItemTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopRequiredActionTest, "Streaming24.Shop.RequiredAction", ShopTestFlags)
+
+bool FShopRequiredActionTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	UMaterialShopItem* Wood = Fixture.MakeItem<UMaterialShopItem>(TEXT("WoodPack"), 30.0);
+	Wood->Material = Fixture.Material;
+	Wood->RequiredAction = TEXT("Chop");
+	Wood->RequiredActionCount = 5;
+	Progress.OpenChannel(*Fixture.Channel);
+
+	TestTrue(TEXT("돈이 없어도 먼저 할 행동부터 안내"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::RequiredActionMissing);
+	Progress.AddMoney(100.0);
+	Progress.FindChannel(TEXT("Test"))->ActionCounts.Add(TEXT("Chop"), 4);
+	TestTrue(TEXT("횟수가 모자라면 구매 불가"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::RequiredActionMissing);
+	TestEqual(TEXT("거부하면 돈 유지"), Progress.GetMoney(), 100.0);
+
+	Progress.FindChannel(TEXT("Test"))->ActionCounts.Add(TEXT("Chop"), 5);
+	TestTrue(TEXT("횟수를 채우면 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopStorageRoomTest, "Streaming24.Shop.StorageRoom", ShopTestFlags)
+
+bool FShopStorageRoomTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Fixture.Material->MaxStock = 12;
+	UMaterialShopItem* Wood = Fixture.MakeItem<UMaterialShopItem>(TEXT("WoodPack"), 30.0);
+	Wood->Material = Fixture.Material;
+	Wood->Quantity = 5;
+	Progress.OpenChannel(*Fixture.Channel);
+	int32& Stock = Progress.FindChannel(TEXT("Test"))->MaterialStock.FindChecked(TEXT("Wood"));
+
+	Stock = 8;
+	TestTrue(TEXT("돈이 없어도 자리 부족부터 안내"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::StorageFull);
+	Progress.AddMoney(100.0);
+	TestTrue(TEXT("묶음이 다 들어가지 않으면 구매 불가"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::StorageFull);
+	TestEqual(TEXT("거부하면 재고 유지"), Stock, 8);
+
+	Stock = 7;
+	TestTrue(TEXT("딱 맞으면 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available);
+	TestEqual(TEXT("상한까지 참"), Stock, 12);
+
+	//상한이 없던 때의 저장
+	Stock = 30;
+	Fixture.Channel->PrepareState(*Progress.FindChannel(TEXT("Test")));
+	TestEqual(TEXT("상한을 넘는 옛 재고는 줄이지 않음"), Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 30);
+	TestTrue(TEXT("상한 아래로 내려갈 때까지 구매 불가"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::StorageFull);
+
+	Fixture.Material->MaxStock = 0;
+	TestTrue(TEXT("0이면 제한 없음"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::Available);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopDecorTest, "Streaming24.Shop.Decor", ShopTestFlags)
 
 bool FShopDecorTest::RunTest(const FString& Parameters)

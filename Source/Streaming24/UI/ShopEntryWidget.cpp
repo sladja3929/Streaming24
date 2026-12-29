@@ -62,10 +62,23 @@ void UShopEntryWidget::Refresh()
 		BuyText->SetText(LOCTEXT("SoldOut", "구매 완료"));
 		break;
 	case EPurchaseResult::RequiredItemMissing:
-		OwnedText->SetText(FText::Format(LOCTEXT("RequiredItem", "먼저 필요: {0}"), Item->RequiredItem->DisplayName));
+		OwnedText->SetText(FText::Format(LOCTEXT("RequiredItem", "{0}|hpp(을,를) 먼저 구매해 주세요"), Item->RequiredItem->DisplayName));
 		BuyText->SetText(LOCTEXT("RequiredItemMissing", "앞 단계 필요"));
 		break;
+	case EPurchaseResult::RequiredActionMissing:
+		OwnedText->SetText(FText::Format(LOCTEXT("RequiredAction", "{0} {1}/{2}"), Item->RequiredActionName, Item->GetActionCount(*Progress), Item->RequiredActionCount));
+		BuyText->SetText(LOCTEXT("RequiredActionMissing", "잠김"));
+		break;
+	case EPurchaseResult::StorageFull:
+		BuyText->SetText(LOCTEXT("StorageFull", "자리 부족"));
+		break;
 	case EPurchaseResult::NotUsable:
+		//채널을 여는 세트를 사야 그 채널의 나머지 항목이 풀림
+		if (const UChannelShopItem* Set = Item->Channel ? Shop->FindChannelSet(*Item->Channel) : nullptr; Set && Set != Item)
+		{
+			OwnedText->SetText(FText::Format(LOCTEXT("RequiredSet", "{0}|hpp(을,를) 먼저 구매해 주세요"), Set->DisplayName));
+		}
+
 		BuyText->SetText(LOCTEXT("NotUsable", "채널 필요"));
 		break;
 	default:

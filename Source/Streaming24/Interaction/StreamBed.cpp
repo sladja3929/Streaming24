@@ -43,7 +43,8 @@ FText AStreamBed::GetInteractionPrompt_Implementation(const AStreamPlayerCharact
 
 float AStreamBed::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	return HoldSeconds;
+	//잠들면 되돌릴 수 없으므로 잘못 누르지 않게 함
+	return StreamInteraction::Confirm;
 }
 
 void AStreamBed::Interact_Implementation(AStreamPlayerCharacter* Interactor)

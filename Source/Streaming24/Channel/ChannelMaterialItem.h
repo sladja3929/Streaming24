@@ -19,7 +19,7 @@ public:
 #pragma region "Public Functions"
 	virtual void InitializeMaterial(AChannelStation& InStation, const UChannelMaterialDefinition& InMaterial);
 
-	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FText GetHeldHint() const override;
 
 	AChannelStation* GetStation() const { return Station.Get(); }
 

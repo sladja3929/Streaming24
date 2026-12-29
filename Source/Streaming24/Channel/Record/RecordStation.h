@@ -10,6 +10,7 @@
 class ARecordItem;
 class UDecorSlotComponent;
 class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
 class UMaterialRefillComponent;
 class UPointLightComponent;
 class URecordBehavior;
@@ -20,6 +21,7 @@ class URecordStandComponent;
 class UShopItemDefinition;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTexture2D;
 
 //판을 바꾸는 연출의 단계
 enum class ERecordSwapPhase : uint8
@@ -188,6 +190,13 @@ struct FShownJacket
 
 	//0은 받침대 위, 1은 치운 자리
 	float Alpha = 0.f;
+
+	//손에서 이 자리로 오는 중인 재킷. 다 오면 Record가 됨. 없으면 nullptr
+	UPROPERTY(Transient)
+	TObjectPtr<const URecordDefinition> Incoming;
+
+	//Incoming을 옮기고 있는 판
+	TWeakObjectPtr<ARecordItem> Carrier;
 };
 
 //레코드판 채널 공간. 남은 재생 시간에 맞춰 판과 톤암을 움직이고 음악을 재생하며, 판 교체와 책장의 재고를 보여 줌
@@ -213,12 +222,19 @@ public:
 
 	ERecordDiscStatus GetDiscStatus(const UChannelMaterialDefinition& Material) const;
 
-	//튀는 중이면 바늘 옮기기, 아니면 올린 판 집기
+	//튀는 중이면 바늘 옮기기, 아니면 올린 판 꺼내기
 	virtual FText GetBareHandPrompt() const override;
 	virtual float GetBareHandHoldTime() const override;
+	virtual FName GetBareHandSubject() const override;
 	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) override;
 
 	bool IsJacketOnStand(const UChannelMaterialDefinition& Material) const;
+
+	//받침대에 세운 그 판의 재킷이 놓이는 자리 (월드). 세우지 않았으면 첫 자리
+	FTransform GetJacketPose(const UChannelMaterialDefinition& Material) const;
+
+	//책장에 꽂은 그 판의 재킷 자리 (월드)
+	FTransform GetShelfPose(const UChannelMaterialDefinition& Material) const;
 
 	//재킷을 세우고 판을 넣을 수 있는 자리 수
 	int32 GetSlotCount() const;
@@ -235,19 +251,19 @@ public:
 	//손에 든 판의 재킷을 받침대에 세움. 빈자리가 없으면 바라보는 자리의 재킷을 치움
 	void PlaceJacket(ARecordItem& Item, int32 AimedSlot);
 
-	//재킷만 세우고 올리지 않은 판을 책장에 꽂을 때 받침대를 맞춤
-	void ReturnJacket(const UChannelMaterialDefinition& Shelved);
+	//받침대에 세운 재킷을 빼서 손에 든 그 판에 씌움
+	void CoverRecord(const UChannelMaterialDefinition& Material);
 
-	//그 자리의 판을 꺼내 손에 듦. From은 판이 손으로 옮겨 오기 시작하는 자리
-	void TakeOffRecord(AStreamPlayerCharacter& Interactor, int32 Slot, const FTransform& From);
+	//책장에서 판을 더 꺼낼 수 있는지 여부. 밖에 나온 판이 기계의 자리 수만큼 있으면 불가
+	bool CanTakeOutRecord() const;
+
+	//그 자리의 판을 꺼내 손에 듦
+	void TakeOffRecord(AStreamPlayerCharacter& Interactor, int32 Slot);
 
 	//판 한 면의 먼지 (0~1)
 	float GetDust(const UChannelMaterialDefinition& Material, bool bBackSide) const;
 
 	void SetDust(const UChannelMaterialDefinition& Material, bool bBackSide, float Dust);
-
-	//이보다 먼지가 적으면 자는 동안에도 튀지 않는 깨끗한 면
-	float GetCleanDust() const;
 
 #if !UE_BUILD_SHIPPING
 	//튀고 있으면 멈추고, 아니면 튀게 함
@@ -348,14 +364,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Record")
 	TObjectPtr<URecordMusicComponent> Music;
 
-	//튈 때 바늘을 옮기느라 누르고 있어야 하는 시간
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
-	float FixSkipHoldTime = 1.f;
-
-	//올린 판을 집을 때 누르고 있어야 하는 시간
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
-	float TakeOffHoldTime = 0.6f;
-
 	//잠들 때 음악이 잦아드는 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record", meta = (ClampMin = "0", Units = "s"))
 	float SleepFadeTime = 1.5f;
@@ -425,6 +433,7 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void OnMaterialUsed(const UChannelMaterialDefinition& Material) override;
+	virtual void PutInPlace(AChannelMaterialItem& Item) override;
 	virtual void OnProgressLoaded() override;
 #pragma endregion
 
@@ -462,6 +471,17 @@ private:
 
 	//0은 플래터 위, 1은 치운 자리
 	float SwapAlpha = 0.f;
+
+	//손에서 플래터로 오는 판. 톤암과 플래터가 멈출 때까지 치운 자리에서 기다렸다가 DiscMesh로 이어짐
+	TWeakObjectPtr<ARecordItem> ArrivingDisc;
+
+	//플래터의 판에 덧그리는 먼지. 재질은 손에 드는 판의 것을 함께 씀
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DustInstance;
+
+	//판 전체를 덮는 먼지 마스크
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> FullMask;
 
 	//뒤집기 시작한 뒤 지난 시간. 뒤집는 중이 아니면 0
 	float FlipTime = 0.f;
@@ -539,13 +559,27 @@ private:
 	//치운 정도(0~1)에 맞는 재킷의 자리 (받침대 기준)
 	FTransform GetJacketTransform(int32 Slot, float Alpha) const;
 
-	//받침대의 재킷이 바뀌면 꺼내 둔 판의 재킷 유무도 바뀜
-	void RefreshItems();
+	//손에서 오는 재킷을 맞을 준비를 하고, 다 오면 그 자리에 보여 줌. 오는 중이 아니면 false 반환
+	bool UpdateIncoming(int32 Slot, float DeltaSeconds);
+
+	//플래터의 판에서 위를 보는 면의 먼지를 그림
+	void UpdateDust();
+
+	//손에서 오는 판의 놓을 자리를 맞추고, 다 오면 DiscMesh로 바꿈
+	void UpdateArrivingDisc();
+
+	void DropArrivingDisc();
+
+	//치운 자리에 있는 판의 자리 (월드)
+	FTransform GetDiscAwayPose(bool bBackSide) const;
+
+	//치운 정도(0~1)에 맞게 판이 플래터에서 떨어진 거리 (데크 기준)
+	FVector GetDiscCarry(float Alpha) const;
 
 	void UpdateMusic();
 
 	//축에서 빠진 판이 치운 자리로 옮겨 간 비율
-	float GetDiscMove() const;
+	static float GetDiscMove(float Alpha);
 
 	void UpdateMachine(float DeltaSeconds);
 

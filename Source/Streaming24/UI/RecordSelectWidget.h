@@ -22,7 +22,7 @@ class STREAMING24_API URecordSelectWidget : public UStreamScreenWidget
 
 public:
 #pragma region "Public Functions"
-	//연 직후 한 번 호출. 이미 판을 들고 있으면 그 판을 고른 상태로 시작
+	//연 직후 한 번 호출. 빈손일 때만 엶
 	void SetShelf(URecordShelfComponent& InShelf, AStreamPlayerCharacter& InInteractor);
 #pragma endregion
 
@@ -34,7 +34,7 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UPanelWidget> RecordList;
 
-	//닫으면 어떻게 되는지 알리는 문구
+	//닫으면 어떻게 되는지, 고를 수 없으면 왜인지 알리는 문구
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> HintText;
 #pragma endregion

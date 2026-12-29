@@ -33,7 +33,8 @@ FText UBroadcastCameraComponent::GetInteractionPrompt_Implementation(const AStre
 float UBroadcastCameraComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	const AChannelStation* Station = GetStation();
-	return Station && Station->IsBroadcasting() ? TurnOffHoldTime : TurnOnHoldTime;
+	//끄면 시청자가 0이 되므로 실수로 누르지 않게 함
+	return Station && Station->IsBroadcasting() ? StreamInteraction::Confirm : StreamInteraction::Press;
 }
 
 void UBroadcastCameraComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)

@@ -48,6 +48,21 @@ const UShopItemDefinition* UShopSubsystem::FindItem(FName ItemId) const
 	return Found ? Found->Get() : nullptr;
 }
 
+const UChannelShopItem* UShopSubsystem::FindChannelSet(const UChannelDefinition& Channel) const
+{
+	for (const UShopItemDefinition* Item : GetItems())
+	{
+		const UChannelShopItem* Set = Cast<UChannelShopItem>(Item);
+
+		if (Set && Set->Channel == &Channel)
+		{
+			return Set;
+		}
+	}
+
+	return nullptr;
+}
+
 EPurchaseResult UShopSubsystem::CheckPurchase(const UShopItemDefinition& Item) const
 {
 	//레벨에 채널 공간이 없으면 사도 쓸 수 없으므로 판매하지 않음

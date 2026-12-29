@@ -8,10 +8,13 @@
 #include "CampfireStation.generated.h"
 
 class UAudioComponent;
+class UChoppingBlockComponent;
+class UFirewoodBlockDefinition;
 class UGameClockSubsystem;
 class UMaterialInterface;
 class UNiagaraComponent;
 class UPointLightComponent;
+class UMaterialShopItem;
 class UShopItemDefinition;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -76,6 +79,21 @@ public:
 	ACampfireStation();
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	//그루터기에 올려 둔 절단목도 놓인 것으로 봄
+	virtual bool IsMaterialPlaced(const UChannelMaterialDefinition& Material) const override;
+
+	//보관함으로 날아가는 중인 쪼갬목은 빼고 셈
+	virtual int32 GetDisplayedStock(const UChannelMaterialDefinition& Material) const override;
+
+	//절단목을 패면 나올 쪼갬목을 모두 보관할 수 있는지 여부
+	bool HasRoomForPieces(const UFirewoodBlockDefinition& Block) const;
+
+	//다 팬 절단목 1개를 쪼갬목 재고로 바꿈. 절단목이 없으면 false 반환
+	bool FinishBlock(const UFirewoodBlockDefinition& Block);
+
+	//불이 꺼졌는데 땔 것도, PackPrice짜리 묶음을 살 돈도 없어 더 진행할 수 없는 상태인지 여부
+	static bool NeedsFreePack(const UChannelDefinition& Channel, const FChannelState& State, int32 FuelGauge, double Money, double PackPrice);
 #pragma endregion
 
 protected:
@@ -109,6 +127,17 @@ protected:
 	//탁탁 튀는 소리 루프. 장작 수종의 불똥 배율을 따름
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire")
 	TObjectPtr<UAudioComponent> CrackleAudio;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire|Chop")
+	TObjectPtr<UStaticMeshComponent> StumpMesh;
+
+	//그루터기 윗면 가운데에 두는 조준 영역
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire|Chop")
+	TObjectPtr<UChoppingBlockComponent> ChoppingBlock;
+
+	//돈도 땔 것도 없이 불이 꺼지면 거저 주는 묶음. 비우면 주지 않음
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Chop")
+	TObjectPtr<UMaterialShopItem> FreePack;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire")
 	TArray<FCampfirePitStage> PitStages;
@@ -176,6 +205,7 @@ protected:
 #pragma region "Protected Functions"
 	virtual void BeginPlay() override;
 	virtual void OnMaterialUsed(const UChannelMaterialDefinition& Material) override;
+	virtual void PutInPlace(AChannelMaterialItem& Item) override;
 	virtual void OnProgressLoaded() override;
 #pragma endregion
 
@@ -239,6 +269,11 @@ private:
 
 	//Flame은 0~1의 불 세기
 	void UpdateEffects(float Flame);
+
+	//더 진행할 수 없는 상태면 FreePack 지급
+	void GiveFreePack(const FChannelState& State);
+
+	void ShowMessage(const FText& Text) const;
 
 	//채널이 닫혀 있을 때 불·소리 정지
 	void StopEffects();

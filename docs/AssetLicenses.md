@@ -37,17 +37,17 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 | 이름 | 쓰는 곳 |
 |---|---|
 | [pine_bark](https://polyhaven.com/a/pine_bark) | 소나무 장작 껍질 |
-| [bark_willow_02](https://polyhaven.com/a/bark_willow_02) | 참나무 장작 껍질 |
+| [bark_willow_02](https://polyhaven.com/a/bark_willow_02) | 참나무 장작 껍질, 어항의 유목 |
 | [rock_boulder_dry](https://polyhaven.com/a/rock_boulder_dry) | 화로 3단계 가공석 면 |
-| [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) | 화로 돌 (스캔 바위 모델의 형태와 텍스처) |
+| [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) | 화로 돌, 어항의 돌 (스캔 바위 모델의 형태와 텍스처) |
 | [Bark010](https://ambientcg.com/a/Bark010) | 자작나무 장작 껍질 (요철) |
 | [Wood059](https://ambientcg.com/a/Wood059) | 쪼갠 면의 결 |
-| [Wood061](https://ambientcg.com/a/Wood061) | 쪼갠 면의 결, 집 사이딩·데크·보·트림·문의 나뭇결, 마당 울타리와 벤치 |
+| [Wood061](https://ambientcg.com/a/Wood061) | 쪼갠 면의 결, 집 사이딩·데크·보·트림·문의 나뭇결, 마당 울타리와 벤치, 새 모이통 나무 |
 | [TreeEnd001](https://ambientcg.com/a/TreeEnd001), [TreeEnd002](https://ambientcg.com/a/TreeEnd002), [TreeEnd004](https://ambientcg.com/a/TreeEnd004) | 톱으로 자른 단면 |
 | [oak_veneer_05](https://polyhaven.com/a/oak_veneer_05) | 집 바닥 판재, 참나무 가구, 턴테이블·재킷 받침·책장 칸막이 |
-| [walnut_veneer_02](https://polyhaven.com/a/walnut_veneer_02) | 집 바닥·보·데크의 산 무늬, 호두나무 가구, 레코드 2단계 기계·주크박스·스노글로브 받침의 나무 |
+| [walnut_veneer_02](https://polyhaven.com/a/walnut_veneer_02) | 집 바닥·보·데크의 산 무늬, 호두나무 가구, 레코드 2단계 기계·주크박스·스노글로브 받침의 나무, 어항 2·3단계와 망원경 3단계의 나무 |
 | [white_stucco](https://polyhaven.com/a/white_stucco) | 집 벽의 요철, 타일 줄눈의 모래 결 |
-| [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | 집 기초 콘크리트, 난로 받침 돌 |
+| [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | 집 기초 콘크리트, 난로 받침 돌, 새 모이통의 지방 덩이 |
 | [rubberized_track](https://polyhaven.com/a/rubberized_track) | 지붕 싱글의 알갱이 |
 | [rough_linen](https://polyhaven.com/a/rough_linen) | 침구·쿠션, 책 표지의 짜임 |
 | [Fabric030](https://ambientcg.com/a/Fabric030), [Fabric036](https://ambientcg.com/a/Fabric036) | 소파·안락의자·의자 천의 짜임 (Fabric036은 침구·쿠션에도 섞음), 레코드 2단계 기계의 펠트, 주크박스 스피커 천 |
@@ -115,6 +115,10 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - 레코드 자동 뒤집기 기계(`record_flipper.py`)와 재킷 3장 받침·판 닦는 솔(`record_props.py`): 형태를 만들고 텍스처를 구움. 나무와 천에만 위 CC0 스캔을 섞었다. 뒤집기 기계는 옛 특허의 작동 원리만 참고했고 상표·로고는 넣지 않았다
 - 캔들·향꽂이·스노글로브·고양이 어미와 새끼: `decor_small.py`, `decor_cat.py`가 형태와 무늬를 계산해 구움. 스노글로브의 나무 받침과 오두막, 캔들 심지에만 위 CC0 스캔을 섞었다
 - 장작과 화로 3단계: 형태와 숯 무늬는 스크립트로 만들고, 껍질·나뭇결·돌은 위 CC0 스캔을 섞어 구움
+- 장작 패기 소품(절단목 3종과 갈라진 조각, 그루터기, 쪼갬목 그물 보관함, 절단목 받침, 도끼): `chopping_props.py`가 형태를 만들고 텍스처를 구움. 껍질·나뭇결·단면은 장작과 같은 CC0 스캔을 섞었다
+- 어항·망원경·새 모이통 각 3단계: `aquarium_props.py`, `telescope_props.py`, `feeder_props.py`가 형태를 만들고 텍스처를 구움. 바닥재·모이·수초 잎·달 무늬는 `channel_textures.py`가 계산했고, 나무·돌·유목·지방 덩이에 위 CC0 스캔을 섞었다. 실물은 사진과 제원으로 비율과 부품만 참고했고 상표·로고는 넣지 않았다
+- 공용 방송 카메라: `broadcast_camera.py`가 형태를 만들고 텍스처를 구움. 외부 재료 없음. 실물 제원(본체·렌즈 크기)만 참고했고 상표·로고와 특정 제품의 디자인은 넣지 않았다
+- 장작 패기 소리(`SW_AxeStrike_*`, `SW_WoodSplit_*`): `ArtSource/Audio/Campfire/chop_sounds.py`가 계산해 만듦. 녹음은 쓰지 않았다
 - 지형 높이와 식생 배치, 비·눈, 날씨 연출, UI 위젯, 방송 화면, 데이터 에셋, 블루프린트, C++ 코드
 - 모닥불 불꽃의 윤곽 텍스처(Blender 유체 시뮬레이션으로 계산), 장작이 타는 재질
 - `Content/Environment/Foliage/`의 폴리지 타입은 직접 만들었지만 Frostscape 메시를 가리킨다

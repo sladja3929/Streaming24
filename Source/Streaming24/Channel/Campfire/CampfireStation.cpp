@@ -2,20 +2,26 @@
 
 #include "Channel/Campfire/CampfireStation.h"
 #include "Channel/BroadcastCameraComponent.h"
+#include "Channel/Campfire/ChoppingBlockComponent.h"
+#include "Channel/ChannelMaterialItem.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Data/FirewoodBlockDefinition.h"
 #include "Data/FirewoodDefinition.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraComponent.h"
 #include "Progress/ChannelState.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/ShopItemDefinition.h"
+#include "Shop/ShopSubsystem.h"
+#include "UI/StreamInteractionHUD.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -165,6 +171,18 @@ ACampfireStation::ACampfireStation()
 	CrackleAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("CrackleAudio"));
 	CrackleAudio->SetupAttachment(FireRoot);
 	CrackleAudio->bAutoActivate = false;
+
+	StumpMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StumpMesh"));
+	StumpMesh->SetupAttachment(SceneRoot);
+	StumpMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+
+	//그루터기 조준은 ChoppingBlock이 받음
+	StumpMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	StumpMesh->CanCharacterStepUpOn = ECB_No;
+
+	ChoppingBlock = CreateDefaultSubobject<UChoppingBlockComponent>(TEXT("ChoppingBlock"));
+	ChoppingBlock->SetupAttachment(StumpMesh);
+	ChoppingBlock->SetRelativeLocation(FVector(0., 0., 38.));
 }
 
 void ACampfireStation::BeginPlay()
@@ -222,6 +240,7 @@ void ACampfireStation::Tick(float DeltaSeconds)
 	const float Gauge = State->Gauges.IsValidIndex(FuelGaugeIndex) ? State->Gauges[FuelGaugeIndex] : 0.f;
 	const float Fuel = FMath::Clamp(FuelOverride >= 0.f ? FuelOverride : Gauge, 0.f, 1.f);
 	LastGauge = Gauge;
+	GiveFreePack(*State);
 
 	//처음에는 지금 상태에서 바로 시작하고, 그 뒤로는 따라가며 바뀜
 	const bool bFirst = ShownFuel < 0.f;
@@ -257,7 +276,6 @@ void ACampfireStation::OnMaterialUsed(const UChannelMaterialDefinition& Material
 	const UFirewoodDefinition* Wood = Cast<UFirewoodDefinition>(&Material);
 	SmokeScale = Wood ? Wood->SmokeScale : 1.f;
 	SparkScale = Wood ? Wood->SparkScale : 1.f;
-	RefillBurst = 1.f;
 
 	const FChannelState* State = GetChannelState();
 
@@ -285,6 +303,16 @@ void ACampfireStation::OnMaterialUsed(const UChannelMaterialDefinition& Material
 	}
 }
 
+void ACampfireStation::PutInPlace(AChannelMaterialItem& Item)
+{
+	//연기와 불티는 장작이 불에 닿을 때 치솟음
+	Item.OnArrived.BindWeakLambda(this, [this]() { RefillBurst = 1.f; });
+
+	//불꽃에 가려 사라지는 순간이 보이지 않는 높이
+	const FVector Fire = FireRoot->GetComponentLocation() + FVector(0., 0., 12.);
+	Item.LeaveHand(FTransform(Item.GetActorQuat(), Fire));
+}
+
 void ACampfireStation::OnProgressLoaded()
 {
 	//저장하지 않는 연출 값은 불러온 상태와 무관하므로 기본으로 되돌리고, 불러온 게이지에서 바로 시작
@@ -293,10 +321,95 @@ void ACampfireStation::OnProgressLoaded()
 	RefillBurst = 0.f;
 	ShownFuel = -1.f;
 	LastGauge = -1.f;
+	ChoppingBlock->Clear();
 
 	for (UStaticMeshComponent* Log : LogMeshes)
 	{
 		Log->SetMaterial(0, nullptr);
+	}
+}
+
+bool ACampfireStation::IsMaterialPlaced(const UChannelMaterialDefinition& Material) const
+{
+	return ChoppingBlock->GetBlock() == &Material || Super::IsMaterialPlaced(Material);
+}
+
+int32 ACampfireStation::GetDisplayedStock(const UChannelMaterialDefinition& Material) const
+{
+	return FMath::Max(Super::GetDisplayedStock(Material) - ChoppingBlock->GetFlyingCount(Material), 0);
+}
+
+bool ACampfireStation::HasRoomForPieces(const UFirewoodBlockDefinition& Block) const
+{
+	const FChannelState* State = GetChannelState();
+	return State && Block.HasRoomForPieces(*State);
+}
+
+bool ACampfireStation::FinishBlock(const UFirewoodBlockDefinition& Block)
+{
+	FChannelState* State = FindState();
+
+	if (!State || !Block.Finish(*State))
+	{
+		return false;
+	}
+
+	const FName Action = UFirewoodBlockDefinition::ChopActionName;
+	const int32 Count = State->ActionCounts.FindRef(Action);
+	DEBUG_LOG(TEXT("장작 패기: %s, 누적 %d개"), *Block.MaterialId.ToString(), Count);
+
+	//이번에 조건을 채운 상점 항목이 있으면 알림
+	const UShopSubsystem* Shop = GetWorld()->GetSubsystem<UShopSubsystem>();
+
+	for (const UShopItemDefinition* Item : Shop ? Shop->GetItems() : TConstArrayView<TObjectPtr<UShopItemDefinition>>())
+	{
+		if (Item && Item->Channel == Definition && Item->RequiredAction == Action && Item->RequiredActionCount == Count)
+		{
+			ShowMessage(NSLOCTEXT("CampfireStation", "FirewoodUnlocked", "이제 장작 묶음을 살 수 있습니다"));
+			break;
+		}
+	}
+
+	return true;
+}
+
+bool ACampfireStation::NeedsFreePack(const UChannelDefinition& Channel, const FChannelState& State, int32 FuelGauge, double Money, double PackPrice)
+{
+	if (Money >= PackPrice || !State.Gauges.IsValidIndex(FuelGauge) || State.Gauges[FuelGauge] > 0.f)
+	{
+		return false;
+	}
+
+	//장작과 절단목 어느 것이든 하나라도 있으면 다시 불을 피울 수 있음
+	return !Channel.Materials.ContainsByPredicate([&State](const UChannelMaterialDefinition* Material)
+	{
+		return Material && State.MaterialStock.FindRef(Material->MaterialId) > 0;
+	});
+}
+
+void ACampfireStation::GiveFreePack(const FChannelState& State)
+{
+	UStreamProgressSubsystem* Wallet = GetProgress();
+
+	if (!FreePack || !Wallet || !FreePack->IsUsable(*Wallet) || !NeedsFreePack(*Definition, State, FuelGaugeIndex, Wallet->GetMoney(), FreePack->Price))
+	{
+		return;
+	}
+
+	FreePack->Apply(*Wallet);
+	//상점 화면은 돈 알림을 받을 때 항목을 갱신
+	Wallet->AddMoney(0.0);
+	DEBUG_LOG(TEXT("무료 묶음 지급: %s"), *FreePack->ItemId.ToString());
+	ShowMessage(FText::Format(NSLOCTEXT("CampfireStation", "FreePack", "땔감이 떨어져 {0}|hpp(을,를) 무료로 받았습니다"), FreePack->DisplayName));
+}
+
+void ACampfireStation::ShowMessage(const FText& Text) const
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+
+	if (AStreamInteractionHUD* Hud = Controller ? Controller->GetHUD<AStreamInteractionHUD>() : nullptr)
+	{
+		Hud->ShowMessage(Text);
 	}
 }
 
@@ -343,6 +456,7 @@ void ACampfireStation::ApplyStage(int32 NewIndex)
 	FVector CameraLocation = BroadcastCamera->GetRelativeLocation();
 	CameraLocation.Z = BaseCameraHeight + Stage.CameraRaise;
 	BroadcastCamera->SetRelativeLocation(CameraLocation);
+	PlaceCameraParts();
 
 	DEBUG_LOG(TEXT("화로 단계 %d 적용"), NewIndex + 1);
 }

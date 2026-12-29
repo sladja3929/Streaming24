@@ -4,42 +4,97 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
-#include "Player/CarryComponent.h"
-#include "Player/StreamPlayerCharacter.h"
 
 AStreamCarryableItem::AStreamCarryableItem()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	//손에 든 뒤에만 틱을 켬
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	SetRootComponent(Mesh);
 	Mesh->SetMobility(EComponentMobility::Movable);
-	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
-	//발밑이나 통로에 내려놓아도 플레이어가 끼지 않도록 Pawn 통과
-	Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	Mesh->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 }
 
-bool AStreamCarryableItem::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
+void AStreamCarryableItem::Tick(float DeltaSeconds)
 {
-	return Interactor && !Interactor->GetCarryComponent()->IsCarrying();
-}
+	Super::Tick(DeltaSeconds);
 
-FText AStreamCarryableItem::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
-{
-	return PickUpPrompt;
-}
-
-float AStreamCarryableItem::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
-{
-	return PickUpHoldTime;
-}
-
-void AStreamCarryableItem::Interact_Implementation(AStreamPlayerCharacter* Interactor)
-{
-	if (Interactor)
+	if (bLeaving)
 	{
-		Interactor->GetCarryComponent()->PickUp(this);
+		UpdateLeave(DeltaSeconds);
+		return;
 	}
+
+	MoveAlpha = FMath::Min(MoveAlpha + DeltaSeconds / CarryTime, 1.f);
+	PlaceInHand();
+}
+
+void AStreamCarryableItem::OnPickedUp()
+{
+	MoveFrom = FTransform(Mesh->GetRelativeRotation(), Mesh->GetRelativeLocation());
+	MoveAlpha = 0.f;
+	SetActorTickEnabled(true);
+	PlaceInHand();
+}
+
+void AStreamCarryableItem::LeaveHand(const FTransform& To, bool bWait)
+{
+	if (bLeaving)
+	{
+		return;
+	}
+
+	OnLeavingHand();
+	PlaceInHand();
+
+	//손에 붙어 있어야 드는 자리를 알 수 있는 물건이 있으므로 떼기 전에 구함
+	const FTransform Held = GetHeldPose();
+	const FTransform Grip = GetGripPose();
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	MeshFromGrip = Held.GetRelativeTransform(Grip);
+	MoveFrom = Grip.GetRelativeTransform(Held) * FTransform(GetActorQuat(), GetActorLocation());
+	MoveTo = FTransform(To.GetRotation(), To.GetLocation());
+	MoveAlpha = 0.f;
+	bLeaving = true;
+	bWaitAtTarget = bWait;
+	SetActorTickEnabled(true);
+	OnLeftHand.ExecuteIfBound();
+}
+
+void AStreamCarryableItem::PlaceInHand()
+{
+	//맞출 부분이 옮겨 간 만큼 메시 전체를 함께 옮김
+	const FTransform Grip = GetGripPose();
+	const FTransform Pose = GetHeldPose() * Grip.Inverse() * BlendMove(Grip);
+	SetActorRelativeLocation(Pose.GetLocation());
+	SetActorRelativeRotation(Pose.GetRotation());
+}
+
+void AStreamCarryableItem::UpdateLeave(float DeltaSeconds)
+{
+	MoveAlpha = FMath::Min(MoveAlpha + DeltaSeconds / CarryTime, 1.f);
+	const FTransform Pose = MeshFromGrip * BlendMove(MoveTo);
+	SetActorLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
+
+	if (MoveAlpha >= 1.f && !bWaitAtTarget)
+	{
+		OnArrived.ExecuteIfBound();
+		Destroy();
+	}
+}
+
+FTransform AStreamCarryableItem::BlendMove(const FTransform& To) const
+{
+	FTransform Pose;
+	Pose.Blend(MoveFrom, To, FMath::SmoothStep(0.f, 1.f, MoveAlpha));
+	return Pose;
+}
+
+FTransform AStreamCarryableItem::GetHeldPose() const
+{
+	return FTransform(HeldRotation, -HeldRotation.RotateVector(GetScaledLocalBounds().GetCenter()));
 }
 
 FBox AStreamCarryableItem::GetScaledLocalBounds() const

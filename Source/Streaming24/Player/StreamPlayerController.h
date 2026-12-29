@@ -31,6 +31,11 @@ public:
 	UPipHandheldWidget* GetHandheld() const { return bHandheldOut ? Handheld : nullptr; }
 #pragma endregion
 
+protected:
+#pragma region "Protected Functions"
+	virtual void BeginPlay() override;
+#pragma endregion
+
 private:
 #pragma region "Private Variables"
 	UPROPERTY(Transient)

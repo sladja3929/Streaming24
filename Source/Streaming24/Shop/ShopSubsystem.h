@@ -7,6 +7,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "ShopSubsystem.generated.h"
 
+class UChannelDefinition;
+class UChannelShopItem;
 class UShopCatalog;
 
 //상점 목록과 구매 진입점. 구매 기록은 UStreamProgressSubsystem에 보관
@@ -23,6 +25,9 @@ public:
 
 	//없으면 nullptr
 	const UShopItemDefinition* FindItem(FName ItemId) const;
+
+	//채널을 여는 초기 세트. 처음부터 열려 있어 팔지 않는 채널이면 nullptr
+	const UChannelShopItem* FindChannelSet(const UChannelDefinition& Channel) const;
 
 	EPurchaseResult CheckPurchase(const UShopItemDefinition& Item) const;
 

@@ -43,6 +43,17 @@ public:
 	//먼저 사야 하는 앞 단계 항목. 없으면 바로 살 수 있음
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop")
 	TObjectPtr<UShopItemDefinition> RequiredItem;
+
+	//먼저 해야 하는 행동(FChannelState::ActionCounts의 키). 비우면 조건 없음
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop|Unlock")
+	FName RequiredAction;
+
+	//목록에 표시할 행동 이름
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop|Unlock")
+	FText RequiredActionName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop|Unlock", meta = (ClampMin = "1"))
+	int32 RequiredActionCount = 1;
 #pragma endregion
 
 #pragma region "Public Functions"
@@ -60,6 +71,15 @@ public:
 
 	//앞 단계가 없거나 이미 산 상태인지 여부
 	bool HasRequiredItem(const UStreamProgressSubsystem& Progress) const;
+
+	//Channel에서 RequiredAction을 한 횟수
+	int32 GetActionCount(const UStreamProgressSubsystem& Progress) const;
+
+	//먼저 해야 하는 행동이 없거나 이미 채운 상태인지 여부
+	bool HasRequiredAction(const UStreamProgressSubsystem& Progress) const;
+
+	//산 것을 넣을 자리가 있는지 여부. 기본은 자리를 쓰지 않음
+	virtual bool HasStorageRoom(const UStreamProgressSubsystem& Progress) const { return true; }
 
 	//목록에 표시할 현재 보유 상태. 표시할 것이 없으면 빈 텍스트
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const;
@@ -90,6 +110,7 @@ public:
 #pragma region "Public Functions"
 	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const override;
 	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const override;
+	virtual bool HasStorageRoom(const UStreamProgressSubsystem& Progress) const override;
 	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const override;
 

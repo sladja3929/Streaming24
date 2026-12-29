@@ -16,10 +16,6 @@ struct STREAMING24_API FChannelModifiers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = "0.1"))
 	float DrainTimeMultiplier = 1.f;
 
-	//보충 행동에 걸리는 시간 배율
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = "0"))
-	float RefillTimeMultiplier = 1.f;
-
 	//목표 시청자 배율
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = "0"))
 	float ViewerMultiplier = 1.f;
@@ -53,7 +49,6 @@ struct STREAMING24_API FChannelModifiers
 	void Combine(const FChannelModifiers& Other)
 	{
 		DrainTimeMultiplier *= Other.DrainTimeMultiplier;
-		RefillTimeMultiplier *= Other.RefillTimeMultiplier;
 		ViewerMultiplier *= Other.ViewerMultiplier;
 		BaseInflowBonus += Other.BaseInflowBonus;
 		PhaseMultipliers.Combine(Other.PhaseMultipliers);

@@ -32,23 +32,26 @@ FText UMaterialRefillComponent::GetInteractionPrompt_Implementation(const AStrea
 {
 	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
 	{
-		const UChannelMaterialDefinition& Material = *Item->GetMaterial();
-		return FText::Format(GetStation()->CanUseMaterial(Material) ? Material.UsePrompt : Material.BlockedPrompt, Material.DisplayName);
+		return Item->GetMaterial()->UsePrompt;
 	}
 
 	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandPrompt() : FText::GetEmpty();
 }
 
+FText UMaterialRefillComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelMaterialItem* Item = GetUsableItem(Interactor);
+	return Item && !GetStation()->CanUseMaterial(*Item->GetMaterial()) ? Item->GetMaterial()->BlockReason : FText::GetEmpty();
+}
+
 float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
-	{
-		//막힌 동안에는 누르라는 안내 없이 이유만 표시
-		const UChannelMaterialDefinition& Material = *Item->GetMaterial();
-		return GetStation()->CanUseMaterial(Material) ? GetStation()->GetRefillHoldTime(Material) : -1.f;
-	}
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandHoldTime() : StreamInteraction::Press;
+}
 
-	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandHoldTime() : 0.f;
+FName UMaterialRefillComponent::GetInteractionSubject_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandSubject() : FName();
 }
 
 void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)

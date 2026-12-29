@@ -19,7 +19,7 @@ void AChannelMaterialItem::InitializeMaterial(AChannelStation& InStation, const 
 	Material = &InMaterial;
 }
 
-FText AChannelMaterialItem::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
+FText AChannelMaterialItem::GetHeldHint() const
 {
-	return Material ? FText::Format(NSLOCTEXT("ChannelMaterialItem", "PickUp", "{0} 들기"), Material->DisplayName) : Super::GetInteractionPrompt_Implementation(Interactor);
+	return Material ? Material->DisplayName : FText::GetEmpty();
 }

@@ -20,7 +20,7 @@
 
 namespace
 {
-	//클립 필드가 생기기 전의 저장 데이터를 흉내 냄
+	//클립과 행동 횟수 필드가 생기기 전의 저장 데이터를 흉내 냄
 	struct FPreClipArchive : public FObjectAndNameAsStringProxyArchive
 	{
 		explicit FPreClipArchive(FArchive& Inner)
@@ -32,7 +32,8 @@ namespace
 		{
 			const FName Name = Property->GetFName();
 			return Name == GET_MEMBER_NAME_CHECKED(FChannelState, ActiveClipEvent) || Name == GET_MEMBER_NAME_CHECKED(FChannelState, NextClipEventMinutes)
-				|| Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipCounts) || Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipInflow);
+				|| Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipCounts) || Name == GET_MEMBER_NAME_CHECKED(FChannelState, ClipInflow)
+				|| Name == GET_MEMBER_NAME_CHECKED(FChannelState, ActionCounts);
 		}
 	};
 }
@@ -49,6 +50,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	FChannelState& Channel = Source->Channels.AddDefaulted_GetRef();
 	Channel.ChannelId = TEXT("Test");
 	Channel.BroadcastState = EBroadcastState::Live;
+	Channel.ActionCounts.Add(TEXT("Action"), 7);
 	Channel.Gauges = { 0.75f, 0.2f };
 	Channel.Subscribers = 321.0;
 	Channel.TotalRevenue = 55.5;
@@ -95,6 +97,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("구독자"), LoadedChannel.Subscribers, 321.0);
 	TestEqual(TEXT("누적 수익"), LoadedChannel.TotalRevenue, 55.5);
 	TestEqual(TEXT("재고"), LoadedChannel.MaterialStock.FindRef(TEXT("Wood")), 4);
+	TestEqual(TEXT("해 본 행동 횟수"), LoadedChannel.ActionCounts.FindRef(TEXT("Action")), 7);
 	TestEqual(TEXT("쓰고 있는 재료"), LoadedChannel.LoadedMaterialId, FName(TEXT("Wood")));
 	TestEqual(TEXT("진행 중 이벤트"), LoadedChannel.ActiveClipEvent.EventId, FName(TEXT("Event")));
 	TestEqual(TEXT("이벤트 종료 시각"), LoadedChannel.ActiveClipEvent.EndMinutes, 12360);
@@ -164,6 +167,7 @@ bool FStreamSaveGamePreClipTest::RunTest(const FString& Parameters)
 	Source.NextClipEventMinutes = 100;
 	Source.ClipCounts.Add(TEXT("Event"), 3);
 	Source.ClipInflow = 5.0;
+	Source.ActionCounts.Add(TEXT("Action"), 3);
 
 	TArray<uint8> Bytes;
 	FMemoryWriter Writer(Bytes);
@@ -181,6 +185,7 @@ bool FStreamSaveGamePreClipTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("다음 이벤트 가능 시각"), Loaded.NextClipEventMinutes, 0);
 	TestTrue(TEXT("클립 없음"), Loaded.ClipCounts.IsEmpty());
 	TestEqual(TEXT("유입 보너스 없음"), Loaded.ClipInflow, 0.0);
+	TestTrue(TEXT("해 본 행동 없음"), Loaded.ActionCounts.IsEmpty());
 	return true;
 }
 

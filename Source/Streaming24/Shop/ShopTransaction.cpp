@@ -37,6 +37,16 @@ EPurchaseResult ShopTransaction::Check(const UShopItemDefinition& Item, const US
 		return EPurchaseResult::RequiredItemMissing;
 	}
 
+	if (!Item.HasRequiredAction(Progress))
+	{
+		return EPurchaseResult::RequiredActionMissing;
+	}
+
+	if (!Item.HasStorageRoom(Progress))
+	{
+		return EPurchaseResult::StorageFull;
+	}
+
 	return Progress.GetMoney() >= Item.Price ? EPurchaseResult::Available : EPurchaseResult::NotEnoughMoney;
 }
 

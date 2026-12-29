@@ -3,6 +3,7 @@
 #include "Channel/MaterialStorageComponent.h"
 #include "Channel/ChannelMaterialItem.h"
 #include "Channel/ChannelStation.h"
+#include "Channel/StockDisplayComponent.h"
 #include "Data/ChannelMaterialDefinition.h"
 #include "Engine/CollisionProfile.h"
 #include "Player/CarryComponent.h"
@@ -47,18 +48,26 @@ FText UMaterialStorageComponent::GetInteractionPrompt_Implementation(const AStre
 	}
 
 	const int32 Available = Station->GetAvailableStock(*Material);
+	//없을 때는 아래에 이유가 나오므로 수량을 붙이지 않음
+	const FText Format = GetReturnableItem(Interactor) ? LOCTEXT("PutBack", "보관하기 ({1})") : Available > 0 ? LOCTEXT("TakeOut", "{0} 꺼내기 ({1})") : LOCTEXT("TakeOutEmpty", "{0} 꺼내기");
+	return FText::Format(Format, Material->DisplayName, Material->GetStockText(Available));
+}
 
-	if (GetReturnableItem(Interactor))
+FText UMaterialStorageComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+
+	if (!Station || !Material || GetReturnableItem(Interactor) || Station->GetAvailableStock(*Material) > 0)
 	{
-		return FText::Format(LOCTEXT("PutBack", "{0} 다시 넣기 (남은 수량 {1})"), Material->DisplayName, Available);
+		return FText::GetEmpty();
 	}
 
-	return FText::Format(Available > 0 ? LOCTEXT("TakeOut", "{0} 꺼내기 (남은 수량 {1})") : LOCTEXT("Empty", "{0} 없음 - PC에서 구매"), Material->DisplayName, Available);
+	return FText::Format(LOCTEXT("Empty", "{0}|hpp(이,가) 없습니다"), Material->DisplayName);
 }
 
 float UMaterialStorageComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	return TakeOutHoldTime;
+	return StreamInteraction::Press;
 }
 
 void UMaterialStorageComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
@@ -72,17 +81,24 @@ void UMaterialStorageComponent::Interact_Implementation(AStreamPlayerCharacter* 
 
 	if (AChannelMaterialItem* Item = GetReturnableItem(Interactor))
 	{
-		//꺼낸 재료도 재고에 포함되어 있으므로 물체만 제거
-		Item->Destroy();
+		//꺼낸 재료도 재고에 포함되어 있으므로 물체만 돌려보냄
+		Station->ReturnMaterialItem(*Item, GetStockTransform(0));
 		return;
 	}
 
-	AChannelMaterialItem* Item = Station->TakeOutMaterial(*Material, GetComponentTransform());
+	AChannelMaterialItem* Item = Station->TakeOutStored(*Material, GetStockTransform(-1));
 
 	if (Item && !Interactor->GetCarryComponent()->PickUp(Item))
 	{
 		Item->Destroy();
 	}
+}
+
+FTransform UMaterialStorageComponent::GetStockTransform(int32 Offset) const
+{
+	const TInlineComponentArray<UStockDisplayComponent*> Displays(GetOwner());
+	UStockDisplayComponent* const* Display = Displays.FindByPredicate([this](const UStockDisplayComponent* Candidate) { return Candidate->GetMaterialDefinition() == Material; });
+	return Display ? (*Display)->GetNextSlotTransform(Offset) : GetComponentTransform();
 }
 
 AChannelStation* UMaterialStorageComponent::GetStation() const

@@ -15,6 +15,10 @@ enum class EPurchaseResult : uint8
 	SoldOut,
 	//앞 단계 항목을 먼저 사야 하는 경우
 	RequiredItemMissing,
+	//먼저 해야 하는 행동을 채우지 못한 경우
+	RequiredActionMissing,
+	//산 것을 모두 넣을 자리가 없는 경우
+	StorageFull,
 	//채널이 개설되지 않았거나 데이터·레벨 구성이 맞지 않아 효과를 낼 수 없는 경우
 	NotUsable
 };

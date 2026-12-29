@@ -44,7 +44,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 - **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음 세 갈래다
 - **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지. 메인 오브젝트가 아니면 배경 텍스처 그룹에 넣는다(ArtGuide "텍스처 그룹" 표). 느슨한 그룹은 방송 카메라 앵글 안에 실제로 보이는 가까운 것만 쓴다. 카메라와의 거리만 보지 않고 방송 화면(휴대 화면)으로 확인한다. 방송 캡처의 시점은 `BroadcastViewSubsystem`이 스트리밍에 따로 알린다(엔진은 본 화면만 알림)
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수는 되도록 늘리지 않는다
-- **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
+- **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(창밖 중경은 `MID_TREES`, 무너진 울타리 틈의 소품은 `GAP_PROPS`. 난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
   - 다시 뿌리는 도구: `WorkData/Environment/tools/apply_terrain.py`의 `await g['foliage'](call_tool, keys=['Hemlock_A_Yard', ...])` → `g['save']()`. 내보낸 파일이 있는 종류만 다시 뿌리므로, 어떤 종류의 마지막 인스턴스를 빼면 그 파일이 생기지 않아 레벨에 옛 인스턴스가 남는다. 그때는 빈 목록 파일로 한 번 뿌려 비운다
   - 손으로 놓은 덤불·고사리·풀은 밀도 조절(`Enable Density Scaling`)이 꺼진 타입을 쓴다. 숲의 타입을 그대로 쓰면 낮음·중간에서 솎여 빠진다. 무너진 울타리의 `FT_*_Gap`이 예
 - **플레이어가 닿는 곳의 나무**: 숲의 폴리지 타입(`_Near`, `_Far`)은 충돌이 없다. 울타리 안에 놓는 나무는 `_Yard` 폴리지 타입(BlockAll)을 쓴다. 지금 있는 것은 헴록 A·E뿐이다. `FT_Hemlock_A_Yard`는 모닥불 앞 나무 한 그루 전용(느슨한 텍스처 사본)이니 다른 나무를 여기에 더 심지 않는다. 다른 수종을 울타리 안에 놓으려면 그 수종의 `FT_<종류>_Near`를 `FT_<종류>_Yard`로 복제해 충돌 프로파일을 BlockAll로 바꾼 뒤 뿌린다

@@ -50,8 +50,8 @@ public:
 #pragma region "Public Functions"
 	URecordDefinition()
 	{
-		UsePrompt = NSLOCTEXT("RecordDefinition", "Use", "{0} 올리기");
-		BlockedPrompt = NSLOCTEXT("RecordDefinition", "Blocked", "{0} 재킷을 먼저 받침대에 세우기");
+		UsePrompt = NSLOCTEXT("RecordDefinition", "Use", "레코드 올리기");
+		BlockReason = NSLOCTEXT("RecordDefinition", "Blocked", "재킷을 받침대에 세워 주세요");
 		bReusable = true;
 		InitialStock = 0;
 	}

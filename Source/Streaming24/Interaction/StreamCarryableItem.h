@@ -4,14 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Interaction/StreamInteractable.h"
 #include "StreamCarryableItem.generated.h"
 
 class UStaticMeshComponent;
 
-//플레이어가 집어 들고 내려놓을 수 있는 물체. 종류별 외형·프롬프트는 BP에서 지정
+//플레이어가 손에 드는 물체. 바닥에 내려놓을 수 없고, 꺼낸 곳에 되돌리거나 목적지에 쓰면 제거됨. 종류별 외형은 BP에서 지정
+//꺼낸 자리에서 손으로, 손에서 놓을 자리로 짧게 옮겨 가는 모습은 여기서 맡고, 규칙은 옮기기 시작할 때 이미 끝나 있음
 UCLASS()
-class STREAMING24_API AStreamCarryableItem : public AActor, public IStreamInteractable
+class STREAMING24_API AStreamCarryableItem : public AActor
 {
 	GENERATED_BODY()
 
@@ -19,38 +19,53 @@ public:
 #pragma region "Public Functions"
 	AStreamCarryableItem();
 
-	virtual bool CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const override;
-	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
-	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
-	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
-
 	//액터 스케일을 적용한 메시 로컬 바운드 (루트가 메시라 액터 로컬과 동일)
 	FBox GetScaledLocalBounds() const;
 
-	FRotator GetHeldRotation() const { return HeldRotation; }
+	virtual void Tick(float DeltaSeconds) override;
 
-	float GetPutDownYaw() const { return PutDownYaw; }
+	//손에 붙은 직후에 호출. 지금 있는 자리에서 손으로 옮겨 오기 시작
+	virtual void OnPickedUp();
 
-	//손에 붙은 직후와 손에서 떨어져 놓인 직후에 호출
-	virtual void OnPickedUp() {}
-	virtual void OnPutDown() {}
+	//손에서 놓고 To(월드)로 옮겨 간 뒤 스스로 제거됨. bWait면 도착해도 남아 있고 놓게 한 쪽이 제거
+	void LeaveHand(const FTransform& To, bool bWait = false);
+
+	//옮겨 가는 동안 놓을 자리를 바꿈 (월드, 스케일 포함)
+	void SetLeaveTarget(const FTransform& To) { MoveTo = To; }
+
+	//손을 떠나 놓을 자리로 가는 중인지 여부. 든 물건이나 꺼내 둔 재료로 세지 않음
+	bool IsLeaving() const { return bLeaving; }
+
+	bool HasArrived() const { return bLeaving && MoveAlpha >= 1.f; }
 
 	//들고 있는 동안 할 수 있는 조작 안내. 없으면 비움
 	virtual FText GetHeldHint() const { return FText::GetEmpty(); }
 
+	//지금은 할 수 없는 조작 안내. GetHeldHint 뒤에 회색으로 이어서 표시. 없으면 비움
+	virtual FText GetDisabledHint() const { return FText::GetEmpty(); }
+
 	//든 채로 뒤집기
 	virtual void TurnOver() {}
 
-	//든 채로 쓰기 시작 (누르고 있는 동안 시점이 고정되고 마우스가 MoveUse로 전달됨). 쓸 수 없으면 false 반환
+	//든 채로 쓰는 상태로 들어감 (EndUse까지 시점이 고정되고 마우스가 MoveUse로 전달됨). 쓸 수 없으면 false 반환
 	virtual bool BeginUse() { return false; }
 
-	//Delta는 화면 기준 오른쪽과 위쪽
+	//쓰는 상태에서 쓰기 버튼을 누르거나 뗌. BeginUse 직후에는 뗀 상태
+	virtual void SetUsePressed(bool bPressed) {}
+
+	//쓰기 버튼을 누르지 않아도 호출. Delta는 화면 기준 오른쪽과 위쪽
 	virtual void MoveUse(const FVector2D& Delta) {}
 
 	virtual void EndUse() {}
 
-	//쓰는 동안 보여 줄 진행률(0~1)
-	virtual float GetUseProgress() const { return 0.f; }
+	//쓰는 상태에서 할 일이 끝났다는 알림. 받는 쪽이 EndUse를 호출
+	FSimpleDelegate OnUseFinished;
+
+	//손을 떠나기 시작한 순간
+	FSimpleDelegate OnLeftHand;
+
+	//놓을 자리에 도착해 제거되기 직전
+	FSimpleDelegate OnArrived;
 #pragma endregion
 
 protected:
@@ -58,19 +73,50 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Carry")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Carry")
-	FText PickUpPrompt = NSLOCTEXT("StreamCarryableItem", "PickUp", "들기");
-
-	//0이면 누르는 즉시 집음
-	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "0", Units = "s"))
-	float PickUpHoldTime = 0.f;
-
 	//손에 들었을 때 카메라 기준 회전. 중심 위치는 회전과 관계없이 유지
 	UPROPERTY(EditDefaultsOnly, Category = "Carry")
 	FRotator HeldRotation = FRotator::ZeroRotator;
 
-	//내려놓을 때 바라보는 방향에 더하는 수평 회전
-	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (Units = "deg"))
-	float PutDownYaw = 0.f;
+	//손으로 옮겨 오거나 놓을 자리로 가는 데 걸리는 시간
+	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "0.05", Units = "s"))
+	float CarryTime = 0.3f;
+#pragma endregion
+
+#pragma region "Protected Functions"
+	//손에 든 메시의 자리 (드는 기준점 기준). 피벗이 바닥에 있어도 메시 중심이 기준점에 옴
+	virtual FTransform GetHeldPose() const;
+
+	//꺼낸 자리와 놓을 자리에 맞출 부분의 자리 (드는 기준점 기준). 보통은 메시 자신
+	virtual FTransform GetGripPose() const { return GetHeldPose(); }
+
+	//손을 떠나기 직전. 하던 연출을 끝낸 모습으로 맞추는 용도
+	virtual void OnLeavingHand() {}
+#pragma endregion
+
+private:
+#pragma region "Private Variables"
+	//옮기기 시작한 자리. 손으로 올 때는 드는 기준점 기준, 놓으러 갈 때는 월드
+	FTransform MoveFrom;
+
+	FTransform MoveTo;
+
+	//놓으러 갈 때 맞출 부분을 기준으로 한 메시의 자리
+	FTransform MeshFromGrip;
+
+	//옮기는 진행 (0~1)
+	float MoveAlpha = 1.f;
+
+	bool bLeaving = false;
+
+	bool bWaitAtTarget = false;
+#pragma endregion
+
+#pragma region "Private Functions"
+	void PlaceInHand();
+
+	void UpdateLeave(float DeltaSeconds);
+
+	//옮기는 진행에 맞는 자리
+	FTransform BlendMove(const FTransform& To) const;
 #pragma endregion
 };

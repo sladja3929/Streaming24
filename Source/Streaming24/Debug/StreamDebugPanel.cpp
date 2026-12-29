@@ -11,10 +11,13 @@
 #include "Clock/GameClockSubsystem.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/ChannelMaterialDefinition.h"
+#include "Data/FirewoodBlockDefinition.h"
 #include "Data/StreamTuningData.h"
+#include "Debug/ChannelPropPreview.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -74,6 +77,7 @@ namespace
 
 	//채널 탭은 ChannelId를 키로 사용
 	const FName GeneralTab(TEXT("Debug_General"));
+	const FName PropPreviewTab(TEXT("Debug_PropPreview"));
 	const FName GraphicsTab(TEXT("Debug_Graphics"));
 
 	//패널을 닫았다 열어도 보던 탭 유지
@@ -113,6 +117,9 @@ namespace
 #pragma region "Private Functions"
 		TSharedRef<SWidget> MakeGeneralTab() const;
 		TSharedRef<SWidget> MakeChannelTab(const AChannelStation& Station) const;
+
+		//임시: 레벨에 AChannelPropPreview가 없으면 nullptr
+		TSharedPtr<SWidget> MakePropPreviewTab() const;
 		TSharedRef<SWidget> MakeGraphicsTab() const;
 		void AddTab(const TSharedRef<SWrapBox>& Bar, const TSharedRef<SWidgetSwitcher>& Pages, FName Key, const FText& Label, const TSharedRef<SWidget>& Page);
 
@@ -158,6 +165,8 @@ namespace
 		//돈을 쓰거나 구매 기록을 남기지 않고 개설
 		void OpenChannel(FName ChannelId) const;
 		void AddStock(FName ChannelId) const;
+		int32 GetChopCount(FName ChannelId) const;
+		void SetChopCount(FName ChannelId, int32 Count) const;
 		FText GetBroadcastText(FName ChannelId) const;
 		void ToggleBroadcasting(FName ChannelId) const;
 		void SetAllBroadcasting(bool bOn) const;
@@ -205,6 +214,11 @@ namespace
 			}
 		}
 
+		if (const TSharedPtr<SWidget> PropPreviewPage = MakePropPreviewTab())
+		{
+			AddTab(TabBar, Pages, PropPreviewTab, INVTEXT("소품(임시)"), PropPreviewPage.ToSharedRef());
+		}
+
 		AddTab(TabBar, Pages, GraphicsTab, INVTEXT("그래픽"), MakeGraphicsTab());
 
 		ChildSlot
@@ -228,7 +242,7 @@ namespace
 					.AutoHeight()
 					[
 						SNew(STextBlock)
-						.Text(INVTEXT("디버그 패널 (F9)"))
+						.Text(INVTEXT("디버그 패널 (F9)   게임 화면을 누르면 시점 조작"))
 						.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f))
 					]
 
@@ -465,6 +479,13 @@ namespace
 
 			AddRow(Rows, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
 			AddRow(Rows, INVTEXT("화로 모습"), PitButtons);
+
+			//쪼갬목 구매가 풀리는 조건. 누르면 저장되는 횟수가 바뀜
+			const TSharedRef<SWrapBox> ChopButtons = MakeButtonBox();
+			AddButton(ChopButtons, TAttribute<FText>::CreateLambda([this, ChannelId]() { return FText::Format(INVTEXT("팬 절단목 {0}개 (+1)"), GetChopCount(ChannelId)); }),
+				[this, ChannelId]() { SetChopCount(ChannelId, GetChopCount(ChannelId) + 1); });
+			AddButton(ChopButtons, INVTEXT("0개로"), [this, ChannelId]() { SetChopCount(ChannelId, 0); });
+			AddRow(Rows, INVTEXT("장작 패기"), ChopButtons);
 		}
 		else if (Station.IsA<ARecordStation>())
 		{
@@ -523,6 +544,69 @@ namespace
 		AddRow(Page, INVTEXT("채널"), OpenButtons);
 		Page->AddSlot().AutoHeight()[Rows];
 		return Page;
+	}
+
+	TSharedPtr<SWidget> SStreamDebugPanel::MakePropPreviewTab() const
+	{
+		TArray<AChannelPropPreview*> Previews;
+
+		for (AChannelPropPreview* Preview : TActorRange<AChannelPropPreview>(Owner->GetWorld()))
+		{
+			Previews.Add(Preview);
+		}
+
+		if (Previews.IsEmpty())
+		{
+			return nullptr;
+		}
+
+		//찾는 순서는 실행마다 다를 수 있어 이름순으로 고정
+		Algo::Sort(Previews, [](const AChannelPropPreview* A, const AChannelPropPreview* B) { return A->GetDisplayName().CompareTo(B->GetDisplayName()) < 0; });
+
+		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+
+		for (AChannelPropPreview* Preview : Previews)
+		{
+			const TSharedRef<SWrapBox> StageButtons = MakeButtonBox();
+
+			for (int32 Stage = 0; Stage <= Preview->GetStageCount(); ++Stage)
+			{
+				const TWeakObjectPtr<AChannelPropPreview> WeakPreview = Preview;
+
+				//지금 단계는 앞에 점 표시
+				AddButton(StageButtons, TAttribute<FText>::CreateLambda([WeakPreview, Stage]()
+				{
+					const FText Name = Stage > 0 ? FText::Format(INVTEXT("{0}단계"), Stage) : INVTEXT("숨김");
+					return WeakPreview.IsValid() && WeakPreview->GetStage() == Stage ? FText::Format(INVTEXT("● {0}"), Name) : Name;
+				}), [WeakPreview, Stage]()
+				{
+					if (AChannelPropPreview* Target = WeakPreview.Get())
+					{
+						Target->SetStage(Stage);
+					}
+				});
+			}
+
+			if (Preview->HasOnAirSign())
+			{
+				const TWeakObjectPtr<AChannelPropPreview> WeakPreview = Preview;
+
+				AddButton(StageButtons, TAttribute<FText>::CreateLambda([WeakPreview]()
+				{
+					return WeakPreview.IsValid() && WeakPreview->IsOnAir() ? INVTEXT("● 방송 중 표시") : INVTEXT("방송 중 표시");
+				}), [WeakPreview]()
+				{
+					if (AChannelPropPreview* Target = WeakPreview.Get())
+					{
+						Target->SetOnAir(!Target->IsOnAir());
+					}
+				});
+			}
+
+			AddRow(Rows, Preview->GetDisplayName(), StageButtons);
+		}
+
+		return Rows;
 	}
 
 	TSharedRef<SWidget> SStreamDebugPanel::MakeGraphicsTab() const
@@ -857,6 +941,24 @@ namespace
 		}
 	}
 
+	int32 SStreamDebugPanel::GetChopCount(FName ChannelId) const
+	{
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		const FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
+		return State ? State->ActionCounts.FindRef(UFirewoodBlockDefinition::ChopActionName) : 0;
+	}
+
+	void SStreamDebugPanel::SetChopCount(FName ChannelId, int32 Count) const
+	{
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+
+		if (FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr)
+		{
+			State->ActionCounts.Add(UFirewoodBlockDefinition::ChopActionName, Count);
+			Progress->AddMoney(0.0);
+		}
+	}
+
 	void SStreamDebugPanel::AddStock(FName ChannelId) const
 	{
 		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
@@ -874,7 +976,8 @@ namespace
 			if (Material)
 			{
 				int32& Stock = State->MaterialStock.FindOrAdd(Material->MaterialId);
-				Stock = Material->bReusable ? 1 : Stock + DebugStockAmount;
+				const int32 Limit = Material->MaxStock > 0 ? FMath::Max(Material->MaxStock, Stock) : MAX_int32;
+				Stock = Material->bReusable ? 1 : FMath::Min(Stock + DebugStockAmount, Limit);
 			}
 		}
 
@@ -983,6 +1086,7 @@ namespace
 #pragma region "Public Functions"
 		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override;
 		virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override;
+		virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent) override;
 		virtual const TCHAR* GetDebugName() const override { return TEXT("StreamDebugPanel"); }
 #pragma endregion
 	};
@@ -991,20 +1095,32 @@ namespace
 	TSharedPtr<SWidget> PanelWidget;
 	TWeakObjectPtr<APlayerController> PanelOwner;
 
+	//커서가 패널을 누르는 데 쓰이는지 여부. 게임 화면을 누르면 패널을 띄운 채 시점 조작으로 돌아감
+	bool bPanelCursor = false;
+
 	bool IsScreenOpen()
 	{
 		const AStreamPlayerController* Controller = Cast<AStreamPlayerController>(PanelOwner.Get());
 		return Controller && Controller->IsScreenOpen();
 	}
 
-	//패널을 누를 수 있도록 커서 표시. 마우스 버튼을 누르고 있는 동안에는 시점 조작
+	//패널을 누를 수 있도록 커서 표시
 	void ShowCursor(APlayerController& Owner)
 	{
+		//패널 위에서 뗀 키는 게임에 전달되지 않으므로 누르던 키를 먼저 뗌
+		Owner.FlushPressedKeys();
+
 		FInputModeGameAndUI InputMode;
 		InputMode.SetHideCursorDuringCapture(false);
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		Owner.SetInputMode(InputMode);
 		Owner.SetShowMouseCursor(true);
+	}
+
+	void HideCursor(APlayerController& Owner)
+	{
+		Owner.SetInputMode(FInputModeGameOnly());
+		Owner.SetShowMouseCursor(false);
 	}
 
 	void OpenPanel()
@@ -1019,6 +1135,7 @@ namespace
 
 		PanelWidget = SNew(SStreamDebugPanel, Owner);
 		Viewport->AddViewportWidgetContent(PanelWidget.ToSharedRef(), PanelZOrder);
+		bPanelCursor = true;
 
 		//화면이 열려 있으면 이미 커서가 보이므로 입력 모드를 건드리지 않음
 		if (!IsScreenOpen())
@@ -1045,8 +1162,7 @@ namespace
 
 		if (bRestoreInput && Owner && !IsScreenOpen())
 		{
-			Owner->SetInputMode(FInputModeGameOnly());
-			Owner->SetShowMouseCursor(false);
+			HideCursor(*Owner);
 		}
 	}
 
@@ -1065,8 +1181,8 @@ namespace
 			return;
 		}
 
-		//화면을 닫으면 컨트롤러가 커서를 숨기므로 패널이 열려 있는 동안 다시 표시
-		if (!Owner->ShouldShowMouseCursor())
+		//화면을 닫으면 컨트롤러가 커서를 숨기므로 패널을 누르던 중이면 다시 표시
+		if (bPanelCursor && !Owner->ShouldShowMouseCursor())
 		{
 			ShowCursor(*Owner);
 		}
@@ -1096,6 +1212,28 @@ namespace
 			OpenPanel();
 		}
 
+		return true;
+	}
+
+	bool FStreamDebugPanelInput::HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent)
+	{
+		if (!PanelWidget.IsValid() || !bPanelCursor || !PanelOwner.IsValid() || IsScreenOpen())
+		{
+			return false;
+		}
+
+		const TSharedPtr<SViewport> GameViewport = SlateApp.GetGameViewport();
+		const FWidgetPath Path = SlateApp.LocateWindowUnderMouse(MouseEvent.GetScreenSpacePosition(), SlateApp.GetInteractiveTopLevelWindows());
+
+		//패널은 빈 곳을 통과시키므로 경로에 있으면 패널 안의 단추를 누른 것
+		if (!GameViewport.IsValid() || !Path.IsValid() || !Path.ContainsWidget(GameViewport.Get()) || Path.ContainsWidget(PanelWidget.Get()))
+		{
+			return false;
+		}
+
+		//시점 조작으로 돌아가는 누름은 게임에 전달하지 않음
+		bPanelCursor = false;
+		HideCursor(*PanelOwner);
 		return true;
 	}
 }

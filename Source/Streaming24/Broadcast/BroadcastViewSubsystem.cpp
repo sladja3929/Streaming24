@@ -309,6 +309,12 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 		//카메라 자신의 메시가 렌즈 앞을 가리지 않게 함
 		Component->ClearHiddenComponents();
 		Component->HideComponent(Camera);
+
+		for (UPrimitiveComponent* Part : Station.GetCameraParts())
+		{
+			Component->HideComponent(Part);
+		}
+
 		Component->bCameraCutThisFrame = true;
 	}
 
@@ -320,16 +326,16 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 		Feed.RenderTarget->ResizeTarget(Size.X, Size.Y);
 	}
 
+	//엔진은 본 화면 시점만 텍스처 스트리밍에 알림. 알리지 않으면 플레이어가 멀 때 방송 화면 앞쪽 텍스처가 흐려짐
+	const float HalfFOV = FMath::DegreesToRadians(FMath::Clamp(Component->FOVAngle, 1.f, 170.f) * 0.5f);
+	IStreamingManager::Get().AddViewInformation(Camera->GetComponentLocation(), Size.X, Size.X / FMath::Tan(HalfFOV), 1.f, false, StreamingViewSeconds, nullptr, GetWorld());
+
 	//예약한 캡처는 본 화면을 그릴 때 처리되므로, 본 화면을 그리지 않는 동안에는 바로 찍음
 	if (bWorldViewCovered)
 	{
 		Component->CaptureScene();
 	}
 	else
-	//엔진은 본 화면 시점만 텍스처 스트리밍에 알림. 알리지 않으면 플레이어가 멀 때 방송 화면 앞쪽 텍스처가 흐려짐
-	const float HalfFOV = FMath::DegreesToRadians(FMath::Clamp(Component->FOVAngle, 1.f, 170.f) * 0.5f);
-	IStreamingManager::Get().AddViewInformation(Camera->GetComponentLocation(), Size.X, Size.X / FMath::Tan(HalfFOV), 1.f, false, StreamingViewSeconds, nullptr, GetWorld());
-
 	{
 		Component->CaptureSceneDeferred();
 	}

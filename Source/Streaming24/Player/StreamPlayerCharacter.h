@@ -41,10 +41,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Player")
 	UCarryComponent* GetCarryComponent() const { return CarryComponent; }
 
-	//든 물체를 쓰는 중이면 멈추고 시점 고정을 풂
+	//든 물체를 쓰는 상태면 끝내고 시점 고정을 풂
 	void StopUsingItem();
 
-	//든 물체를 쓰는 중이라 시점이 고정되어 있는지 여부
+	//든 물체를 쓰는 상태라 시점이 고정되어 있는지 여부
 	bool IsUsingItem() const { return UsedItem.IsValid(); }
 #pragma endregion
 
@@ -107,9 +107,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> TurnOverAction;
 
-	//누르고 있는 동안 든 물체를 쓰기 (레코드판 닦기)
+	//든 물체를 쓰는 상태를 켜고 끄기 (레코드판 닦기)
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> UseItemAction;
+
+	//든 물체를 쓰는 상태에서 누르고 있는 동안 실제로 쓰기 (솔로 문지르기)
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> ApplyItemAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UPipHandheldWidget> PipHandheldClass;
@@ -146,6 +150,9 @@ private:
 
 	//지금 쓰고 있는 든 물체. 쓰는 도중 제거될 수 있음
 	TWeakObjectPtr<AStreamCarryableItem> UsedItem;
+
+	//쓰는 동안 왼쪽 버튼을 누르고 있는지 여부. 뒤집은 뒤에도 이어서 쓰는 데 사용
+	bool bApplyHeld = false;
 #pragma endregion
 
 #pragma region "Private Functions"
@@ -158,7 +165,12 @@ private:
 	void HandleWheel(const FInputActionValue& Value);
 	void SelectPipView();
 	void TurnOverItem();
-	void UseItemPressed();
+	void ToggleUseItem();
+	void ApplyItemPressed();
+	void ApplyItemReleased();
+
+	//쓸 수 없는 물체면 아무것도 하지 않음
+	void StartUsingItem();
 
 	//배율이 목표에 닿을 때까지만 틱을 켬
 	void SetTargetZoom(float Zoom);

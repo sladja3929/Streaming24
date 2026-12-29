@@ -1,6 +1,7 @@
 //Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Channel/Record/RecordBehavior.h"
+#include "Algo/Count.h"
 #include "Broadcast/StreamRoll.h"
 #include "Clock/DayPhase.h"
 #include "Data/ChannelDefinition.h"
@@ -349,29 +350,29 @@ void URecordBehavior::PlaceJacket(FChannelState& State, int32 Slot, FName Materi
 	Slots[Slot].JacketId = MaterialId;
 }
 
-void URecordBehavior::ReturnJacket(const FChannelContext& Context, FChannelState& State, FName MaterialId) const
+void URecordBehavior::TakeJacket(FChannelState& State, FName MaterialId) const
 {
 	const int32 Index = FindJacketSlot(State.Record, MaterialId);
 
-	if (Index == INDEX_NONE)
+	if (Index != INDEX_NONE)
 	{
-		return;
+		FRecordSlot& Slot = State.Record.Slots[Index];
+		Slot.JacketId = Slot.DiscId;
 	}
+}
 
-	FRecordSlot& Slot = State.Record.Slots[Index];
-
-	if (!Slot.DiscId.IsNone() || GetSlotCount(Context) > 1)
+void URecordBehavior::ReturnAllJackets(FChannelState& State) const
+{
+	for (FRecordSlot& Slot : State.Record.Slots)
 	{
 		Slot.JacketId = Slot.DiscId;
 	}
 }
 
-void URecordBehavior::ReturnAllJackets(const FChannelContext& Context, FChannelState& State) const
+bool URecordBehavior::CanTakeOutRecord(const FChannelContext& Context, const FChannelState& State, int32 HeldCount)
 {
-	for (int32 Index = 0; Index < State.Record.Slots.Num(); ++Index)
-	{
-		ReturnJacket(Context, State, State.Record.Slots[Index].JacketId);
-	}
+	const int32 Inserted = Algo::CountIf(State.Record.Slots, [](const FRecordSlot& Slot) { return !Slot.DiscId.IsNone(); });
+	return Inserted + HeldCount < GetSlotCount(Context);
 }
 
 int32 URecordBehavior::GetSlotCount(const FChannelContext& Context)
@@ -492,13 +493,20 @@ const URecordDefinition* URecordBehavior::FindLoadedRecord(const UChannelDefinit
 		return Record;
 	}
 
+	const URecordDefinition* First = nullptr;
+
 	for (const UChannelMaterialDefinition* Material : Definition.Materials)
 	{
-		if (const URecordDefinition* Record = Cast<URecordDefinition>(Material))
+		const URecordDefinition* Record = Cast<URecordDefinition>(Material);
+
+		//사지 않은 판이 목록 앞에 있어도 가진 판부터 올림
+		if (Record && State.MaterialStock.FindRef(Record->MaterialId) > 0)
 		{
 			return Record;
 		}
+
+		First = First ? First : Record;
 	}
 
-	return nullptr;
+	return First;
 }

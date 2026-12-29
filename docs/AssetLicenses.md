@@ -80,7 +80,7 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 
 | 경로 | 내용 |
 |---|---|
-| `Content/Environment/Nature/` | Frostscape. 젖음·눈·LOD·Nanite 수정이 들어 있다 |
+| `Content/Environment/Nature/` | Frostscape. 젖음·눈·LOD·Nanite·이끼 거칠기 수정과, 모닥불 앞 나무 전용 사본(`_Cam` 텍스처·머티리얼)이 들어 있다. 텍스처 그룹과 사본은 `.claude/skills/graphics-optimization/scripts/texture_groups.py`로 다시 만든다 |
 | `Content/Environment/Sky/GoodSky/`, `Sky/Curves/` | Good SKY와 거기서 나온 곡선 |
 | `Content/Environment/Sky/Textures/` | 별 파노라마, 달 원반 |
 | `Content/Environment/Materials/MPC_Season`, `MPC_GlobalWind` | Frostscape 파라미터 컬렉션 |

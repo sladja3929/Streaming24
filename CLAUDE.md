@@ -77,7 +77,7 @@ GitHub LFS 비용을 계정 전체 월 $1 이하로 유지한다(모든 저장�
 - 화면이 달라지는 설정은 바꾸기 전 상태를 먼저 찍은 뒤 바꾼다(측정 대상이면 재기도 한다). 화면 비교는 세 단계(낮음·중간·높음) 모두, 축소본이 아니라 원본 확대와 대상 바로 앞 근접 캡처로 한다
 - 잎(마스크 재질)이 든 식생은 Nanite로 그리지 않는다(`Main` 레벨 World Settings의 Nanite Allow Masked Materials 끔). 전역 `r.Nanite.AllowMaskedMaterials`는 건드리지 않는다
 - 기준과 수치는 `docs/ArtGuide.md` "최적화와 그래픽 설정"(LOD·Nanite, 인스턴싱, 컬 거리, 밀도 조절, 텍스처 스트리밍). 팩 에셋에 들어 있는 설정에 더해 직접 넣을 수 있는 것은 넣는다
-- 단계별 값은 `Config/DefaultScalability.ini`. 무거운 기능을 새로 넣으면 낮은 단계에서 끄거나 줄이는 값을 같은 작업에서 추가한다
+- 단계별 값은 `Config/DefaultScalability.ini`, 배경 텍스처의 단계별 최대 크기는 `Config/DefaultDeviceProfiles.ini`(텍스처 그룹). 무거운 기능을 새로 넣으면 낮은 단계에서 끄거나 줄이는 값을 같은 작업에서 추가한다
 - 마켓 팩은 쓰는 에셋만 `Content/Environment/` 등 프로젝트 폴더로 옮기고 팩 폴더는 지운다
 
 ## 디버그 패널 (F9)

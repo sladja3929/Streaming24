@@ -7,6 +7,7 @@
 #include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "ContentStreaming.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
 #include "Engine/GameViewportClient.h"
@@ -30,6 +31,9 @@ namespace
 	//환경광은 본 화면을 그릴 때만 16프레임에 나눠 갱신됨(ReflectionEnvironmentRealTimeCapture.cpp. 하늘 3, 구름 3, 나머지 10)
 	//가려질 때 하다 만 갱신은 옛 하늘로 끝나므로 그다음 한 바퀴까지 그림
 	constexpr int32 AmbientRefreshFrameCount = 34;
+
+	//방송 카메라 위치를 텍스처 스트리밍에 남겨 두는 시간. 화면 여러 개를 번갈아 찍는 간격보다 길게 둠
+	constexpr float StreamingViewSeconds = 2.f;
 
 	//그래픽 단계별 값은 Config/DefaultScalability.ini의 EffectsQuality에서 지정
 	TAutoConsoleVariable<float> CVarResolutionScale(
@@ -322,6 +326,10 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 		Component->CaptureScene();
 	}
 	else
+	//엔진은 본 화면 시점만 텍스처 스트리밍에 알림. 알리지 않으면 플레이어가 멀 때 방송 화면 앞쪽 텍스처가 흐려짐
+	const float HalfFOV = FMath::DegreesToRadians(FMath::Clamp(Component->FOVAngle, 1.f, 170.f) * 0.5f);
+	IStreamingManager::Get().AddViewInformation(Camera->GetComponentLocation(), Size.X, Size.X / FMath::Tan(HalfFOV), 1.f, false, StreamingViewSeconds, nullptr, GetWorld());
+
 	{
 		Component->CaptureSceneDeferred();
 	}

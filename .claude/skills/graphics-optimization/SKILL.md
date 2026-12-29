@@ -23,6 +23,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 | 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[EffectsQuality@N]` `Stream.BroadcastView.Shadows` | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |
 | 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
 | Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
+| 배경 텍스처의 단계별 최대 크기 | 텍스처 그룹 Project01~04 | `Config/DefaultDeviceProfiles.ini`, `Source/Streaming24/Graphics/TextureGroupQuality.cpp` | 4K 숲 텍스처가 스트리밍 풀을 거의 채워 낮음에서 한도를 넘었다. 엔진 변수 `r.TextureGroup.QualityLevel`은 스케일 설정 파일에 적을 수 없어 코드로 연결한다. 커맨드릿(쿠킹)에서는 켜지 않는다(켜면 패키지에서 큰 밉이 빠진다). 에디터 프로세스 안에서 쿠킹하는 방식(Cook on the side)은 이 보호를 받지 못하니 쓰지 않는다. 편집 뷰포트에도 적용되므로 텍스처를 확인하는 캡처는 높음에서 찍는다 |
 | 집 외피 Fallback Target | Relative Error 0 | `SM_House_*` | 자동 단순화 폴백은 창틀·문틀을 비튼다 |
 
 방송 카메라가 가까이 찍는 소품: 불투명 메시는 Nanite를 켜면 높음에서 그대로 Nanite로 그려진다. 마스크 재질이 든 소품만 그 스태틱 메시 컴포넌트의 Force Nanite For Masked를 켠다(높음에서만 적용되니 LOD도 넣는다). 뼈대 메시와 반투명 재질은 Nanite로 그려지지 않는다.
@@ -41,11 +42,12 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 - **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상. 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
 - **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. `set_lods`는 `gfx_kit.py`로 옮긴 뒤 아직 실행해 보지 않았다. 처음 쓸 때 결과의 LOD별 삼각형 수를 `audit`으로 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
 - **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음 세 갈래다
-- **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지
+- **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지. 메인 오브젝트가 아니면 배경 텍스처 그룹에 넣는다(ArtGuide "텍스처 그룹" 표). 느슨한 그룹은 방송 카메라 앵글 안에 실제로 보이는 가까운 것만 쓴다. 카메라와의 거리만 보지 않고 방송 화면(휴대 화면)으로 확인한다. 방송 캡처의 시점은 `BroadcastViewSubsystem`이 스트리밍에 따로 알린다(엔진은 본 화면만 알림)
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수는 되도록 늘리지 않는다
 - **손으로 자리를 정한 식생**: 레벨에 직접 넣지 않는다. 식생은 `ArtSource/Blender/scripts/yard_terrain.py`가 내보낸 파일로 종류별로 통째로 다시 뿌리므로(`scatter_foliage(clear_existing=True)`) 레벨에만 넣은 것은 다음에 사라진다. 스크립트의 `FIXED_TREES`(난수를 쓰지 않아 다른 배치가 바뀌지 않는다)에 넣고 다시 내보낸 뒤, 내보낸 파일의 해시를 전·후로 비교해 바뀐 종류만 다시 뿌린다
   - 다시 뿌리는 도구: `WorkData/Environment/tools/apply_terrain.py`의 `await g['foliage'](call_tool, keys=['Hemlock_A_Yard', ...])` → `g['save']()`. 내보낸 파일이 있는 종류만 다시 뿌리므로, 어떤 종류의 마지막 인스턴스를 빼면 그 파일이 생기지 않아 레벨에 옛 인스턴스가 남는다. 그때는 빈 목록 파일로 한 번 뿌려 비운다
-- **플레이어가 닿는 곳의 나무**: 숲의 폴리지 타입(`_Near`, `_Far`)은 충돌이 없다. 울타리 안에 놓는 나무는 `_Yard` 폴리지 타입(BlockAll)을 쓴다. 지금 있는 것은 헴록 A·E뿐이다. 다른 수종을 울타리 안에 놓으려면 그 수종의 `FT_<종류>_Near`를 `FT_<종류>_Yard`로 복제해 충돌 프로파일을 BlockAll로 바꾼 뒤 뿌린다
+  - 손으로 놓은 덤불·고사리·풀은 밀도 조절(`Enable Density Scaling`)이 꺼진 타입을 쓴다. 숲의 타입을 그대로 쓰면 낮음·중간에서 솎여 빠진다. 무너진 울타리의 `FT_*_Gap`이 예
+- **플레이어가 닿는 곳의 나무**: 숲의 폴리지 타입(`_Near`, `_Far`)은 충돌이 없다. 울타리 안에 놓는 나무는 `_Yard` 폴리지 타입(BlockAll)을 쓴다. 지금 있는 것은 헴록 A·E뿐이다. `FT_Hemlock_A_Yard`는 모닥불 앞 나무 한 그루 전용(느슨한 텍스처 사본)이니 다른 나무를 여기에 더 심지 않는다. 다른 수종을 울타리 안에 놓으려면 그 수종의 `FT_<종류>_Near`를 `FT_<종류>_Yard`로 복제해 충돌 프로파일을 BlockAll로 바꾼 뒤 뿌린다
 - **새 레벨**: World Settings의 Allow Masked Materials를 끈다(레벨마다 있는 설정이고 퍼시스턴트 레벨 값이 쓰인다)
 - **디버그로 조작할 값**이 생기면 F9 패널에 줄을 추가한다(CLAUDE.md "디버그 패널")
 
@@ -71,7 +73,7 @@ if started:                                     #남의 PIE에서는 재지도 �
 - 에셋 변경(LOD, Nanite 설정, 머티리얼)은 PIE를 끄고 해야 하므로 같은 PIE 세션으로 잴 수 없다. 같은 에디터·같은 창 크기에서 PIE를 다시 켜서 재고, **바꾼 것이 보이지 않는 시점을 함께 재서** 세션 사이 편차를 확인한다. 그 시점의 차이보다 작은 변화는 변화라고 쓰지 않는다
 - `profile`은 `Saved/Profiling/CSV/`에 새로 생긴 파일만 읽고 지운다. 캡처(`shot`, `measure`)는 기본이 화면 폭 그대로다. 줄여서 찍은 것으로 화면 품질을 판단하지 않는다
 - 콘솔로 한 번 넣은 변수(`r.Nanite 0` 등)는 그 에디터 세션에서 그래픽 단계가 다시 바꾸지 못한다. 단계별 자연 상태를 먼저 재고, 콘솔로 강제한 뒤에는 에디터를 다시 띄운다
-- 에디터 PIE에서는 텍스처 밉 편향과 VRAM 제한이 적용되지 않는다. 텍스처 단계는 패키지 빌드나 `-game` 실행에서 `stat streaming`으로 본다
+- 텍스처 그룹의 단계별 최대 크기와 스트리밍 풀 크기는 에디터 PIE에도 적용된다. 필요량은 콘솔 `DumpTextureStreamingStats`의 Target/Pool로 본다. 밉 편향(`r.Streaming.MipBias`)과 VRAM 제한은 에디터에서 적용되지 않으므로 패키지 빌드나 `-game` 실행에서 `stat streaming`으로 본다
 - 낮음 단계의 실제 체감은 해상도 배율까지 내린 값이다. 저사양 실기 측정은 아직 없다(이 PC의 수치로 저사양을 단정하지 않는다)
 - 측정값을 문서에 적을 때는 조건(창 크기, 단계, 시점, 날짜)을 같이 적는다
 - 기후는 게임이 자동으로 바꾼다. 재거나 찍기 전에 `clear_day()`로 고정하고(맑음, 13:00, 시계 정지) 캡처 위쪽 상태 줄의 "(정지)"와 기후를 확인한다. 콘솔 `Stream.PauseClock`은 토글이라 직접 쓰지 않는다(`clear_day`는 시계 서브시스템에 정지를 건다). 그래픽 단계는 콘솔 `sg.*`가 아니라 `write_levels`(게임 설정 경유, F9 패널 버튼과 같은 길)로 바꾼다

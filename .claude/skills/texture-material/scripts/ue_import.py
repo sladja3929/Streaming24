@@ -58,8 +58,9 @@ def import_files(files, dest, options=None):
 
 
 #--- 텍스처
-def import_textures(files, dest):
-    """반환: {이름: [가로 크기, 압축 형식, sRGB]}. 들어오지 않은 것이 있으면 예외"""
+def import_textures(files, dest, group=None):
+    """반환: {이름: [가로 크기, 압축 형식, sRGB]}. 들어오지 않은 것이 있으면 예외.
+    group: 배경이면 'PROJECT01'~'PROJECT04' (docs/ArtGuide.md "텍스처 그룹"). 비우면 이미 배경 그룹인 텍스처는 그대로 두고 나머지는 기본 그룹"""
     known = ('BC', 'N', 'ORM', 'Mask')
     names = [os.path.splitext(os.path.basename(f))[0] for f in files]
     bad = [n for n in names if n.rsplit('_', 1)[-1] not in known]
@@ -89,8 +90,13 @@ def import_textures(files, dest):
             tex.set_editor_property('srgb', True)
 
         tex.set_editor_property('never_stream', False)
-        tex.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if tag == 'N'
-                                else unreal.TextureGroup.TEXTUREGROUP_WORLD)
+
+        if group:
+            tex.set_editor_property('lod_group', getattr(unreal.TextureGroup, 'TEXTUREGROUP_' + group))
+        elif 'PROJECT' not in tex.get_editor_property('lod_group').name:
+            tex.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if tag == 'N'
+                                    else unreal.TextureGroup.TEXTUREGROUP_WORLD)
+
         lib.save_loaded_asset(tex, only_if_is_dirty=False)
         result[name] = [tex.blueprint_get_size_x(), tex.get_editor_property('compression_settings').name,
                         bool(tex.get_editor_property('srgb'))]

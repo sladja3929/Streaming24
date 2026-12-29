@@ -21,6 +21,10 @@ namespace
 
 	//PerlinNoise1D가 되풀이되는 길이
 	constexpr double NoisePeriod = 256.0;
+
+	//작은 불빛이라 이 거리 밖에서는 그리지 않고, 그 앞에서 서서히 줄임
+	constexpr float MaxLightDistance = 2500.f;
+	constexpr float LightFadeRange = 500.f;
 }
 
 void FAccentLight::InitLight(UPointLightComponent& Light)
@@ -32,6 +36,8 @@ void FAccentLight::InitLight(UPointLightComponent& Light)
 	Light.SourceRadius = 1.f;
 	Light.SoftSourceRadius = 4.f;
 	Light.CastShadows = false;
+	Light.MaxDrawDistance = MaxLightDistance;
+	Light.MaxDistanceFadeRange = LightFadeRange;
 }
 
 void FAccentLight::ApplyTo(UPointLightComponent& Light) const

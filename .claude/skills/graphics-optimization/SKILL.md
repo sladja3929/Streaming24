@@ -24,6 +24,8 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 | 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
 | Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
 | 배경 텍스처의 단계별 최대 크기 | 텍스처 그룹 Project01~04 | `Config/DefaultDeviceProfiles.ini`, `Source/Streaming24/Graphics/TextureGroupQuality.cpp` | 4K 숲 텍스처가 스트리밍 풀을 거의 채워 낮음에서 한도를 넘었다. 엔진 변수 `r.TextureGroup.QualityLevel`은 스케일 설정 파일에 적을 수 없어 코드로 연결한다. 커맨드릿(쿠킹)에서는 켜지 않는다(켜면 패키지에서 큰 밉이 빠진다). 에디터 프로세스 안에서 쿠킹하는 방식(Cook on the side)은 이 보호를 받지 못하니 쓰지 않는다. 편집 뷰포트에도 적용되므로 텍스처를 확인하는 캡처는 높음에서 찍는다 |
+| `Stream.SunStepDegrees` | 0.05 | `Source/Streaming24/Clock/DayNightController.cpp` | 해·달 라이트가 돌 때마다 그림자맵 전체를 다시 그린다. 0.05도에 고도의 사인을 곱한 각도씩 모아 돌린다. 중간 숲 시점의 ShadowDepths 평균이 13:00에 3.3 → 1.9 ms, 18:00에 4.1 → 3.6 ms로 줄었다(RTX 3080, 2350×1226, 시계 배속 1, 2026-12-30). 해가 낮을수록 효과가 작다 |
+| 실내등 Attenuation Radius | 욕실·복도 550, 서재·침실·빈방·현관 600, 거실 700, 아일랜드 450 | `Main` 레벨 `Light_*` | 벽 너머 전등도 범위가 겹치면 그림자 비용이 든다. 여섯 개를 700에서 줄여 GPU가 거실 약 0.65 ms, 서재 약 0.85 ms 줄었다(중간, 13:00, 시계 정지, 같은 PC·화면 크기). 450/550까지 줄이면 0.85~1.2 ms지만 방 안이 어두워진다 |
 | 집 외피 Fallback Target | Relative Error 0 | `SM_House_*` | 자동 단순화 폴백은 창틀·문틀을 비튼다 |
 
 방송 카메라가 가까이 찍는 소품: 불투명 메시는 Nanite를 켜면 높음에서 그대로 Nanite로 그려진다. 마스크 재질이 든 소품만 그 스태틱 메시 컴포넌트의 Force Nanite For Masked를 켠다(높음에서만 적용되니 LOD도 넣는다). 뼈대 메시와 반투명 재질은 Nanite로 그려지지 않는다.
@@ -39,8 +41,8 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 4. 팩 에셋의 설정을 바꾸는 스크립트를 다시 돌리기 전에, 그 스크립트가 지금 기준과 다른 옛 값을 되돌려 넣지 않는지 읽는다
 
 ##새로 들일 때
-- **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상. 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
-- **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. `set_lods`는 `gfx_kit.py`로 옮긴 뒤 아직 실행해 보지 않았다. 처음 쓸 때 결과의 LOD별 삼각형 수를 `audit`으로 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
+- **스태틱 메시**: 불투명이고 가까이서 보면 Nanite 켬. Nanite가 아니면 LOD 3단계 이상(가구는 `set_lods(paths, chain=FURNITURE_CHAIN)`, 천장등·펜던트등은 `CHAINS`). 여럿 놓을 것은 폴리지 타입이나 인스턴스로 배치
+- **식생(잎)**: Nanite 설정은 켠 채(폴백이 LOD0이 된다) 가지가 있으면 Shape Preservation None, LOD 체인을 같은 작업에서 만든다(`gfx_kit.py`의 `set_lods`, 기준은 `CHAINS`. 메시 이름이 `CHAINS`의 말과 맞지 않는 새 수종은 `chain=`을 직접 준다. 결과의 `lod_tris`로 LOD별 삼각형 수를 확인한다). 폴리지 타입에 컬 거리·밀도 조절·WPO 거리(ArtGuide 표)
 - **머티리얼**: 지면·식생은 젖음·눈·구름량을 `MPC_Season`에서 받는다. 마스크·반투명은 꼭 필요한 곳에만. 단계별로 나눌 때는 Quality Switch를 쓰되 낮음 / 중간 / 높음 세 갈래다
 - **텍스처**: 스트리밍 켬, 밉 생성, 잎은 Alpha Coverage 보존. 무압축 HDR 금지. 메인 오브젝트가 아니면 배경 텍스처 그룹에 넣는다(ArtGuide "텍스처 그룹" 표). 느슨한 그룹은 방송 카메라 앵글 안에 실제로 보이는 가까운 것만 쓴다. 카메라와의 거리만 보지 않고 방송 화면(휴대 화면)으로 확인한다. 방송 캡처의 시점은 `BroadcastViewSubsystem`이 스트리밍에 따로 알린다(엔진은 본 화면만 알림)
 - **이펙트·조명·후처리**: 단계별 값을 스케일 설정에 넣고(비·눈의 `Stream.PrecipitationDensity`가 예), 그림자를 드리우는 광원 수는 되도록 늘리지 않는다
@@ -75,6 +77,8 @@ if started:                                     #남의 PIE에서는 재지도 �
 - 콘솔로 한 번 넣은 변수(`r.Nanite 0` 등)는 그 에디터 세션에서 그래픽 단계가 다시 바꾸지 못한다. 단계별 자연 상태를 먼저 재고, 콘솔로 강제한 뒤에는 에디터를 다시 띄운다
 - 텍스처 그룹의 단계별 최대 크기와 스트리밍 풀 크기는 에디터 PIE에도 적용된다. 필요량은 콘솔 `DumpTextureStreamingStats`의 Target/Pool로 본다. 밉 편향(`r.Streaming.MipBias`)과 VRAM 제한은 에디터에서 적용되지 않으므로 패키지 빌드나 `-game` 실행에서 `stat streaming`으로 본다
 - 낮음 단계의 실제 체감은 해상도 배율까지 내린 값이다. 저사양 실기 측정은 아직 없다(이 PC의 수치로 저사양을 단정하지 않는다)
+- `measure`·`profile`은 중앙값이라 몇 프레임에 한 번씩 드는 비용(그림자맵 다시 그리기 등)을 놓친다. 그런 것은 평균과 상위 10%로 비교하고, `clear_day()`가 멈춘 시계를 다시 돌린 상태로 잰다
+- 같은 조건인데 화면 내용과 무관한 패스(`GPU/TemporalSuperResolution`)까지 함께 늘었으면 GPU 상태 차이다. 그 회차의 늘어난 값을 변경 탓으로 보지 않는다. VRAM은 그 에디터에서 앞서 높음 단계를 한 번이라도 켰으면 낮은 단계 값이 높게 남으므로, 에디터를 새로 띄우고 낮음부터 잰 값끼리 비교한다
 - 측정값을 문서에 적을 때는 조건(창 크기, 단계, 시점, 날짜)을 같이 적는다
 - 기후는 게임이 자동으로 바꾼다. 재거나 찍기 전에 `clear_day()`로 고정하고(맑음, 13:00, 시계 정지) 캡처 위쪽 상태 줄의 "(정지)"와 기후를 확인한다. 콘솔 `Stream.PauseClock`은 토글이라 직접 쓰지 않는다(`clear_day`는 시계 서브시스템에 정지를 건다). 그래픽 단계는 콘솔 `sg.*`가 아니라 `write_levels`(게임 설정 경유, F9 패널 버튼과 같은 길)로 바꾼다
 - 폴리지 인스턴스 하나의 비용은 PIE 안에서 그 인스턴스를 뺐다 넣으며 잰다: `k['find_instance'](메시 이름, x, y)` → `await k['instance_cost'](찾은 것, 시점)`. 단계를 고정한 채 PIE 월드의 인스턴스만 번갈아 빼고 넣으며 여러 번 잰다(레벨은 바뀌지 않는다). 단계를 돌려 가며 한 번씩 잰 값은 같은 조건에서도 몇 ms씩 흔들려 한 그루 차이를 가리지 못했다. 배치 후보를 화면으로 고를 때도 같은 방법을 쓴다
@@ -94,6 +98,7 @@ if started:                                     #남의 PIE에서는 재지도 �
 - Nanite 설정(Shape Preservation, Fallback Target)을 바꾸면 폴백과 그 아래 LOD가 전부 다시 만들어지고, 그 메시를 쓰는 폴리지 액터 패키지도 변경 표시된다. 메시와 함께 저장한다(외부 액터 패키지는 `AssetToolset.SaveAsset`이 아니라 `EditorLoadingAndSavingUtils.save_packages`)
 - 메시에서 Nanite를 끄면 LOD0이 원본(나무 13~22만 삼각형)이 된다. 식생을 Nanite에서 빼려고 메시 설정을 끄지 않는다
 - 낮은 단계만 폴백으로 그리던 때의 결함이, 높은 단계까지 폴백으로 바꾸면 모든 단계에 드러난다. 그리는 경로를 바꾸면 그 경로의 메시를 처음 보는 것처럼 확인한다
+- `r.UseClusteredDeferredShading_ToBeRemoved 1`을 PIE에서 켜면 셰이더 파이프라인 생성에 실패해 에디터가 종료된다. 이름에 `ToBeRemoved`가 붙은 변수는 시험하지 않는다. 셰이더 조합이 바뀌는 변수를 시험하기 전에는 미저장 변경을 먼저 저장한다
 - `-RenderOffScreen`(창 없는 에디터)은 PIE 화면 크기가 달라 수치를 창 있는 실행과 비교할 수 없다. 에디터는 창으로 띄운다(사용자 결정)
 - PIE 중에는 에셋 로드·수정이 되지 않는다(`load_asset`이 None). 에셋 수정은 PIE를 끄고 한다
 - `Config/DefaultScalability.ini`는 에디터가 켜질 때만 읽힌다. 시험하느라 콘솔로 넣은 값은 `UnsetCVar <이름> -setby=Console`로 걷어낸다

@@ -22,3 +22,4 @@
 - [손 배치 식생·눕힌 울타리](hand-placed-foliage-review-checks.md) — 밀도 조절로 낮은 단계에서 사라짐, 눕힌 가로대에 남는 충돌 턱
 - [방송 중 표시 검수 점검점](onair-indicator-review-checks.md) — 실내에서 안 보이는 빛 번짐, 조명의 방송 화면 누출, pip는 EXR
 - [텍스처 그룹 검수 점검점](texture-group-review-checks.md) — 분류 누락, git에 안 남는 lod_group, 높음 상한, 낮음의 타일링 뭉갬
+- [LOD·전등 반경·해 회전 검수 점검점](lod-light-radius-review-checks.md) — 각진 천장등, 감쇠 창의 어두워짐, 낮은 해의 그림자 이동

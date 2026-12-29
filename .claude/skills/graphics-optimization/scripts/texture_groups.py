@@ -1,6 +1,7 @@
 #배경 텍스처를 단계별 제한 그룹에 넣음. 크기는 Config/DefaultDeviceProfiles.ini
 #기준은 docs/ArtGuide.md "텍스처 그룹". Nature 텍스처는 git에 없으므로 팩을 다시 들였으면 다시 실행
 #실행: PIE 밖에서 make_camera_trees() → apply(). 레코드 책상과 어항 받침은 채널 장비를 받치는 물건이라 넣지 않음
+#T_Keyboard·T_Mouse는 원본이 작아(57~336KB) 줄일 것이 없어 넣지 않음
 import unreal
 
 N = '/Game/Environment/Nature/Textures/'
@@ -13,7 +14,7 @@ BACK = [N + x for x in ('T_HemlockLeaves_Basecolor', 'T_HemlockLeaves_ORSSA', 'T
                         'T_Rocks_Basecolor', 'T_Rocks_Normal', 'T_Snow_BaseColor', 'T_Snow_Normal', 'T_Moss_Basecolor', 'T_Moss_Normal')]
 BACK += [H + a + '_ORM' for a in ('Floor', 'Deck', 'Wall')] + [H + a + b for a in ('Beam', 'Concrete', 'Roof', 'Siding') for b in ('_BC', '_N', '_ORM')]
 BACK += [Y + 'T_YardPole' + b for b in ('_BC', '_N', '_ORM')]
-BACK += [F + a + b for a in ('Armchair', 'Bed', 'Bookshelf', 'CeilingLight', 'Fridge', 'GardenBench', 'KitchenCounter', 'KitchenIsland', 'PCChair', 'PCTower', 'Shelf', 'Sofa', 'Stool', 'Wardrobe', 'WoodStove', 'Workbench')
+BACK += [F + a + b for a in ('Armchair', 'Bathtub', 'Bed', 'Bookshelf', 'CeilingLight', 'Fridge', 'GardenBench', 'KitchenCounter', 'KitchenIsland', 'Nightstand', 'PCChair', 'PCTower', 'PendantLight', 'Shelf', 'Sofa', 'Stool', 'Toilet', 'Vanity', 'Wardrobe', 'WoodStove', 'Workbench')
          for b in ('_BC', '_N', '_ORM')]
 DATA = [N + x for x in ('T_Ground_ORM', 'T_GroundGrass_ORM', 'T_HemlockBark_ORM', 'T_Rocks_ORM', 'T_Snow_ORM', 'T_VariationVoronoi', 'T_WindNoise')]
 #방송 카메라 앞의 나무 한 그루(폴리지 타입의 인스턴스가 그 나무뿐)는 텍스처와 머티리얼을 따로 가짐. 다른 나무는 원래 텍스처를 쓰므로 함께 풀리지 않음

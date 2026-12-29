@@ -1,0 +1,18 @@
+{
+ "tilt": [
+  -23.2,
+  0.0,
+  -10.2
+ ],
+ "pole_top": -6.6,
+ "pole_base": 2.0,
+ "pole_length": 100.0,
+ "stand_radius": 36.3,
+ "note": "본체·표시등 = 카메라 변환. sign = LIVE 등 가운데(빛 번짐과 조명의 자리, 카메라 기준). 머리 = 카메라 변환으로 옮긴 tilt 자리, 회전은 Yaw만. 기둥 = 바닥+pole_base, Z 배율 = (머리 높이+pole_top-pole_base)/pole_length. 받침 = 머리 바로 아래 바닥, Yaw만. 머리 높이(바닥 기준)는 min_head 이상이어야 받침과 겹치지 않음",
+ "min_head": 14.9,
+ "sign": [
+  -25.07,
+  0.0,
+  22.73
+ ]
+}

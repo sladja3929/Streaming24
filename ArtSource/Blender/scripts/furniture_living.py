@@ -292,26 +292,27 @@ def build_pcdesk():
     return P, None
 
 
-# ------------------------------------------------------------------ AquariumStand 1.60 x 0.45 x 0.75
+# ------------------------------------------------------------------ AquariumStand 1.60 x 0.65 x 0.75
 def build_aquariumstand():
     wood = fm.pbr("P_AqStand_Wood", "wood", (0.16, 0.085, 0.045), color2=(0.115, 0.058, 0.03), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="X")
     woodv = fm.pbr("P_AqStand_WoodV", "wood", (0.17, 0.09, 0.048), color2=(0.12, 0.062, 0.032), scale=1.2, wear=0.3, grime=0.4, edge=0.002, axis="Z")
     met = fm.pbr("P_AqStand_Metal", "metal", (0.5, 0.36, 0.16), rough=0.38, wear=0.3, grime=0.4, edge=0.001)
-    P = [box("plinth", (-0.78, -0.15, 0.0), (0.78, 0.215, 0.08), woodv, 0.003, 3),
-         box("carcass", (-0.8, -0.18, 0.08), (0.8, 0.225, 0.71), woodv, 0.003, 3),
-         box("apron", (-0.8, -0.205, 0.692), (0.8, -0.18, 0.71), wood, 0.003, 3),
-         box("top", (-0.8, -0.225, 0.71), (0.8, 0.225, 0.75), wood, 0.005, 3)]
+    d2 = 0.325                                           #깊이의 절반. 폭 150 cm 수조의 실물 깊이(60 cm)를 받침 안에 얹음
+    P = [box("plinth", (-0.78, 0.075 - d2, 0.0), (0.78, d2 - 0.01, 0.08), woodv, 0.003, 3),
+         box("carcass", (-0.8, 0.045 - d2, 0.08), (0.8, d2, 0.71), woodv, 0.003, 3),
+         box("apron", (-0.8, 0.02 - d2, 0.692), (0.8, 0.045 - d2, 0.71), wood, 0.003, 3),
+         box("top", (-0.8, -d2, 0.71), (0.8, d2, 0.75), wood, 0.005, 3)]
     n, span = 4, 1.58
     w = span / n
 
     for i in range(n):
         cx = -span / 2 + w * (i + 0.5)
-        M = T((cx, -0.2, 0.1))
+        M = T((cx, 0.025 - d2, 0.1))
         d = panel(f"door{i}", w - 0.004, 0.588, 0.02, 0.055, 0.006, woodv, bev=0.002)
         d.data.transform(M)
         P.append(d)
         side = 1 if i % 2 == 0 else -1                   #짝을 이룬 문의 맞닿는 쪽
-        P.append(cyl(f"knob{i}", 0.015, 0.011, 0.024, (cx + side * (w / 2 - 0.045), -0.212, 0.56), met,
+        P.append(cyl(f"knob{i}", 0.015, 0.011, 0.024, (cx + side * (w / 2 - 0.045), 0.013 - d2, 0.56), met,
                      axis="Y", segs=24))
     return P, None
 

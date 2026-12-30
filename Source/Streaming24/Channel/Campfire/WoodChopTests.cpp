@@ -145,4 +145,36 @@ bool FCampfireFreePackTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCampfireLogSlotTest, "Streaming24.Campfire.LogSlot", WoodChopTestFlags)
+
+bool FCampfireLogSlotTest::RunTest(const FString& Parameters)
+{
+	//아래 자리 0은 오래 남고, 위쪽 자리 1·2는 먼저 타서 사라짐
+	TArray<FCampfireLogSlot> Slots;
+	Slots.SetNum(3);
+	Slots[0].BurnStart = 0.6f;
+	Slots[0].BurnEnd = 0.f;
+	Slots[1].BurnStart = 0.9f;
+	Slots[1].BurnEnd = 0.5f;
+	Slots[1].Transform.SetLocation(FVector(0., 0., 10.));
+	Slots[2].BurnStart = 1.f;
+	Slots[2].BurnEnd = 0.6f;
+	Slots[2].Transform.SetLocation(FVector(0., 0., 15.));
+
+	TestEqual(TEXT("다 타서 빈 자리를 먼저 채움"), ACampfireStation::FindLogSlot(Slots, 0.3f, 0.65f, {}), 1);
+	TestEqual(TEXT("옮기는 중인 장작의 자리는 피함"), ACampfireStation::FindLogSlot(Slots, 0.3f, 0.65f, { 1 }), 2);
+	TestEqual(TEXT("빈 자리가 없으면 가장 많이 되살아나는 자리"), ACampfireStation::FindLogSlot(Slots, 0.7f, 1.f, {}), 2);
+	TestEqual(TEXT("되살아날 자리가 없으면 위쪽 자리"), ACampfireStation::FindLogSlot(Slots, 1.f, 1.f, {}), 2);
+	TestEqual(TEXT("남은 자리가 없으면 없음"), ACampfireStation::FindLogSlot(Slots, 0.3f, 0.65f, { 0, 1, 2 }), static_cast<int32>(INDEX_NONE));
+
+	//장작 둘을 연달아 넣음: 앞의 것(0.3→0.65)은 자리 1, 뒤의 것(0.65→1)은 자리 2
+	const TArray<int32> FirstOnly = { 1 };
+	const TArray<int32> SecondOnly = { 2 };
+	const TArray<int32> FirstAndEmpty = { 1, 2 };
+	TestTrue(TEXT("놓인 자리와 함께 다시 보이는 빈 자리에 수종을 입힘"), ACampfireStation::FindSpeciesSlots(Slots, 0.3f, 0.65f, 1, {}) == FirstAndEmpty);
+	TestTrue(TEXT("뒤의 장작이 옮겨지는 중이거나 먼저 놓였으면 그 자리는 그대로"), ACampfireStation::FindSpeciesSlots(Slots, 0.3f, 0.65f, 1, { 2 }) == FirstOnly);
+	TestTrue(TEXT("뒤의 장작이 놓여도 타다 남은 장작과 앞의 장작은 그대로"), ACampfireStation::FindSpeciesSlots(Slots, 0.65f, 1.f, 2, {}) == SecondOnly);
+	return true;
+}
+
 #endif

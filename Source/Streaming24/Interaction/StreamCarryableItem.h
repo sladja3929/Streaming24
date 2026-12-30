@@ -30,8 +30,16 @@ public:
 	//손에서 놓고 To(월드)로 옮겨 간 뒤 스스로 제거됨. bWait면 도착해도 남아 있고 놓게 한 쪽이 제거
 	void LeaveHand(const FTransform& To, bool bWait = false);
 
+	//손에서 놓고 To(월드) 위로 옮긴 뒤 내려놓고 스스로 제거됨. 크기도 To의 배율에 맞춰 감
+	//먼 곳일수록 오래 걸려, 던지지 않고 손으로 옮기는 빠르기를 유지
+	void PutDown(const FTransform& To);
+
 	//옮겨 가는 동안 놓을 자리를 바꿈 (월드, 스케일 포함)
-	void SetLeaveTarget(const FTransform& To) { MoveTo = To; }
+	void SetLeaveTarget(const FTransform& To)
+	{
+		MoveTo = To;
+		ScaleTo = To.GetScale3D();
+	}
 
 	//손을 떠나 놓을 자리로 가는 중인지 여부. 든 물건이나 꺼내 둔 재료로 세지 않음
 	bool IsLeaving() const { return bLeaving; }
@@ -80,6 +88,14 @@ protected:
 	//손으로 옮겨 오거나 놓을 자리로 가는 데 걸리는 시간
 	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "0.05", Units = "s"))
 	float CarryTime = 0.3f;
+
+	//내려놓을 때 손에서 자리까지 옮기는 평균 빠르기
+	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "10", Units = "cm/s"))
+	float PutDownSpeed = 110.f;
+
+	//내려놓을 자리 위로 먼저 옮겨 가는 높이
+	UPROPERTY(EditDefaultsOnly, Category = "Carry", meta = (ClampMin = "0", Units = "cm"))
+	float PutDownLift = 22.f;
 #pragma endregion
 
 #pragma region "Protected Functions"
@@ -106,7 +122,17 @@ private:
 	//옮기는 진행 (0~1)
 	float MoveAlpha = 1.f;
 
+	//이번에 놓을 자리로 가는 데 걸리는 시간
+	float LeaveTime = 0.f;
+
+	//내려놓을 때의 처음 배율과 마지막 배율
+	FVector ScaleFrom = FVector::OneVector;
+
+	FVector ScaleTo = FVector::OneVector;
+
 	bool bLeaving = false;
+
+	bool bPuttingDown = false;
 
 	bool bWaitAtTarget = false;
 #pragma endregion
@@ -118,5 +144,8 @@ private:
 
 	//옮기는 진행에 맞는 자리
 	FTransform BlendMove(const FTransform& To) const;
+
+	//놓을 자리 위로 옮긴 뒤 아래로 내리는 자리
+	FTransform BlendPutDown() const;
 #pragma endregion
 };

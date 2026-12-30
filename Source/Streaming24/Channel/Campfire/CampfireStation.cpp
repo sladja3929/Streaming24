@@ -201,10 +201,13 @@ void ACampfireStation::BeginPlay()
 		Log->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 		Log->SetupAttachment(FireRoot);
 		Log->SetRelativeTransform(Slot.Transform);
-		SetBurnOriginData(Log, Slot);
+		SetBurnOriginData(Log, Slot.Transform);
 		Log->RegisterComponent();
 		LogMeshes.Add(Log);
+		LogPoses.Emplace(Slot.Transform.GetRotation(), Slot.Transform.GetLocation());
 	}
+
+	FreshLogs.Init(0.f, LogSlots.Num());
 
 	ShownBurns.Init(-1.f, LogSlots.Num());
 
@@ -238,8 +241,32 @@ void ACampfireStation::Tick(float DeltaSeconds)
 
 	const float FuelOverride = CVarCampfireFuelOverride.GetValueOnGameThread();
 	const float Gauge = State->Gauges.IsValidIndex(FuelGaugeIndex) ? State->Gauges[FuelGaugeIndex] : 0.f;
-	const float Fuel = FMath::Clamp(FuelOverride >= 0.f ? FuelOverride : Gauge, 0.f, 1.f);
+	float Fuel = FMath::Clamp(FuelOverride >= 0.f ? FuelOverride : Gauge, 0.f, 1.f);
 	LastGauge = Gauge;
+
+	//닿기 전에 제거된 장작은 바로 반영
+	for (int32 Index = LogsOnWay.Num() - 1; Index >= 0; --Index)
+	{
+		if (!LogsOnWay[Index].Item.IsValid())
+		{
+			ApplyLog(Index);
+		}
+	}
+
+	//옮기는 중인 장작은 놓일 때까지 불에 반영하지 않음
+	if (FuelOverride < 0.f)
+	{
+		for (const FCampfireLogOnWay& Log : LogsOnWay)
+		{
+			Fuel = FMath::Min(Fuel, Log.OldFuel);
+		}
+	}
+
+	for (float& Fresh : FreshLogs)
+	{
+		Fresh = FMath::Max(Fresh - DeltaSeconds / LogCatchTime, 0.f);
+	}
+
 	GiveFreePack(*State);
 
 	//처음에는 지금 상태에서 바로 시작하고, 그 뒤로는 따라가며 바뀜
@@ -271,46 +298,198 @@ void ACampfireStation::Tick(float DeltaSeconds)
 	UpdateEffects(Flame);
 }
 
-void ACampfireStation::OnMaterialUsed(const UChannelMaterialDefinition& Material)
+void ACampfireStation::PutInPlace(AChannelMaterialItem& Item)
 {
-	const UFirewoodDefinition* Wood = Cast<UFirewoodDefinition>(&Material);
-	SmokeScale = Wood ? Wood->SmokeScale : 1.f;
-	SparkScale = Wood ? Wood->SparkScale : 1.f;
-
 	const FChannelState* State = GetChannelState();
+	const float Gauge = State && State->Gauges.IsValidIndex(FuelGaugeIndex) ? State->Gauges[FuelGaugeIndex] : 0.f;
 
-	if (!State || !State->Gauges.IsValidIndex(FuelGaugeIndex) || LastGauge < 0.f)
+	FCampfireLogOnWay Log;
+	Log.Item = &Item;
+	Log.Material = Item.GetMaterial();
+	//화면용 연료량은 늦게 따라오므로 실제 게이지끼리 비교
+	Log.OldFuel = LastGauge < 0.f ? Gauge : LastGauge;
+	Log.NewFuel = Gauge;
+	LastGauge = Gauge;
+
+	const TConstArrayView<FCampfireLogSlot> Slots = MakeArrayView(LogSlots.GetData(), FMath::Min(LogSlots.Num(), LogPoses.Num()));
+	Log.SlotIndex = FindLogSlot(Slots, Log.OldFuel, Log.NewFuel, FindTakenSlots(true));
+
+	//갓 놓은 자리를 빼고는 되살아날 자리가 없으면, 위쪽 장작을 뚫고 내려가지 않게 그 자리들도 후보에 넣음
+	if (Log.SlotIndex == INDEX_NONE || GetBurn(Slots[Log.SlotIndex], Log.OldFuel) <= GetBurn(Slots[Log.SlotIndex], Log.NewFuel))
 	{
-		return;
+		Log.SlotIndex = FindLogSlot(Slots, Log.OldFuel, Log.NewFuel, FindTakenSlots(false));
 	}
 
-	//이번 보충으로 덜 탄 상태로 돌아가는 자리는 새로 넣은 장작이므로 그 수종으로 바꿈
-	//화면용 연료량은 늦게 따라오므로 실제 게이지끼리 비교
-	const float OldFuel = LastGauge;
-	const float NewFuel = State->Gauges[FuelGaugeIndex];
-	LastGauge = NewFuel;
+	if (Log.SlotIndex != INDEX_NONE)
+	{
+		Log.Pose = GetPlacedPose(Item, Log.SlotIndex);
+	}
+
+	LogsOnWay.Add(Log);
+
+	//연기와 불티는 장작이 불에 닿을 때 치솟음
+	Item.OnArrived.BindUObject(this, &ACampfireStation::LandLog, TWeakObjectPtr<AChannelMaterialItem>(&Item));
+	Item.PutDown(GetPutDownTarget(Item, Log));
+}
+
+int32 ACampfireStation::FindLogSlot(TConstArrayView<FCampfireLogSlot> Slots, float OldFuel, float NewFuel, TConstArrayView<int32> Busy)
+{
+	int32 Best = INDEX_NONE;
+	float BestScore = 0.f;
+
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
+	{
+		if (Busy.Contains(Index))
+		{
+			continue;
+		}
+
+		const float OldBurn = GetBurn(Slots[Index], OldFuel);
+		const float NewBurn = GetBurn(Slots[Index], NewFuel);
+		const bool bEmpty = OldBurn >= 1.f && NewBurn < 1.f;
+		const float Score = OldBurn - NewBurn + (bEmpty ? 1.f : 0.f);
+
+		//차이가 없으면 손이 닿기 쉬운 위쪽 자리
+		const bool bHigher = Best != INDEX_NONE && FMath::IsNearlyEqual(Score, BestScore) && Slots[Index].Transform.GetLocation().Z > Slots[Best].Transform.GetLocation().Z;
+
+		if (Best == INDEX_NONE || bHigher || (Score > BestScore && !FMath::IsNearlyEqual(Score, BestScore)))
+		{
+			Best = Index;
+			BestScore = Score;
+		}
+	}
+
+	return Best;
+}
+
+TArray<int32> ACampfireStation::FindSpeciesSlots(TConstArrayView<FCampfireLogSlot> Slots, float OldFuel, float NewFuel, int32 PlacedSlot, TConstArrayView<int32> Kept)
+{
+	TArray<int32> Result;
+
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
+	{
+		const bool bRefilled = GetBurn(Slots[Index], OldFuel) >= 1.f && GetBurn(Slots[Index], NewFuel) < 1.f;
+
+		if (Index == PlacedSlot || (bRefilled && !Kept.Contains(Index)))
+		{
+			Result.Add(Index);
+		}
+	}
+
+	return Result;
+}
+
+TArray<int32> ACampfireStation::FindTakenSlots(bool bWithFresh) const
+{
+	TArray<int32> Taken;
+
+	for (const FCampfireLogOnWay& Log : LogsOnWay)
+	{
+		Taken.Add(Log.SlotIndex);
+	}
+
+	if (!bWithFresh)
+	{
+		return Taken;
+	}
+
+	for (int32 Index = 0; Index < FreshLogs.Num(); ++Index)
+	{
+		if (FreshLogs[Index] > 0.f)
+		{
+			Taken.AddUnique(Index);
+		}
+	}
+
+	return Taken;
+}
+
+FTransform ACampfireStation::GetPlacedPose(const AChannelMaterialItem& Item, int32 SlotIndex) const
+{
+	const FTransform& Pose = LogPoses[SlotIndex];
+	const UStaticMesh* Mesh = LogSlots[SlotIndex].Mesh;
+
+	//장작의 길이 방향은 X. 든 방향과 반대쪽을 보면 가운데를 축으로 앞뒤를 바꿔 크게 도는 것을 막음
+	if (!Mesh || ((Pose * FireRoot->GetComponentTransform()).GetRotation().GetAxisX() | Item.GetActorForwardVector()) >= 0.)
+	{
+		return Pose;
+	}
+
+	const FQuat Flip(FVector::UpVector, UE_DOUBLE_PI);
+	const FVector Center = Mesh->GetBoundingBox().GetCenter();
+	return FTransform(Flip, Center - Flip.RotateVector(Center)) * Pose;
+}
+
+FTransform ACampfireStation::GetPutDownTarget(const AChannelMaterialItem& Item, const FCampfireLogOnWay& Log) const
+{
+	const UStaticMesh* Mesh = LogSlots.IsValidIndex(Log.SlotIndex) ? LogSlots[Log.SlotIndex].Mesh.Get() : nullptr;
+
+	if (!Mesh)
+	{
+		//불꽃에 가려 사라지는 순간이 보이지 않는 높이
+		return FTransform(Item.GetActorQuat(), FireRoot->GetComponentLocation() + FVector(0., 0., 12.), Item.GetActorScale3D());
+	}
+
+	const FTransform ToWorld = Log.Pose * FireRoot->GetComponentTransform();
+	const FBox SlotBox = Mesh->GetBoundingBox();
+	const FBox ItemBox = Item.GetScaledLocalBounds();
+	const FVector ItemScale = Item.GetActorScale3D();
+	const FVector Scale = SlotBox.GetSize() * ToWorld.GetScale3D() / (ItemBox.GetSize() / ItemScale).ComponentMax(FVector::OneVector);
+	const FVector ItemCenter = ItemBox.GetCenter() / ItemScale * Scale;
+	const FQuat Rotation = ToWorld.GetRotation();
+	return FTransform(Rotation, ToWorld.TransformPosition(SlotBox.GetCenter()) - Rotation.RotateVector(ItemCenter), Scale);
+}
+
+void ACampfireStation::LandLog(TWeakObjectPtr<AChannelMaterialItem> Item)
+{
+	const int32 Index = LogsOnWay.IndexOfByPredicate([&Item](const FCampfireLogOnWay& Log) { return Log.Item == Item; });
+
+	if (Index != INDEX_NONE)
+	{
+		ApplyLog(Index);
+		//물체가 사라지는 프레임에 바로 그 자리의 장작이 보여야 끊기지 않음
+		UpdateLogs(false);
+	}
+}
+
+void ACampfireStation::ApplyLog(int32 Index)
+{
+	const FCampfireLogOnWay Placed = LogsOnWay[Index];
+	LogsOnWay.RemoveAt(Index);
+	RefillBurst = 1.f;
+
+	const UFirewoodDefinition* Wood = Cast<UFirewoodDefinition>(Placed.Material.Get());
+
+	//연기와 불티는 가장 나중에 넣은 장작을 따름
+	if (!Placed.bNewerPlaced)
+	{
+		SmokeScale = Wood ? Wood->SmokeScale : 1.f;
+		SparkScale = Wood ? Wood->SparkScale : 1.f;
+	}
+
+	//LogsOnWay는 넣은 순서이므로 앞에 남은 것이 먼저 넣은 장작
+	for (int32 Earlier = 0; Earlier < Index; ++Earlier)
+	{
+		LogsOnWay[Earlier].bNewerPlaced = true;
+	}
 
 	//수종 재질이 없으면 메시의 기본 재질로 되돌림
 	UMaterialInterface* SpeciesMaterial = Wood ? Wood->LogMaterial.Get() : nullptr;
 	const int32 Count = FMath::Min(LogMeshes.Num(), LogSlots.Num());
 
-	for (int32 Index = 0; Index < Count; ++Index)
+	for (const int32 Slot : FindSpeciesSlots(MakeArrayView(LogSlots.GetData(), Count), Placed.OldFuel, Placed.NewFuel, Placed.SlotIndex, FindTakenSlots(true)))
 	{
-		if (GetBurn(LogSlots[Index], NewFuel) < GetBurn(LogSlots[Index], OldFuel))
-		{
-			LogMeshes[Index]->SetMaterial(0, SpeciesMaterial);
-		}
+		LogMeshes[Slot]->SetMaterial(0, SpeciesMaterial);
 	}
-}
 
-void ACampfireStation::PutInPlace(AChannelMaterialItem& Item)
-{
-	//연기와 불티는 장작이 불에 닿을 때 치솟음
-	Item.OnArrived.BindWeakLambda(this, [this]() { RefillBurst = 1.f; });
-
-	//불꽃에 가려 사라지는 순간이 보이지 않는 높이
-	const FVector Fire = FireRoot->GetComponentLocation() + FVector(0., 0., 12.);
-	Item.LeaveHand(FTransform(Item.GetActorQuat(), Fire));
+	if (LogMeshes.IsValidIndex(Placed.SlotIndex))
+	{
+		FreshLogs[Placed.SlotIndex] = 1.f;
+		LogPoses[Placed.SlotIndex] = Placed.Pose;
+		SetBurnOriginData(LogMeshes[Placed.SlotIndex], Placed.Pose);
+		//타는 정도가 그대로여도 새로 놓인 모습을 반영
+		ShownBurns[Placed.SlotIndex] = -1.f;
+	}
 }
 
 void ACampfireStation::OnProgressLoaded()
@@ -321,11 +500,20 @@ void ACampfireStation::OnProgressLoaded()
 	RefillBurst = 0.f;
 	ShownFuel = -1.f;
 	LastGauge = -1.f;
+	LogsOnWay.Reset();
+	FreshLogs.Init(0.f, FreshLogs.Num());
 	ChoppingBlock->Clear();
 
-	for (UStaticMeshComponent* Log : LogMeshes)
+	for (int32 Index = 0; Index < LogMeshes.Num(); ++Index)
 	{
-		Log->SetMaterial(0, nullptr);
+		LogMeshes[Index]->SetMaterial(0, nullptr);
+
+		//뒤집어 놓았던 장작도 원래 방향으로
+		if (LogSlots.IsValidIndex(Index) && LogPoses.IsValidIndex(Index))
+		{
+			LogPoses[Index] = FTransform(LogSlots[Index].Transform.GetRotation(), LogSlots[Index].Transform.GetLocation());
+			SetBurnOriginData(LogMeshes[Index], LogPoses[Index]);
+		}
 	}
 }
 
@@ -461,21 +649,23 @@ void ACampfireStation::ApplyStage(int32 NewIndex)
 	DEBUG_LOG(TEXT("화로 단계 %d 적용"), NewIndex + 1);
 }
 
-float ACampfireStation::GetBurn(const FCampfireLogSlot& Slot, float Fuel) const
+float ACampfireStation::GetBurn(const FCampfireLogSlot& Slot, float Fuel)
 {
 	return FMath::Clamp((Slot.BurnStart - Fuel) / FMath::Max(Slot.BurnStart - Slot.BurnEnd, 0.01f), 0.f, 1.f);
 }
 
-void ACampfireStation::SetBurnOriginData(UStaticMeshComponent* Log, const FCampfireLogSlot& Slot) const
+void ACampfireStation::SetBurnOriginData(UStaticMeshComponent* Log, const FTransform& Pose) const
 {
-	if (!Slot.Mesh)
+	const UStaticMesh* Mesh = Log->GetStaticMesh();
+
+	if (!Mesh)
 	{
 		return;
 	}
 
 	//재질은 메시 로컬 좌표로 거리를 재므로 타면서 줄어드는 배율과 무관하게 무늬가 고정됨
-	const FVector Origin = Slot.Transform.InverseTransformPositionNoScale(BurnOrigin);
-	const FBox Box = Slot.Mesh->GetBoundingBox();
+	const FVector Origin = Pose.InverseTransformPositionNoScale(BurnOrigin);
+	const FBox Box = Mesh->GetBoundingBox();
 	const double Nearest = FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Origin));
 	double FarthestSquared = 0.;
 
@@ -507,7 +697,7 @@ void ACampfireStation::UpdateLogs(bool bForce)
 	{
 		UStaticMeshComponent* Log = LogMeshes[Index];
 		const FCampfireLogSlot& Slot = LogSlots[Index];
-		const float Burn = GetBurn(Slot, ShownFuel);
+		const float Burn = GetBurn(Slot, ShownFuel) * (1.f - FreshLogs[Index]);
 
 		if (bHeatChanged)
 		{
@@ -529,7 +719,7 @@ void ACampfireStation::UpdateLogs(bool bForce)
 		//숯이 된 뒤부터 가늘어지며 숯불 쪽으로 내려앉음. 장작의 길이 방향은 X
 		const float Shrink = FMath::SmoothStep(0.45f, 1.f, Burn);
 		const float Thickness = FMath::Lerp(1.f, BurntThickness, Shrink);
-		FTransform Transform = Slot.Transform;
+		FTransform Transform = LogPoses[Index];
 		Transform.SetScale3D(FVector(FMath::Lerp(1.f, BurntLength, Shrink), Thickness, Thickness));
 		Transform.AddToTranslation(FVector(0.f, 0.f, -BurntSink * Shrink));
 		Log->SetRelativeTransform(Transform);

@@ -7,6 +7,7 @@
 #include "Data/ChannelDefinition.h"
 #include "CampfireStation.generated.h"
 
+class AChannelMaterialItem;
 class UAudioComponent;
 class UChoppingBlockComponent;
 class UFirewoodBlockDefinition;
@@ -67,6 +68,28 @@ struct FCampfireLogSlot
 	float BurnEnd = 0.5f;
 };
 
+//손에서 불로 옮기는 중인 장작 하나. 게이지에는 이미 들어갔고, 화면에는 자리에 놓인 뒤 반영
+struct FCampfireLogOnWay
+{
+	TWeakObjectPtr<AChannelMaterialItem> Item;
+
+	TWeakObjectPtr<const UChannelMaterialDefinition> Material;
+
+	//놓일 LogSlots 자리. 자리가 없으면 INDEX_NONE
+	int32 SlotIndex = INDEX_NONE;
+
+	//자리에 놓일 모습 (FireRoot 기준)
+	FTransform Pose;
+
+	//이 장작을 넣기 전과 넣은 뒤의 게이지
+	float OldFuel = 0.f;
+
+	float NewFuel = 0.f;
+
+	//나중에 넣은 장작이 먼저 놓였는지 여부
+	bool bNewerPlaced = false;
+};
+
 //모닥불 채널. 연료 게이지 하나에서 장작·숯불·불·연기·불빛을 모두 계산하므로 저장할 상태가 따로 없음
 //보충하면 게이지가 올라 탄 장작이 새 장작으로 돌아옴. 화로 단계는 상점 구매 기록으로 정함
 UCLASS()
@@ -94,6 +117,14 @@ public:
 
 	//불이 꺼졌는데 땔 것도, PackPrice짜리 묶음을 살 돈도 없어 더 진행할 수 없는 상태인지 여부
 	static bool NeedsFreePack(const UChannelDefinition& Channel, const FChannelState& State, int32 FuelGauge, double Money, double PackPrice);
+
+	//게이지가 OldFuel에서 NewFuel로 오를 때 새 장작을 놓을 자리. 다 타서 빈 자리를 먼저 고르고, 없으면 가장 많이 되살아나는 자리
+	//Busy에 있는 자리는 제외하며, 남은 자리가 없으면 INDEX_NONE
+	static int32 FindLogSlot(TConstArrayView<FCampfireLogSlot> Slots, float OldFuel, float NewFuel, TConstArrayView<int32> Busy);
+
+	//PlacedSlot에 놓인 장작의 수종을 입힐 자리. 놓인 자리와, 다 타서 비었다가 함께 다시 보이는 자리
+	//Kept에 있는 자리는 다른 장작의 것이므로 제외
+	static TArray<int32> FindSpeciesSlots(TConstArrayView<FCampfireLogSlot> Slots, float OldFuel, float NewFuel, int32 PlacedSlot, TConstArrayView<int32> Kept);
 #pragma endregion
 
 protected:
@@ -197,6 +228,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Light", meta = (ClampMin = "0"))
 	float FlickerSpeed = 5.f;
 
+	//새로 놓은 장작이 불에 닿아 둘레의 타는 정도까지 타 들어가는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
+	float LogCatchTime = 10.f;
+
 	//보충 직후 불똥과 연기가 잠깐 늘어나는 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
 	float RefillBurstTime = 6.f;
@@ -204,7 +239,6 @@ protected:
 
 #pragma region "Protected Functions"
 	virtual void BeginPlay() override;
-	virtual void OnMaterialUsed(const UChannelMaterialDefinition& Material) override;
 	virtual void PutInPlace(AChannelMaterialItem& Item) override;
 	virtual void OnProgressLoaded() override;
 #pragma endregion
@@ -217,6 +251,14 @@ private:
 	//LogSlots와 같은 순서
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> LogMeshes;
+
+	//자리마다 장작이 놓인 모습 (FireRoot 기준). 새로 놓을 때 든 방향에 가깝게 앞뒤가 바뀔 수 있음
+	TArray<FTransform> LogPoses;
+
+	//자리마다 새로 놓은 직후 1에서 0으로 줄어드는 값. 클수록 덜 탄 모습
+	TArray<float> FreshLogs;
+
+	TArray<FCampfireLogOnWay> LogsOnWay;
 
 	//자리마다 마지막으로 반영한 타는 정도. 변화가 있을 때만 트랜스폼 갱신
 	TArray<float> ShownBurns;
@@ -259,10 +301,25 @@ private:
 
 	void ApplyStage(int32 NewIndex);
 
-	float GetBurn(const FCampfireLogSlot& Slot, float Fuel) const;
+	static float GetBurn(const FCampfireLogSlot& Slot, float Fuel);
 
-	//장작 재질에 불이 붙는 점과 거리 범위 전달. 자리마다 한 번만 정함
-	void SetBurnOriginData(UStaticMeshComponent* Log, const FCampfireLogSlot& Slot) const;
+	//장작 재질에 불이 붙는 점과 거리 범위 전달. 놓인 모습이 바뀔 때마다 다시 정함
+	void SetBurnOriginData(UStaticMeshComponent* Log, const FTransform& Pose) const;
+
+	//그 자리에 놓일 모습(FireRoot 기준). 앞뒤 중 장작의 길이 방향이 든 방향에 가까운 쪽
+	FTransform GetPlacedPose(const AChannelMaterialItem& Item, int32 SlotIndex) const;
+
+	//든 물체가 갈 자리(월드). 놓인 뒤 이어서 보일 장작과 크기·위치가 같아지는 배율 포함
+	FTransform GetPutDownTarget(const AChannelMaterialItem& Item, const FCampfireLogOnWay& Log) const;
+
+	//옮기던 장작이 자리에 닿음. 이어서 그 자리의 장작이 보임
+	void LandLog(TWeakObjectPtr<AChannelMaterialItem> Item);
+
+	//옮기는 중인 장작의 자리. bWithFresh면 갓 놓은 장작의 자리도 포함
+	TArray<int32> FindTakenSlots(bool bWithFresh) const;
+
+	//LogsOnWay의 장작 하나를 화면에 반영하고 목록에서 제거
+	void ApplyLog(int32 Index);
 
 	//bForce면 변화가 없어도 모든 자리를 다시 반영
 	void UpdateLogs(bool bForce);

@@ -5,6 +5,17 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 
+namespace
+{
+	//내려놓기에서 자리 위까지 옮기는 구간의 끝과 아래로 내리기 시작하는 때 (전체 시간 대비). 겹치는 동안 멈추지 않고 이어짐
+	constexpr float PutDownCarryEnd = 0.72f;
+	constexpr float PutDownLowerStart = 0.5f;
+
+	//거리와 관계없이 지키는 내려놓기 시간의 범위 (초)
+	constexpr float MinPutDownTime = 0.8f;
+	constexpr float MaxPutDownTime = 1.5f;
+}
+
 AStreamCarryableItem::AStreamCarryableItem()
 {
 	//손에 든 뒤에만 틱을 켬
@@ -57,10 +68,25 @@ void AStreamCarryableItem::LeaveHand(const FTransform& To, bool bWait)
 	MoveFrom = Grip.GetRelativeTransform(Held) * FTransform(GetActorQuat(), GetActorLocation());
 	MoveTo = FTransform(To.GetRotation(), To.GetLocation());
 	MoveAlpha = 0.f;
+	LeaveTime = CarryTime;
 	bLeaving = true;
 	bWaitAtTarget = bWait;
 	SetActorTickEnabled(true);
 	OnLeftHand.ExecuteIfBound();
+}
+
+void AStreamCarryableItem::PutDown(const FTransform& To)
+{
+	if (bLeaving)
+	{
+		return;
+	}
+
+	LeaveHand(To);
+	bPuttingDown = true;
+	ScaleFrom = GetActorScale3D();
+	ScaleTo = To.GetScale3D();
+	LeaveTime = FMath::Clamp(static_cast<float>(FVector::Dist(MoveFrom.GetLocation(), MoveTo.GetLocation())) / PutDownSpeed, MinPutDownTime, MaxPutDownTime);
 }
 
 void AStreamCarryableItem::PlaceInHand()
@@ -74,9 +100,14 @@ void AStreamCarryableItem::PlaceInHand()
 
 void AStreamCarryableItem::UpdateLeave(float DeltaSeconds)
 {
-	MoveAlpha = FMath::Min(MoveAlpha + DeltaSeconds / CarryTime, 1.f);
-	const FTransform Pose = MeshFromGrip * BlendMove(MoveTo);
+	MoveAlpha = FMath::Min(MoveAlpha + DeltaSeconds / LeaveTime, 1.f);
+	const FTransform Pose = MeshFromGrip * (bPuttingDown ? BlendPutDown() : BlendMove(MoveTo));
 	SetActorLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
+
+	if (bPuttingDown)
+	{
+		SetActorScale3D(FMath::Lerp(ScaleFrom, ScaleTo, FMath::SmoothStep(0.f, 1.f, MoveAlpha)));
+	}
 
 	if (MoveAlpha >= 1.f && !bWaitAtTarget)
 	{
@@ -90,6 +121,15 @@ FTransform AStreamCarryableItem::BlendMove(const FTransform& To) const
 	FTransform Pose;
 	Pose.Blend(MoveFrom, To, FMath::SmoothStep(0.f, 1.f, MoveAlpha));
 	return Pose;
+}
+
+FTransform AStreamCarryableItem::BlendPutDown() const
+{
+	const FVector Lift(0., 0., PutDownLift);
+	const float Carry = FMath::SmoothStep(0.f, PutDownCarryEnd, MoveAlpha);
+	const float Lower = FMath::SmoothStep(PutDownLowerStart, 1.f, MoveAlpha);
+	const FVector Location = FMath::Lerp(MoveFrom.GetLocation(), MoveTo.GetLocation() + Lift, Carry) - Lift * Lower;
+	return FTransform(FQuat::Slerp(MoveFrom.GetRotation(), MoveTo.GetRotation(), Carry), Location);
 }
 
 FTransform AStreamCarryableItem::GetHeldPose() const

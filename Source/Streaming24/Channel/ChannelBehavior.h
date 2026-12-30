@@ -34,6 +34,9 @@ struct FChannelContext
 
 	float RealSecondsPerGameHour = 60.f;
 
+	//지금 내리는 비의 세기 (0~1). 비가 시작하고 그칠 때는 서서히 바뀜
+	float RainStrength = 0.f;
+
 	bool IsAsleep() const { return SleepStartMinutes != INDEX_NONE; }
 };
 

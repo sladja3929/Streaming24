@@ -175,6 +175,7 @@ namespace
 		//없으면 nullptr
 		ARecordStation* FindRecordStation(FName ChannelId) const;
 		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
+		ACampfireStation* FindCampfireStation(FName ChannelId) const;
 		void ToggleDecor(const UDecorShopItem* Decor) const;
 		void SetQuality(int32 Level) const;
 
@@ -465,7 +466,6 @@ namespace
 			AddRow(Rows, INVTEXT("꾸미기"), DecorButtons);
 		}
 
-		//아래 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
 		if (Station.IsA<ACampfireStation>())
 		{
 			const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
@@ -477,6 +477,33 @@ namespace
 				++PitStage;
 			}
 
+			//저장되는 불 상태를 바꿈. 비 세기는 일반 탭의 비·눈으로 강제
+			const TSharedRef<SWrapBox> FireButtons = MakeButtonBox();
+			AddButton(FireButtons, INVTEXT("붙이기·끄기 (비 무시)"), [this, ChannelId]()
+			{
+				if (ACampfireStation* Campfire = FindCampfireStation(ChannelId))
+				{
+					Campfire->DebugToggleFire();
+				}
+			});
+
+			const TSharedRef<SWrapBox> DampButtons = MakeButtonBox();
+
+			for (const int32 Percent : { 0, 50, 95 })
+			{
+				AddButton(DampButtons, FText::FromString(FString::Printf(TEXT("%d%%"), Percent)), [this, ChannelId, Percent]()
+				{
+					if (ACampfireStation* Campfire = FindCampfireStation(ChannelId))
+					{
+						Campfire->DebugSetDampness(Percent / 100.f);
+					}
+				});
+			}
+
+			AddRow(Rows, INVTEXT("불"), FireButtons);
+			AddRow(Rows, INVTEXT("비에 젖음"), DampButtons);
+
+			//아래 두 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
 			AddRow(Rows, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
 			AddRow(Rows, INVTEXT("화로 모습"), PitButtons);
 
@@ -510,6 +537,7 @@ namespace
 				++MachineStage;
 			}
 
+			//기계·재생·판 모습은 화면만 바꿈
 			const auto AddRecordButton = [this, ChannelId = Definition.ChannelId](const TSharedRef<SWrapBox>& Buttons, const FText& Label, TFunction<void(ARecordStation&)> Action)
 			{
 				AddButton(Buttons, Label, [this, ChannelId, Action]()
@@ -1039,6 +1067,12 @@ namespace
 
 		const FText State = !Decor->IsOwned(*Progress) ? INVTEXT("없음") : Decor->IsPlaced(*Progress) ? INVTEXT("놓임") : INVTEXT("치움");
 		return FText::Format(INVTEXT("{0}: {1}"), Decor->DisplayName, State);
+	}
+
+	ACampfireStation* SStreamDebugPanel::FindCampfireStation(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+		return Simulation ? Cast<ACampfireStation>(Simulation->FindStation(ChannelId)) : nullptr;
 	}
 
 	void SStreamDebugPanel::ToggleDecor(const UDecorShopItem* Decor) const

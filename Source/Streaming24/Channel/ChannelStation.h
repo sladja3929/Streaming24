@@ -104,6 +104,9 @@ public:
 	//빈손으로 보충 지점을 조준했을 때 할 수 있는 일의 문구. 비어 있으면 할 일이 없음
 	virtual FText GetBareHandPrompt() const { return FText::GetEmpty(); }
 
+	//그 일을 지금 할 수 없는 이유. 할 수 있으면 비어 있음
+	virtual FText GetBareHandBlockReason() const { return FText::GetEmpty(); }
+
 	virtual float GetBareHandHoldTime() const { return 0.f; }
 
 	//그 일이 다루는 물건의 이름. 누르는 동안 바뀌면 취소됨

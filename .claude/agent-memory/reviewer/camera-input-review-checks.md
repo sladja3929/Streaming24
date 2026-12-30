@@ -10,3 +10,7 @@ metadata:
 - **How to apply:** 시야각을 바꾸는 변경에서는 감도 대신 다음을 확인. 거리 기준 컬(폴리지·그래스 컬 거리, 낮음 `r.ViewDistanceScale` 0.4)은 당겨 보면 경계가 드러남. `CarryAnchor`(60, 22, -24)의 든 물체는 좁은 시야각에서 화면 밖으로 나감.
 
 2026-12-29 추가 (5.9 소스 확인): `AxisConfig`의 마우스 `Sensitivity`(0.07)는 Enhanced Input에도 적용된다. `ApplyAxisPropertyModifiers`가 Scalar 모디파이어로 붙임(`input.GlobalAxisConfigMode` 0 = 마우스만). 마우스 이동량 환산은 count x 0.07로 한다. `InputToolset.ApplyInput` 주입은 이 배율을 거치지 않아 손 감도를 재지 못한다.
+
+2026-12-31 불 붙이기 토치 검수에서 추가 (이후 고쳐졌을 수 있음, 5.9 소스 확인).
+- `bUsePawnControlRotation` 카메라의 월드 회전은 `UpdateCameraManager`(TG_PostPhysics 뒤, TG_PostUpdateWork 앞)에서 갱신됨. 액터 Tick(TG_PrePhysics)에서 카메라 트랜스폼으로 월드 고정 자세를 상대 좌표로 바꿔 카메라에 붙이면 시점을 돌릴 때 한 프레임 어긋남
+- 컴포넌트 틱 기본은 TG_DuringPhysics라, 스테이션 Tick은 `UInteractionComponent`의 직전 프레임 진행률을 읽음

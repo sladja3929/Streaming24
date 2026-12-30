@@ -125,6 +125,7 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - `Content/Environment/Foliage/`의 폴리지 타입은 직접 만들었지만 Frostscape 메시를 가리킨다
 - 폰트 에셋은 없다(엔진 기본 폰트 사용). 프로젝트 플러그인 폴더도 없다. 엔진과 엔진 플러그인은 Unreal Engine EULA를 따른다
 
+- 가스 토치와 불줄기(`SM_GasTorch`, `SM_TorchJet`): `torch_props.py`가 형태를 만들고 텍스처를 구움. 스캔과 외부 자료는 쓰지 않았고, 상표가 없는 가상의 제품이다
 ## Fab 표준 라이선스에서 지켜야 할 것
 
 약관에서 직접 확인한 내용이다.

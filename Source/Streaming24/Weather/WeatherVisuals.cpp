@@ -25,7 +25,6 @@
 static TAutoConsoleVariable<float> CVarPrecipitationDensity(TEXT("Stream.PrecipitationDensity"), 1.f, TEXT("그리는 빗줄기·눈송이의 비율 (0~1)"), ECVF_Scalability);
 
 //디버그 패널에서 사용. 0 미만이면 기후를 따름
-static TAutoConsoleVariable<float> CVarPrecipitationOverride(TEXT("Stream.PrecipitationOverride"), -1.f, TEXT("비·눈의 세기 강제 (0~1, -1이면 자동). 기후가 비나 눈일 때만 보임"), ECVF_Cheat);
 static TAutoConsoleVariable<float> CVarWetnessOverride(TEXT("Stream.WetnessOverride"), -1.f, TEXT("지면의 젖음 강제 (0~1, -1이면 자동)"), ECVF_Cheat);
 static TAutoConsoleVariable<float> CVarSnowCoverOverride(TEXT("Stream.SnowCoverOverride"), -1.f, TEXT("지면의 눈 덮임 강제 (0~1, -1이면 자동)"), ECVF_Cheat);
 
@@ -128,15 +127,9 @@ void AWeatherVisuals::UpdatePrecipitation(float DeltaTime)
 
 	const FWeatherLook Look = Clock->GetTuning().Weather.GetBlendedLook(Weather->GetWeatherWeights());
 	const float Density = FMath::Clamp(CVarPrecipitationDensity.GetValueOnGameThread(), 0.f, 1.f);
-	const float Override = CVarPrecipitationOverride.GetValueOnGameThread();
 
-	const auto Scale = [Density, Override](float Amount)
-	{
-		return Density * (Override >= 0.f && Amount > 0.f ? FMath::Min(Override, 1.f) : Amount);
-	};
-
-	UpdateLayer(*Rain, RainMaterial, Scale(Look.RainAmount), RainPhase);
-	UpdateLayer(*Snow, SnowMaterial, Scale(Look.SnowAmount), SnowPhase);
+	UpdateLayer(*Rain, RainMaterial, Density * UWeatherSubsystem::ApplyPrecipitationOverride(Look.RainAmount), RainPhase);
+	UpdateLayer(*Snow, SnowMaterial, Density * UWeatherSubsystem::ApplyPrecipitationOverride(Look.SnowAmount), SnowPhase);
 }
 
 void AWeatherVisuals::UpdateSurface(float Interpolation)
@@ -168,7 +161,6 @@ bool AWeatherVisuals::IsSurfaceOverridden()
 void AWeatherVisuals::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	//콘솔 변수는 에디터가 켜져 있는 동안 남으므로 다음 플레이로 넘어가지 않게 되돌림
-	CVarPrecipitationOverride->SetWithCurrentPriority(-1.f);
 	CVarWetnessOverride->SetWithCurrentPriority(-1.f);
 	CVarSnowCoverOverride->SetWithCurrentPriority(-1.f);
 

@@ -14,6 +14,9 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+//디버그 패널에서 사용. 0 미만이면 기후를 따름
+static TAutoConsoleVariable<float> CVarPrecipitationOverride(TEXT("Stream.PrecipitationOverride"), -1.f, TEXT("비·눈의 세기 강제 (0~1, -1이면 자동). 기후가 비나 눈일 때만 적용되며, 모닥불이 비에 젖는 속도도 바뀜"), ECVF_Cheat);
+
 void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -51,6 +54,11 @@ EStreamSeason UWeatherSubsystem::GetSeason() const
 
 FWeatherWeights UWeatherSubsystem::GetWeatherWeights() const
 {
+	return GetWeightsAt(Clock->GetSmoothTotalMinutes());
+}
+
+FWeatherWeights UWeatherSubsystem::GetWeightsAt(double TotalMinutes) const
+{
 	if (ForcedWeather)
 	{
 		FWeatherWeights Weights;
@@ -58,7 +66,18 @@ FWeatherWeights UWeatherSubsystem::GetWeatherWeights() const
 		return Weights;
 	}
 
-	return MakeSchedule().GetWeights(Clock->GetSmoothTotalMinutes());
+	return MakeSchedule().GetWeights(TotalMinutes);
+}
+
+float UWeatherSubsystem::GetRainStrength() const
+{
+	return ApplyPrecipitationOverride(Clock->GetTuning().Weather.GetBlendedLook(GetWeightsAt(Clock->GetTotalMinutes())).RainAmount);
+}
+
+float UWeatherSubsystem::ApplyPrecipitationOverride(float Amount)
+{
+	const float Override = CVarPrecipitationOverride.GetValueOnGameThread();
+	return Override >= 0.f && Amount > 0.f ? FMath::Min(Override, 1.f) : Amount;
 }
 
 TArray<FWeatherPeriod> UWeatherSubsystem::GetForecast(int32 Hours) const
@@ -108,4 +127,12 @@ void UWeatherSubsystem::NotifyIfChanged()
 	NotifiedWeather = Weather;
 	DEBUG_LOG(TEXT("기후 변경: %d일차 %02d:%02d %s"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *UEnum::GetValueAsString(Weather));
 	OnWeatherChanged.Broadcast(Weather);
+}
+
+void UWeatherSubsystem::Deinitialize()
+{
+	//콘솔 변수는 에디터가 켜져 있는 동안 남으므로 다음 플레이로 넘어가지 않게 되돌림
+	CVarPrecipitationOverride->SetWithCurrentPriority(-1.f);
+
+	Super::Deinitialize();
 }

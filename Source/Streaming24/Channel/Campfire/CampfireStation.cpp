@@ -2,7 +2,9 @@
 
 #include "Channel/Campfire/CampfireStation.h"
 #include "Channel/BroadcastCameraComponent.h"
+#include "Channel/Campfire/CampfireBehavior.h"
 #include "Channel/Campfire/ChoppingBlockComponent.h"
+#include "Channel/Campfire/FireStarterComponent.h"
 #include "Channel/ChannelMaterialItem.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Components/AudioComponent.h"
@@ -85,7 +87,9 @@ namespace
 
 		if (bWanted)
 		{
-			Effect.Activate();
+			//초기화하지 않으면 엔진이 새 범위를 몇 초 뒤에야 넘겨, 그동안 장작에 가린 것으로 처리되어 그려지지 않음.
+			//사그라드는 입자가 남아 있으면 이어 감
+			Effect.Activate(Effect.IsComplete());
 		}
 		else
 		{
@@ -172,6 +176,10 @@ ACampfireStation::ACampfireStation()
 	CrackleAudio->SetupAttachment(FireRoot);
 	CrackleAudio->bAutoActivate = false;
 
+	FireStarter = CreateDefaultSubobject<UFireStarterComponent>(TEXT("FireStarter"));
+	FireStarter->SetupAttachment(FireRoot);
+	FireStarter->SetRelativeLocation(FVector(0., 0., 4.));
+
 	StumpMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StumpMesh"));
 	StumpMesh->SetupAttachment(SceneRoot);
 	StumpMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
@@ -222,13 +230,15 @@ void ACampfireStation::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const FChannelState* State = GetChannelState();
+	FChannelState* State = FindState();
 
 	if (!State)
 	{
 		StopEffects();
 		return;
 	}
+
+	FireStarter->Advance(DeltaSeconds, UCampfireBehavior::IsOut(*State) && GetCampfireBehavior().GetIgniteBlock(MakeContext(), *State) == EIgniteBlock::None);
 
 	const int32 NewStage = FindStageIndex();
 	bool bForce = ShownFuel < 0.f;
@@ -262,20 +272,31 @@ void ACampfireStation::Tick(float DeltaSeconds)
 		}
 	}
 
-	for (float& Fresh : FreshLogs)
-	{
-		Fresh = FMath::Max(Fresh - DeltaSeconds / LogCatchTime, 0.f);
-	}
-
 	GiveFreePack(*State);
 
 	//처음에는 지금 상태에서 바로 시작하고, 그 뒤로는 따라가며 바뀜
 	const bool bFirst = ShownFuel < 0.f;
 	ShownFuel = bFirst ? Fuel : FMath::FInterpTo(ShownFuel, Fuel, DeltaSeconds, FuelFollowSpeed);
 
+	UpdateOut(UCampfireBehavior::IsOut(*State), bFirst);
+
+	//연료 모습을 강제하면 꺼진 불도 타는 모습으로 보여 줌
+	const bool bOut = bWasOut && FuelOverride < 0.f;
+	const float FireTarget = bOut ? 0.f : FMath::Lerp(1.f, DampFlame, State->Campfire.Dampness);
+	ShownFire = bFirst ? FireTarget : FMath::FInterpConstantTo(ShownFire, FireTarget, DeltaSeconds, FireTarget > ShownFire ? (1.f - IgniteFlame) / IgniteTime : 1.f / PutOutTime);
+
+	if (!bOut)
+	{
+		for (float& Fresh : FreshLogs)
+		{
+			Fresh = FMath::Max(Fresh - DeltaSeconds / LogCatchTime, 0.f);
+		}
+	}
+
 	//연료가 바닥나기 직전에 불이 잦아듦
-	const float Lit = FMath::SmoothStep(0.f, 0.03f, ShownFuel);
-	const float Flame = Lit * FMath::Lerp(MinFlame, 1.f, FMath::Pow(ShownFuel, 0.7f));
+	const float Lit = ShownFire * FMath::SmoothStep(0.f, 0.03f, ShownFuel);
+	const float FuelScale = FMath::Lerp(MinFlame, 1.f, FMath::Pow(ShownFuel, 0.7f));
+	const float Flame = Lit * FuelScale;
 	const float HeatTarget = Lit * FMath::Lerp(LowFuelHeat, 1.f, ShownFuel);
 
 	if (bFirst)
@@ -288,14 +309,16 @@ void ACampfireStation::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		//숯불은 불이 꺼진 뒤에도 천천히 식음. 꺼질 때의 열기에서 0까지 EmberCoolTime
-		EmberHeat = FMath::FInterpConstantTo(EmberHeat, HeatTarget, DeltaSeconds, LowFuelHeat / EmberCoolTime);
+		//숯불은 불이 꺼진 뒤에도 천천히 식음. 연료가 바닥나 꺼질 때의 열기에서 0까지 EmberCoolTime, 가득한 불을 끌 때의 열기에서 0까지 DouseCoolTime
+		const float CoolSpeed = bDoused ? 1.f / DouseCoolTime : LowFuelHeat / EmberCoolTime;
+		EmberHeat = FMath::FInterpConstantTo(EmberHeat, HeatTarget, DeltaSeconds, CoolSpeed);
 	}
 
 	RefillBurst = FMath::Max(RefillBurst - DeltaSeconds / RefillBurstTime, 0.f);
+	DouseSmoke = FMath::Max(DouseSmoke - DeltaSeconds / DouseSmokeTime, 0.f);
 
 	UpdateLogs(bForce);
-	UpdateEffects(Flame);
+	UpdateEffects(Flame, FireStarter->GetFlame() * FuelScale);
 }
 
 void ACampfireStation::PutInPlace(AChannelMaterialItem& Item)
@@ -456,7 +479,12 @@ void ACampfireStation::ApplyLog(int32 Index)
 {
 	const FCampfireLogOnWay Placed = LogsOnWay[Index];
 	LogsOnWay.RemoveAt(Index);
-	RefillBurst = 1.f;
+
+	//꺼진 불에서는 연기와 불티가 치솟지 않음
+	if (!bWasOut)
+	{
+		RefillBurst = 1.f;
+	}
 
 	const UFirewoodDefinition* Wood = Cast<UFirewoodDefinition>(Placed.Material.Get());
 
@@ -498,11 +526,13 @@ void ACampfireStation::OnProgressLoaded()
 	SmokeScale = 1.f;
 	SparkScale = 1.f;
 	RefillBurst = 0.f;
+	DouseSmoke = 0.f;
 	ShownFuel = -1.f;
 	LastGauge = -1.f;
 	LogsOnWay.Reset();
 	FreshLogs.Init(0.f, FreshLogs.Num());
 	ChoppingBlock->Clear();
+	FireStarter->Clear();
 
 	for (int32 Index = 0; Index < LogMeshes.Num(); ++Index)
 	{
@@ -526,6 +556,179 @@ int32 ACampfireStation::GetDisplayedStock(const UChannelMaterialDefinition& Mate
 {
 	return FMath::Max(Super::GetDisplayedStock(Material) - ChoppingBlock->GetFlyingCount(Material), 0);
 }
+
+FText ACampfireStation::GetBareHandPrompt() const
+{
+	const FChannelState* State = GetChannelState();
+
+	if (!State)
+	{
+		return FText::GetEmpty();
+	}
+
+	return UCampfireBehavior::IsOut(*State) ? NSLOCTEXT("CampfireStation", "Ignite", "불 붙이기") : NSLOCTEXT("CampfireStation", "PutOut", "불 끄기");
+}
+
+FText ACampfireStation::GetBareHandBlockReason() const
+{
+	const FChannelState* State = GetChannelState();
+
+	if (!State)
+	{
+		return FText::GetEmpty();
+	}
+
+	switch (GetCampfireBehavior().GetIgniteBlock(MakeContext(), *State))
+	{
+	case EIgniteBlock::NoFuel:
+		return NSLOCTEXT("CampfireStation", "IgniteNoFuel", "먼저 장작을 넣어 주세요");
+	case EIgniteBlock::Rain:
+		return NSLOCTEXT("CampfireStation", "IgniteRain", "비가 그친 뒤 붙여 주세요");
+	default:
+		return FText::GetEmpty();
+	}
+}
+
+float ACampfireStation::GetBareHandHoldTime() const
+{
+	const FChannelState* State = GetChannelState();
+	return State && !UCampfireBehavior::IsOut(*State) ? StreamInteraction::Confirm : FireStarter->GetHoldTime();
+}
+
+FName ACampfireStation::GetBareHandSubject() const
+{
+	const FChannelState* State = GetChannelState();
+	return State && !UCampfireBehavior::IsOut(*State) ? FName(TEXT("PutOut")) : FName(TEXT("Ignite"));
+}
+
+void ACampfireStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
+{
+	FChannelState* State = FindState();
+
+	if (!State)
+	{
+		return;
+	}
+
+	if (UCampfireBehavior::IsOut(*State))
+	{
+		if (GetCampfireBehavior().Ignite(MakeContext(), *State))
+		{
+			//옮겨붙으며 달아오른 숯불이 이어지게 함
+			EmberHeat = FMath::Max(EmberHeat, FireStarter->GetGlow());
+			DEBUG_LOG(TEXT("직접 불을 붙임"));
+			RefreshBroadcastState();
+		}
+
+		return;
+	}
+
+	UCampfireBehavior::PutOut(*State);
+
+	//직접 끈 불은 안내하지 않으므로 다음 Tick보다 먼저 반영
+	StartDouse();
+	DEBUG_LOG(TEXT("직접 불을 끔"));
+	RefreshBroadcastState();
+}
+
+float ACampfireStation::GetLightPhaseScale() const
+{
+	return GameClock ? LightPhaseScale.Blend(GameClock->GetPhaseWeights()) : 1.f;
+}
+
+void ACampfireStation::StartDouse()
+{
+	bWasOut = true;
+	bDoused = true;
+	DouseSmoke = 1.f;
+}
+
+void ACampfireStation::UpdateOut(bool bOut, bool bFirst)
+{
+	if (bOut == bWasOut && !bFirst)
+	{
+		return;
+	}
+
+	bWasOut = bOut;
+	bDoused = false;
+
+	if (bFirst)
+	{
+		return;
+	}
+
+	if (!bOut)
+	{
+		//막 붙인 불은 작은 불꽃에서 시작
+		ShownFire = FMath::Max(ShownFire, IgniteFlame);
+		return;
+	}
+
+	const FChannelState* State = GetChannelState();
+
+	//연료가 남았는데 저절로 꺼졌으면 비 때문
+	if (State && State->Gauges.IsValidIndex(FuelGaugeIndex) && State->Gauges[FuelGaugeIndex] > 0.f)
+	{
+		StartDouse();
+
+		//자는 동안의 사고는 기상 뒤 리포트로 알림
+		if (!MakeContext().IsAsleep())
+		{
+			ShowMessage(NSLOCTEXT("CampfireStation", "RainedOut", "비에 젖어 모닥불이 꺼졌습니다"));
+		}
+	}
+}
+
+const UCampfireBehavior& ACampfireStation::GetCampfireBehavior() const
+{
+	const UCampfireBehavior* Behavior = Cast<UCampfireBehavior>(&Definition->GetBehavior());
+	return Behavior ? *Behavior : *GetDefault<UCampfireBehavior>();
+}
+
+#if !UE_BUILD_SHIPPING
+void ACampfireStation::DebugToggleFire()
+{
+	FChannelState* State = FindState();
+
+	//연료가 없으면 붙일 수도 끌 수도 없음
+	if (!State || (State->Gauges.IsValidIndex(FuelGaugeIndex) && State->Gauges[FuelGaugeIndex] <= 0.f))
+	{
+		return;
+	}
+
+	if (!UCampfireBehavior::PutOut(*State))
+	{
+		State->Campfire = FCampfireState();
+	}
+	else
+	{
+		StartDouse();
+	}
+
+	RefreshBroadcastState();
+}
+
+void ACampfireStation::DebugSetDampness(float Dampness)
+{
+	FChannelState* State = FindState();
+
+	if (!State || UCampfireBehavior::IsOut(*State))
+	{
+		return;
+	}
+
+	if (Dampness >= 1.f)
+	{
+		//다 젖으면 꺼지는 규칙과 맞춤
+		UCampfireBehavior::PutOut(*State);
+		RefreshBroadcastState();
+		return;
+	}
+
+	State->Campfire.Dampness = FMath::Max(Dampness, 0.f);
+}
+#endif
 
 bool ACampfireStation::HasRoomForPieces(const UFirewoodBlockDefinition& Block) const
 {
@@ -680,14 +883,20 @@ void ACampfireStation::SetBurnOriginData(UStaticMeshComponent* Log, const FTrans
 	Log->SetCustomPrimitiveDataFloat(BurnReachDataIndex, static_cast<float>(1. / Reach));
 }
 
+float ACampfireStation::GetShownHeat() const
+{
+	return FMath::Max(EmberHeat, FireStarter->GetGlow());
+}
+
 void ACampfireStation::UpdateLogs(bool bForce)
 {
-	const bool bHeatChanged = bForce || FMath::Abs(EmberHeat - ShownEmberHeat) > HeatStep || (EmberHeat <= 0.f && ShownEmberHeat > 0.f);
+	const float Heat = GetShownHeat();
+	const bool bHeatChanged = bForce || FMath::Abs(Heat - ShownEmberHeat) > HeatStep || (Heat <= 0.f && ShownEmberHeat > 0.f);
 
 	if (bHeatChanged)
 	{
-		ShownEmberHeat = EmberHeat;
-		EmberBed->SetCustomPrimitiveDataFloat(EmberHeatDataIndex, EmberHeat);
+		ShownEmberHeat = Heat;
+		EmberBed->SetCustomPrimitiveDataFloat(EmberHeatDataIndex, Heat);
 	}
 
 	//플레이 중 자리 데이터가 바뀌어 개수가 달라져도 범위를 넘지 않게 함
@@ -701,7 +910,7 @@ void ACampfireStation::UpdateLogs(bool bForce)
 
 		if (bHeatChanged)
 		{
-			Log->SetCustomPrimitiveDataFloat(LogHeatDataIndex, EmberHeat);
+			Log->SetCustomPrimitiveDataFloat(LogHeatDataIndex, Heat);
 		}
 
 		//양 끝 값(새 장작, 다 탄 장작)은 작은 변화라도 정확히 반영
@@ -726,15 +935,19 @@ void ACampfireStation::UpdateLogs(bool bForce)
 	}
 }
 
-void ACampfireStation::UpdateEffects(float Flame)
+void ACampfireStation::UpdateEffects(float Flame, float CatchFlame)
 {
+	const float ShownFlame = FMath::Max(Flame, CatchFlame);
 	const float Density = FMath::Clamp(CVarCampfireEffectDensity.GetValueOnGameThread(), 0.f, 1.f);
 
-	//불이 꺼져도 숯불이 식을 때까지 연기가 남고, 새 장작을 넣은 직후에는 연기와 불똥이 늚
-	const float Smoke = FMath::Min(SmokeScale * FMath::Max(Flame, 0.4f * EmberHeat) + 0.6f * RefillBurst, MaxEffectAmount);
-	const float Sparks = FMath::Min(SparkScale * Flame + RefillBurst, MaxEffectAmount);
+	//막 붙었거나 비에 젖은 불은 불꽃이 작은 대신 연기가 많음
+	const float WeakSmoke = bWasOut ? 0.f : 1.2f * (1.f - ShownFire);
 
-	DriveEffect(*FlameEffect, bFlameOn, Flame, Density);
+	//불이 꺼져도 숯불이 식을 때까지 연기가 남고, 새 장작을 넣은 직후에는 연기와 불똥이 늚. 젖어서 꺼지면 김이 한동안 피어오름
+	const float Smoke = FMath::Min(SmokeScale * FMath::Max(ShownFlame, 0.4f * EmberHeat) + 0.6f * RefillBurst + FMath::Max(WeakSmoke, FireStarter->GetSmoke()) + MaxEffectAmount * DouseSmoke, MaxEffectAmount);
+	const float Sparks = FMath::Min(SparkScale * Flame + RefillBurst + FireStarter->GetSparks(), MaxEffectAmount);
+
+	DriveEffect(*FlameEffect, bFlameOn, ShownFlame, Density);
 	DriveEffect(*SmokeEffect, bSmokeOn, Smoke, Density);
 	DriveEffect(*SparkEffect, bSparkOn, Sparks, Density);
 
@@ -743,10 +956,9 @@ void ACampfireStation::UpdateEffects(float Flame)
 	const float SlowTime = static_cast<float>(FMath::Fmod(Seconds, 256.0));
 	const float FastTime = static_cast<float>(FMath::Fmod(Seconds * 2.7 + 31.4, 256.0));
 	const float Flicker = 1.f + FlickerAmount * (0.65f * FMath::PerlinNoise1D(SlowTime) + 0.35f * FMath::PerlinNoise1D(FastTime));
-	const float Level = FMath::Max(Flame, EmberLightRatio * EmberHeat);
+	const float Level = FMath::Max(ShownFlame, EmberLightRatio * GetShownHeat());
 	const float Size = PitStages.IsValidIndex(StageIndex) ? PitStages[StageIndex].FireScale : 1.f;
-	const float PhaseScale = GameClock ? LightPhaseScale.Blend(GameClock->GetPhaseWeights()) : 1.f;
-	FireLight->SetIntensity(LightIntensity * PhaseScale * Size * Level * Flicker);
+	FireLight->SetIntensity(LightIntensity * GetLightPhaseScale() * Size * Level * Flicker);
 	FireLight->SetCastShadows(CVarCampfireLightShadows.GetValueOnGameThread() != 0);
 
 	DriveAudio(*FireLoopAudio, Flame);
@@ -759,6 +971,8 @@ void ACampfireStation::StopEffects()
 	{
 		return;
 	}
+
+	FireStarter->Clear();
 
 	//다시 열리면 그때의 상태에서 바로 시작
 	ShownFuel = -1.f;

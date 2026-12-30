@@ -9,7 +9,9 @@
 
 class AChannelMaterialItem;
 class UAudioComponent;
+class UCampfireBehavior;
 class UChoppingBlockComponent;
+class UFireStarterComponent;
 class UFirewoodBlockDefinition;
 class UGameClockSubsystem;
 class UMaterialInterface;
@@ -90,8 +92,9 @@ struct FCampfireLogOnWay
 	bool bNewerPlaced = false;
 };
 
-//모닥불 채널. 연료 게이지 하나에서 장작·숯불·불·연기·불빛을 모두 계산하므로 저장할 상태가 따로 없음
-//보충하면 게이지가 올라 탄 장작이 새 장작으로 돌아옴. 화로 단계는 상점 구매 기록으로 정함
+//모닥불 채널. 연료 게이지에서 장작의 모습을, 연료와 불 상태(FCampfireState)에서 숯불·불·연기·불빛을 계산
+//보충하면 게이지가 올라 탄 장작이 새 장작으로 돌아오고, 불은 빈손으로 화로를 길게 눌러 따로 붙이고 끔. 붙이는 동안의 토치는 UFireStarterComponent가 보여 줌
+//화로 단계는 상점 구매 기록으로 정함
 UCLASS()
 class STREAMING24_API ACampfireStation : public AChannelStation
 {
@@ -109,6 +112,15 @@ public:
 	//보관함으로 날아가는 중인 쪼갬목은 빼고 셈
 	virtual int32 GetDisplayedStock(const UChannelMaterialDefinition& Material) const override;
 
+	virtual FText GetBareHandPrompt() const override;
+	virtual FText GetBareHandBlockReason() const override;
+	virtual float GetBareHandHoldTime() const override;
+	virtual FName GetBareHandSubject() const override;
+	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) override;
+
+	//지금 시간대의 불빛 배율
+	float GetLightPhaseScale() const;
+
 	//절단목을 패면 나올 쪼갬목을 모두 보관할 수 있는지 여부
 	bool HasRoomForPieces(const UFirewoodBlockDefinition& Block) const;
 
@@ -125,6 +137,14 @@ public:
 	//PlacedSlot에 놓인 장작의 수종을 입힐 자리. 놓인 자리와, 다 타서 비었다가 함께 다시 보이는 자리
 	//Kept에 있는 자리는 다른 장작의 것이므로 제외
 	static TArray<int32> FindSpeciesSlots(TConstArrayView<FCampfireLogSlot> Slots, float OldFuel, float NewFuel, int32 PlacedSlot, TConstArrayView<int32> Kept);
+
+#if !UE_BUILD_SHIPPING
+	//비가 내려도 붙임. 연료가 없으면 붙지 않음
+	void DebugToggleFire();
+
+	//타고 있는 불이 비에 젖은 정도 (0~1)
+	void DebugSetDampness(float Dampness);
+#endif
 #pragma endregion
 
 protected:
@@ -159,6 +179,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire")
 	TObjectPtr<UAudioComponent> CrackleAudio;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire")
+	TObjectPtr<UFireStarterComponent> FireStarter;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire|Chop")
 	TObjectPtr<UStaticMeshComponent> StumpMesh;
 
@@ -187,6 +210,30 @@ protected:
 	//연료가 거의 없을 때의 불 세기 (가득일 때 1)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinFlame = 0.3f;
+
+	//막 붙은 불의 세기 (제 세기로 타는 불이 1). 이보다 작으면 불꽃이 거의 보이지 않아 붙였는지 알기 어려움
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float IgniteFlame = 0.45f;
+
+	//불을 붙인 뒤 제 세기로 타오르기까지 걸리는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
+	float IgniteTime = 4.f;
+
+	//불을 끈 뒤 불꽃이 사라지기까지 걸리는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
+	float PutOutTime = 1.5f;
+
+	//비에 다 젖어 꺼지기 직전의 불 세기 (마른 불일 때 1)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float DampFlame = 0.3f;
+
+	//직접 끄거나 비에 꺼진 뒤 숯불이 다 식기까지 걸리는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "1", Units = "s"))
+	float DouseCoolTime = 15.f;
+
+	//직접 끄거나 비에 꺼진 직후 김과 연기가 피어오르는 시간
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
+	float DouseSmokeTime = 10.f;
 
 	//연료가 바닥나 불이 꺼진 뒤 숯불이 다 식기까지 걸리는 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "1", Units = "s"))
@@ -228,7 +275,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Light", meta = (ClampMin = "0"))
 	float FlickerSpeed = 5.f;
 
-	//새로 놓은 장작이 불에 닿아 둘레의 타는 정도까지 타 들어가는 시간
+	//새로 놓은 장작이 불에 닿아 둘레의 타는 정도까지 타 들어가는 시간. 꺼진 불에서는 타지 않음
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Look", meta = (ClampMin = "0.1", Units = "s"))
 	float LogCatchTime = 10.f;
 
@@ -255,7 +302,7 @@ private:
 	//자리마다 장작이 놓인 모습 (FireRoot 기준). 새로 놓을 때 든 방향에 가깝게 앞뒤가 바뀔 수 있음
 	TArray<FTransform> LogPoses;
 
-	//자리마다 새로 놓은 직후 1에서 0으로 줄어드는 값. 클수록 덜 탄 모습
+	//자리마다 새로 놓은 뒤 불이 붙어 있는 동안 1에서 0으로 줄어드는 값. 클수록 덜 탄 모습
 	TArray<float> FreshLogs;
 
 	TArray<FCampfireLogOnWay> LogsOnWay;
@@ -274,6 +321,18 @@ private:
 
 	//직전 프레임의 실제 게이지. 보충으로 새 장작이 된 자리를 가리는 기준. 음수면 아직 읽지 않은 상태
 	float LastGauge = -1.f;
+
+	//화면에 보이는 불의 기세 (0은 꺼진 불, 1은 마른 채로 타는 불). 연료량에 따른 크기는 따로 곱함
+	float ShownFire = 0.f;
+
+	//직전 프레임에 불이 꺼져 있었는지 여부
+	bool bWasOut = false;
+
+	//연료가 남은 채 꺼졌는지 여부. 이때는 숯불이 빨리 식음
+	bool bDoused = false;
+
+	//연료가 남은 채 꺼진 직후 1에서 0으로 줄어드는 값
+	float DouseSmoke = 0.f;
 
 	float EmberHeat = 0.f;
 
@@ -321,16 +380,28 @@ private:
 	//LogsOnWay의 장작 하나를 화면에 반영하고 목록에서 제거
 	void ApplyLog(int32 Index);
 
+	//숯불과 장작에 보일 열기 (0~1). 불을 붙이는 동안에는 옮겨붙는 불에 달아오름
+	float GetShownHeat() const;
+
 	//bForce면 변화가 없어도 모든 자리를 다시 반영
 	void UpdateLogs(bool bForce);
 
 	//Flame은 0~1의 불 세기
-	void UpdateEffects(float Flame);
+	//Flame은 타고 있는 불, CatchFlame은 불을 붙이는 동안 옮겨붙는 불꽃. 소리는 타고 있는 불에서만 남
+	void UpdateEffects(float Flame, float CatchFlame);
 
 	//더 진행할 수 없는 상태면 FreePack 지급
 	void GiveFreePack(const FChannelState& State);
 
 	void ShowMessage(const FText& Text) const;
+
+	const UCampfireBehavior& GetCampfireBehavior() const;
+
+	//연료가 남은 채 불이 꺼진 순간의 연출 시작
+	void StartDouse();
+
+	//bOut이 바뀐 순간을 찾아 연출과 안내에 반영
+	void UpdateOut(bool bOut, bool bFirst);
 
 	//채널이 닫혀 있을 때 불·소리 정지
 	void StopEffects();

@@ -72,6 +72,8 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Record.SkipMinutes = 9;
 	Channel.Record.NextSkipMinutes = 12700;
 	Channel.Record.Dust.Add(TEXT("Jazz"), { 0.25f, 0.5f });
+	Channel.Campfire.bOut = true;
+	Channel.Campfire.Dampness = 0.4f;
 	Source->Purchases.Add(TEXT("Item"), 2);
 	Source->bGoalReached = true;
 	Source->WeatherSeed = -987654321;
@@ -120,6 +122,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("튀는 상태"), LoadedDeck.bSkipping && LoadedDeck.SkipMinutes == 9 && LoadedDeck.NextSkipMinutes == 12700);
 	TestTrue(TEXT("면별 먼지"), LoadedDeck.Dust.FindRef(TEXT("Jazz")).Front == 0.25f && LoadedDeck.Dust.FindRef(TEXT("Jazz")).Back == 0.5f);
+	TestTrue(TEXT("모닥불 상태"), LoadedChannel.Campfire.bOut && LoadedChannel.Campfire.Dampness == 0.4f);
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
 	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);

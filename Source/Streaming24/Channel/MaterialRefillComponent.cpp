@@ -40,8 +40,12 @@ FText UMaterialRefillComponent::GetInteractionPrompt_Implementation(const AStrea
 
 FText UMaterialRefillComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const AChannelMaterialItem* Item = GetUsableItem(Interactor);
-	return Item && !GetStation()->CanUseMaterial(*Item->GetMaterial()) ? Item->GetMaterial()->BlockReason : FText::GetEmpty();
+	if (const AChannelMaterialItem* Item = GetUsableItem(Interactor))
+	{
+		return GetStation()->CanUseMaterial(*Item->GetMaterial()) ? FText::GetEmpty() : Item->GetMaterial()->BlockReason;
+	}
+
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandBlockReason() : FText::GetEmpty();
 }
 
 float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

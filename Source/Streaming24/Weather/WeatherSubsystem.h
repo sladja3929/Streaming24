@@ -30,6 +30,7 @@ public:
 
 #pragma region "Public Functions"
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
 
 	//시계에서 바로 계산하므로 1분 스텝 처리 중에 읽어도 항상 그 시각의 기후
 	UFUNCTION(BlueprintPure, Category = "Weather")
@@ -40,6 +41,12 @@ public:
 
 	//화면 표현용. 스텝 사이 진행분까지 포함
 	FWeatherWeights GetWeatherWeights() const;
+
+	//규칙 계산용 비의 세기 (0~1). 분 단위 시각에서만 계산해 시간을 건너뛰어도 결과가 같음
+	float GetRainStrength() const;
+
+	//디버그로 비·눈의 세기를 강제했으면 그 값, 아니면 Amount. 내리지 않을 때는 강제하지 않음
+	static float ApplyPrecipitationOverride(float Amount);
 
 	//지금부터 Hours 시간 뒤까지의 예보. 첫 항목은 진행 중인 기후. 강제한 기후는 반영하지 않음
 	TArray<FWeatherPeriod> GetForecast(int32 Hours) const;
@@ -82,6 +89,8 @@ private:
 
 #pragma region "Private Functions"
 	FWeatherSchedule MakeSchedule() const;
+
+	FWeatherWeights GetWeightsAt(double TotalMinutes) const;
 
 	void HandleMinuteStep(int32 TotalMinutes);
 	void HandleProgressLoaded();

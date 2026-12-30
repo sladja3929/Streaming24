@@ -76,6 +76,16 @@ namespace
 			Stock += FString::Printf(TEXT(" | %d번 %s%s"), Index + 1, Slot.DiscId.IsNone() ? TEXT("빈자리") : *Slot.DiscId.ToString(), bPlaying ? TEXT(" 올림") : Slot.bPlayed ? TEXT(" 다 틂") : TEXT(""));
 		}
 
+		//모닥불 채널만 불 상태를 기록함
+		if (Channel.Campfire.bOut)
+		{
+			Stock += TEXT(" | 불 꺼짐");
+		}
+		else if (Channel.Campfire.Dampness > 0.f)
+		{
+			Stock += FString::Printf(TEXT(" | 비에 젖음 %.0f%%"), Channel.Campfire.Dampness * 100.f);
+		}
+
 		FString Target;
 
 		if (const TOptional<FViewerTarget> ViewerTarget = Simulation.GetViewerTarget(Channel.ChannelId); ViewerTarget && Channel.BroadcastState == EBroadcastState::Live)

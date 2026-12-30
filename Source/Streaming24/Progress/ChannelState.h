@@ -130,6 +130,21 @@ struct FRecordDeckState
 	TMap<FName, FRecordDust> Dust;
 };
 
+//모닥불 채널의 불 상태. 남은 연료는 게이지에 있음. 기본값은 마른 채로 타는 불
+USTRUCT(BlueprintType)
+struct FCampfireState
+{
+	GENERATED_BODY()
+
+	//꺼진 불. 연료를 채워도 따로 불을 붙여야 다시 탐
+	UPROPERTY(BlueprintReadOnly, Category = "Campfire")
+	bool bOut = false;
+
+	//타는 동안 비에 젖은 정도(0~1). 1이 되면 꺼지며, 꺼져 있는 동안에는 0
+	UPROPERTY(BlueprintReadOnly, Category = "Campfire")
+	float Dampness = 0.f;
+};
+
 //개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation과 ClipEvents가 담당
 USTRUCT(BlueprintType)
 struct FChannelState
@@ -193,4 +208,8 @@ struct FChannelState
 	//레코드판 채널이 아니면 기본값
 	UPROPERTY(BlueprintReadOnly, Category = "Record")
 	FRecordDeckState Record;
+
+	//모닥불 채널이 아니면 기본값
+	UPROPERTY(BlueprintReadOnly, Category = "Campfire")
+	FCampfireState Campfire;
 };

@@ -20,6 +20,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 | 식생 Shape Preservation | 나무·덤불 None, 고사리 Preserve Area | 메시의 Nanite 설정 | Preserve Area는 폴백 메시의 가는 가지를 굵은 덩어리로 부풀린다. 가지 재질이 없는 메시에만 쓴다 |
 | 단계 수 | 낮음 0, 중간 1, 높음 2 (3은 시네마틱) | `Config/DefaultEngine.ini` `sg.*.NumLevels=4` | 에픽은 높음과 화면 차이가 거의 없고 비용만 컸다. `@3` 섹션은 읽히지 않는다 |
 | 안티앨리어싱·배율 | TSR, 50 / 67 / 67% | `r.AntiAliasingMethod=4`, `PerfIndexValues_ResolutionQuality` | TSR이 없으면 가는 무늬가 지글거린다. 배율 개수는 단계 수(4)와 맞춘다. 저장된 설정이 없는 첫 실행은 이 값이 아니라 엔진 자동 배율(`r.ScreenPercentage.Default.Desktop.Mode=1`, 화면 해상도 기준)을 쓴다 |
+| TSR 어두운 곳 판정 | `r.TSR.ShadingRejection.ExposureOffset=3` | `Config/DefaultEngine.ini` `[SystemSettings]` | 0이면 밤하늘이 도는 동안 별이 줄로 번진다. 세 단계의 모닥불·실내·숲·비 장면에서 비용 차이가 없었다 |
 | 중간의 Lumen 방식 | 높음과 같음 | `[GlobalIlluminationQuality@1]` | 방식이 다르면 어두운 곳의 색감이 단계마다 달라진다 |
 | 실내등 그림자 샘플 | 높음 2 (엔진 4) | `[ShadowQuality@2]` | 광선 수를 줄이면 그림자 경계에 알갱이가 보인다. 안 보이는 방의 등을 끄면 열린 문 너머가 어두워져 쓰지 않는다 |
 | 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[EffectsQuality@N]` `Stream.BroadcastView.Shadows` | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |

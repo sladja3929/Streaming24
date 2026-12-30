@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | Frostscape / CropCraft Studios | [링크](https://www.fab.com/listings/d998e898-995e-4287-a765-7f60df233438) | 25,729원 / 51,474원 (조사일에는 세일로 둘 다 무료) | 나무·덤불·고사리·바위·풀 메시와 머티리얼·텍스처 약 150개, `MPC_Season`·`MPC_GlobalWind`(같은 폴더의 `MF_Wetness`는 직접 만든 것), 지형 재질 `M_YardLandscape`·`MI_YardLandscape`(팩의 `M_Landscape`·`MI_Landscape`를 복제해 고친 것). 일부는 수정함(젖음·눈·LOD·Nanite 설정) | `Content/Environment/Nature/`, `Content/Environment/Materials/`, `Content/Environment/Landscape/` |
 | Good SKY (V3) / Uneasy Game Dev | [링크](https://www.fab.com/listings/6eb8de95-710e-45cf-a029-e48e709aef03) | 무료 (등급 선택 없음) | 하늘 머티리얼·함수·텍스처·돔 메시·곡선 19개. 하늘 구동은 C++(`AStreamSkyDome`)로 옮기고 팩의 블루프린트는 지움, 머티리얼은 수정함 | `Content/Environment/Sky/GoodSky/` |
-| Clouds & Skies / Leeyo Atelier | [링크](https://www.fab.com/listings/f0d9a8bc-9f01-477e-a547-e4bc25075191) | 36,760원 / 51,470원 | 별 파노라마 텍스처 1장 | `Content/Environment/Sky/Textures/T_Sky_Stars_01` |
+| Clouds & Skies / Leeyo Atelier | [링크](https://www.fab.com/listings/f0d9a8bc-9f01-477e-a547-e4bc25075191) | 36,760원 / 51,470원 | 지금은 쓰지 않음. 별 파노라마 텍스처 1장이 옛 밤하늘 재질(`M_GoodSky_Sun_Stars_Moon`)용으로 디스크에만 남아 있다 | `Content/Environment/Sky/Textures/T_Sky_Stars_01` |
 | Moon / Nestaeric | [링크](https://www.fab.com/listings/31816bdd-afa5-4031-ba0e-795ab7b70838) | 무료 / 2,920원 | 원본 메시는 넣지 않고, 그 메시를 렌더해 구운 달 원반 텍스처 1장만 | `Content/Environment/Sky/Textures/T_MoonDisc` |
 | Perfect Fire VFX / Vefects | [링크](https://www.fab.com/listings/d2136c01-8d35-403f-a637-146e8173bdb3) | 무료 / 44,110원 | 나이아가라 이미터 4개(`NE_FireFlame`, `NE_Heat`, `NE_Smokes`, `NE_Sparkles`), 머티리얼 `M_VFX_Erosion`·`M_VFX_HeatDistortion`과 인스턴스 `MI_VFX_*` 4개(`HeatDistortion`은 화면에 쓰지 않지만 이미터가 참조해 남김), 텍스처 `T_VFX_*` 9개, 불 소리 `SFX_Fire*_L` 3개(아직 연결 안 함) | `Content/Channels/Campfire/Effects/`, `Content/Channels/Campfire/Audio/` |
 | Realistic Starter VFX Pack Vol 2 / FX Cat UA | [링크](https://www.fab.com/listings/ac2818b3-7d35-4cf5-a1af-cbf8ff5c61c1) | 무료 / 44,110원 | 텍스처 3장(`T_Fire_D`, `T_Fire_F`, `T_Smoke_Wisp`) | `Content/Channels/Campfire/Effects/Textures/` |
@@ -76,13 +76,13 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 
 ## git에서 뺀 에셋
 
-`.gitignore`에 적힌 아래 경로는 디스크에만 있다. Fab 팩 원본과 그것을 복제하거나 고치거나 뽑아낸 것이다.
+`.gitignore`에 적힌 아래 경로는 디스크에만 있다. Fab 팩 원본과 그것을 복제하거나 고치거나 뽑아낸 것이다(직접 만든 것이 섞여 있으면 표에 적는다).
 
 | 경로 | 내용 |
 |---|---|
 | `Content/Environment/Nature/` | Frostscape. 젖음·눈·LOD·Nanite·이끼 거칠기 수정과, 모닥불 앞 나무 전용 사본(`_Cam` 텍스처·머티리얼)이 들어 있다. 텍스처 그룹과 사본은 `.claude/skills/graphics-optimization/scripts/texture_groups.py`로 다시 만든다 |
-| `Content/Environment/Sky/GoodSky/`, `Sky/Curves/` | Good SKY와 거기서 나온 곡선 |
-| `Content/Environment/Sky/Textures/` | 별 파노라마, 달 원반 |
+| `Content/Environment/Sky/GoodSky/`, `Sky/Curves/` | Good SKY와 거기서 나온 곡선. 게임이 쓰는 하늘 재질 `M_GoodSky_StarField`는 팩 재질을 복제해 별과 은하수를 바꾼 것이다(별 코드: `ArtSource/Blender/scripts/sky_starfield.hlsl`) |
+| `Content/Environment/Sky/Textures/` | 달 원반, 별 파노라마(쓰지 않음), 은하수(`T_Sky_MilkyWay_BC`. 직접 만든 것이라 릴리스에 넣어도 된다. 지워지면 `ArtSource/Blender/scripts/sky_milkyway_bake.py`로 다시 굽는다) |
 | `Content/Environment/Materials/MPC_Season`, `MPC_GlobalWind` | Frostscape 파라미터 컬렉션 |
 | `Content/Environment/Landscape/M_YardLandscape`, `MI_YardLandscape` | Frostscape 지형 재질을 복제해 풀·젖음·눈·먼 거리 색을 더한 것 |
 | `Content/Channels/Campfire/Effects/`, `Audio/` | 모닥불 이펙트·소리. 직접 만든 `M_Campfire_*`, `MI_Campfire_*`, `T_Campfire_*`만 예외로 올린다. 나이아가라 시스템 `NS_Campfire_*`는 직접 조립했지만 팩 이미터가 안에 복사돼 있어 뺀다 |
@@ -119,6 +119,7 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - 어항·망원경·새 모이통 각 3단계: `aquarium_props.py`, `telescope_props.py`, `feeder_props.py`가 형태를 만들고 텍스처를 구움. 바닥재·모이·수초 잎·달 무늬는 `channel_textures.py`가 계산했고, 나무·돌·유목·지방 덩이에 위 CC0 스캔을 섞었다. 실물은 사진과 제원으로 비율과 부품만 참고했고 상표·로고는 넣지 않았다
 - 공용 방송 카메라: `broadcast_camera.py`가 형태를 만들고 텍스처를 구움. 외부 재료 없음. 실물 제원(본체·렌즈 크기)만 참고했고 상표·로고와 특정 제품의 디자인은 넣지 않았다
 - 장작 패기 소리(`SW_AxeStrike_*`, `SW_WoodSplit_*`): `ArtSource/Audio/Campfire/chop_sounds.py`가 계산해 만듦. 녹음은 쓰지 않았다
+- 밤하늘의 별과 은하수: 별은 `sky_starfield.hlsl`이 재질 안에서 계산해 그리고, 은하수 텍스처는 `sky_milkyway_bake.py`가 계산해 구움. 사진과 실제 별 목록은 쓰지 않아 실제 별자리와 다르다
 - 지형 높이와 식생 배치, 비·눈, 날씨 연출, UI 위젯, 방송 화면, 데이터 에셋, 블루프린트, C++ 코드
 - 모닥불 불꽃의 윤곽 텍스처(Blender 유체 시뮬레이션으로 계산), 장작이 타는 재질
 - `Content/Environment/Foliage/`의 폴리지 타입은 직접 만들었지만 Frostscape 메시를 가리킨다

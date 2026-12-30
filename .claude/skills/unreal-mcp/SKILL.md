@@ -86,6 +86,8 @@ BP 기본값 규칙의 핵심은 CLAUDE.md "#MCP 에셋 편집 주의사항", �
   -SaveAsset는 dirty가 아닌 패키지를 건너뛴다. 5.9에서 SetProperties·SetPinValue·StateTree 편집은 dirty를 정상 표시함을 확인했다 (5.8 set_pin_value는 dirty를 안 만들어 저장이 빠졌던 사례). 다른 툴로 바꾼 뒤 IsDirty가 false면 AssetMaintenanceTools.mark_assets_dirty 후 저장하고, 결과는 IsDirty나 git status·파일 수정 시각으로 확인한다
   -메타데이터 태그는 AssetToolset.UpdateMetadataTags(setTags=[{key, value}], removeTags=[이름])로 바꾼다. 5.9에서 removeTags 동작을 확인했다 (5.8에서는 실패해 AssetMaintenanceTools.remove_metadata_tags를 썼음). dirty 표시용으로 임시 태그를 달지 않는다
   -PIE 실행 중에는 저장이 "Asset does not exist"로 실패했다(5.8, 실제로 있는 에셋도). 사용자가 PIE 중일 수 있으니 IsPIERunning을 확인하고, 끝난 뒤 다시 저장한다. 수정 내용은 메모리에 남아 있다
+  -`EditorAssetLibrary.save_loaded_asset(에셋)`은 변경 표시가 없으면 저장하지 않고도 True를 돌려준다. 머티리얼 인스턴스의 부모 변경(`set_material_instance_parent`)이 그랬다. `save_loaded_asset(에셋, False)`로 저장하고 git status나 파일 수정 시각으로 확인한다
+-화면에 보이는 머티리얼의 부모를 바꾸면 에디터가 크래시할 수 있다(`UniformExpressionCache` assert. 하늘 돔에서 두 번). 저장하지 않은 변경이 없는지 확인한 뒤 빈 레벨(`EditorLoadingAndSavingUtils.new_blank_map`)로 옮겨 바꾸고 원래 레벨을 다시 연다(예: `WorkData/Sky/star_edit.py`의 `update`, 이 PC에만 있음)
 -StateTree: 편집 후 반드시 컴파일한다 (ap_toolset StateTreeCompileTools)
 -블렌드스페이스: SampleData(샘플 추가·이동·삭제)를 바꾸면 AnimMontageTools.resample_blend_space를 호출한다. 리플렉션 편집은 블렌드 데이터를 재계산하지 않아 새 샘플이 무시된다
 -BP·ABP 그래프: 편집 후 BlueprintToolset.CompileBlueprint(blueprint='/Game/.../X.X', bWarningsAsErrors=True)로 경고까지 확인한다. blueprint는 패키지 경로가 아닌 오브젝트 경로(`.X` 포함)여야 한다. 결과가 빈 배열이면 오류·경고 없음

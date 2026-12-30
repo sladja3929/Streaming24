@@ -49,8 +49,8 @@ SG = {'view_distance': 'sg.ViewDistanceQuality', 'anti_aliasing': 'sg.AntiAliasi
       'landscape': 'sg.LandscapeQuality'}
 NAMES = {0: 'low', 1: 'medium', 2: 'high', 3: 'cine'}
 COLS = {'FrameTime': 'frame', 'GameThreadTime': 'game', 'GPUTime': 'gpu', 'GPUMem/LocalUsedMB': 'vram'}
-WATCH = ['r.Nanite', 'r.Nanite.AllowMaskedMaterials', 'r.RayTracing', 'r.Lumen.HardwareRayTracing', 'r.DynamicGlobalIlluminationMethod', 'r.ShadowQuality']
-WATCH_F = ['foliage.DensityScale', 'grass.DensityScale', 'r.ViewDistanceScale']
+WATCH = ['r.Nanite', 'r.Nanite.AllowMaskedMaterials', 'r.RayTracing', 'r.Lumen.HardwareRayTracing', 'r.DynamicGlobalIlluminationMethod', 'r.ShadowQuality', 'r.grass.DensityQualityLevel']
+WATCH_F = ['foliage.DensityScale', 'r.ViewDistanceScale']
 
 #(이름에 들어가는 말, [(화면 크기, 폴백 대비 삼각형 비율), ...]) LOD1부터. docs/ArtGuide.md "메시"의 기준과 같게 유지
 #화면 크기 = 1.78 x 반지름 / 거리 (가로 시야 90도, 16:9). 반지름 10 m인 나무: 0.6은 29 m, 0.07은 245 m

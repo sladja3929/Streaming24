@@ -18,5 +18,12 @@ metadata:
 - 프로젝트 AA가 TSR이어도 `ShowFlags.TemporalAA=false`인 장면 캡처(PIP)는 FXAA로 떨어진다(`SceneView.cpp` SetupAntiAliasingMethod)
 - 이 PC의 시스템 `python`은 멈춘 스텁이라 부르지 않는다. 캡처 자르기·확대는 powershell `System.Drawing`으로 한다
 
+- VSM "Page Pool overflow (" 로그는 넘침이 시작될 때만 한 번 찍힌다(`VirtualShadowMapCacheManager.cpp`). 경고 건수 비교는 심한 정도를 못 보이므로 `Saved/Logs`의 미배정 쪽 수와 Global Resolution Lod Bias를 읽는다. 중간(풀 512쪽)은 모닥불 그림자를 꺼도 넘침이 난다(2026-12-30)
+- 본 화면 그림자를 켜고 끄는 변경은 방송 화면(PIP)이 `Stream.BroadcastView.Shadows`·`bNeedsShadows`로 따로 정해지는 것과 대조한다(모닥불 카메라는 중간·높음 모두 그림자 없음)
+- 지형 풀 단계 값(`UseGrassVarityPerQualityLevels`): `r.grass.DensityQualityLevel` 변화는 flush를 일으키지 않지만(`GrassCVarSinkFunction`) 일반 갱신이 층을 천천히 켜고 끈다. 밀도 0 층은 Halton(Use Grid 끔)의 색인을 밀지 않아 자리가 바뀔 수 있다. 쿡은 `ViewDistanceQuality@N`에 적힌 값만 남기고 Default는 가장 낮은 단계 값이 된다. 에셋 값은 에디터 없이 Blender 번들 python으로 태그 속성을 읽어 확인할 수 있다
+- `r.Nanite`를 높음에서 끄면 Fallback Target Auto인 메시(`SM_Rock_*`, `SM_DeadTree`, 폴백 4~15%)가 높음에서도 폴백이 된다. 울타리 무너진 자리(GAP_PROPS)처럼 손 닿는 곳의 것을 근접 캡처로 확인. `foliage.LODDistanceScale`은 전역이라 `_Yard`·Gap·풀에도 걸리고, Rigid 그림자는 정지 캡처로 검증할 수 없다
+- 소품 LOD 전환 거리는 1.78 x 반지름 / 화면 크기(가로 90도, 16:9). 반지름은 uasset `ApproxSize`로 구해 문서의 "몇 m까지 LOD N" 문구를 단계(T1·T2·T3)마다 검산한다
+- 기준 GPU 환산표(ArtGuide "단계별 기준 PC")는 예산 열(Time Spy 비 4.2/2.33/1.66)과 환산에 쓰는 실측 배율(2.5/2.4/1.68 등)을 서로 대조한다. 낮춘 클럭 측정(`ref_low_*`)에는 SlateUI 열이 없어 낮음 마당·안개·실내 배율은 UI 몫을 가정해야 재현된다(2026-12-30)
+- `foliage.LODDistanceScale`은 폴리지로 놓은 마당 울타리(`FT_YardPost_*`·`FT_YardRail_*`)와 `_Yard` 나무에도 걸린다
 **Why:** 2026-12-23 환경 2차·4차 수정 검수에서 문서·주석이 실제 엔진 동작이나 캡처와 어긋났다.
 **How to apply:** `Config/DefaultScalability.ini`나 ArtGuide 최적화 절이 바뀐 검수 때. 관련: [[asset-diff-review-checks]]

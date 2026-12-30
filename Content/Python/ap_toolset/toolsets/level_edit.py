@@ -39,6 +39,16 @@ def _create_asset(folder_path: str, asset_name: str, asset_class, factory) -> un
     return asset
 
 
+def _grass_density_quality(density: float, min_quality: int) -> unreal.PerQualityLevelFloat:
+    #min_quality보다 낮은 그래픽 단계에서는 밀도 0 (r.grass.DensityQualityLevel)
+    if min_quality not in (0, 1, 2):
+        raise RuntimeError(f'min_quality must be 0, 1 or 2: {min_quality}')
+
+    value = unreal.PerQualityLevelFloat(default=density)
+    value.set_editor_property('per_quality', {level: density if level >= min_quality else 0.0 for level in range(3)})
+    return value
+
+
 def _editor_world() -> unreal.World:
     #PIE 중에는 콘솔 명령이 PIE 월드 기준으로 동작할 수 있어 거부
     if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():
@@ -261,7 +271,10 @@ class LevelEditTools(unreal.ToolsetDefinition):
             asset_name: The asset name (e.g. 'LGT_ForestFloor').
             varieties: JSON array of {"mesh": str asset path, "density": float per 10m x 10m,
                 "start_cull": int cm, "end_cull": int cm, "scale_min": float, "scale_max": float,
-                "align_to_surface": bool, "cast_shadow": bool}.
+                "align_to_surface": bool, "cast_shadow": bool, "min_quality": optional int}.
+                min_quality is the lowest graphics level (0 low, 1 medium, 2 high; default 0) that spawns
+                the variety. To thin grass per level without moving it, split one mesh into varieties with
+                different min_quality values instead of using density scaling (docs/ArtGuide.md).
 
         Returns:
             The new grass type asset.
@@ -278,11 +291,12 @@ class LevelEditTools(unreal.ToolsetDefinition):
             variety = unreal.GrassVariety()
             variety.set_editor_property('grass_mesh', mesh)
             variety.set_editor_property('grass_density', unreal.PerPlatformFloat(default=entry['density']))
-            variety.set_editor_property('grass_density_quality', unreal.PerQualityLevelFloat(default=entry['density']))
+            variety.set_editor_property('grass_density_quality', _grass_density_quality(entry['density'], entry.get('min_quality', 0)))
             variety.set_editor_property('start_cull_distance', unreal.PerPlatformInt(default=entry['start_cull']))
             variety.set_editor_property('start_cull_distance_quality', unreal.PerQualityLevelInt(default=entry['start_cull']))
             variety.set_editor_property('end_cull_distance', unreal.PerPlatformInt(default=entry['end_cull']))
             variety.set_editor_property('end_cull_distance_quality', unreal.PerQualityLevelInt(default=entry['end_cull']))
+            variety.set_editor_property('use_grid', True)
             variety.set_editor_property('scale_x', unreal.FloatInterval(min=entry['scale_min'], max=entry['scale_max']))
             variety.set_editor_property('random_rotation', True)
             variety.set_editor_property('align_to_surface', entry['align_to_surface'])
@@ -290,6 +304,7 @@ class LevelEditTools(unreal.ToolsetDefinition):
             result.append(variety)
 
         grass_type.set_editor_property('grass_varieties', result)
+        grass_type.set_editor_property('enable_density_scaling', False)
         unreal.EditorAssetLibrary.save_loaded_asset(grass_type, only_if_is_dirty=False)
         return grass_type
 

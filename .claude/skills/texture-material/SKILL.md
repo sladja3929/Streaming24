@@ -72,7 +72,7 @@ GPU(OptiX) 2K 기준 15초 안팎이고, 첫 실행만 커널 컴파일로 1–2
 `unreal-mcp` 스킬을 먼저 읽는다. 에디터의 `execute_python`에서 `exec`로 불러 쓴다(머리말의 예). **PIE를 끈 상태**에서만 된다.
 1. `import_textures` → 압축·색 공간·LOD 그룹·스트리밍까지 정한다. 이름 끝이 `_BC _N _ORM _Mask`가 아니면 거부한다. 메인 오브젝트가 아닌 배경이면 `group='PROJECT02'`처럼 배경 텍스처 그룹을 준다(`docs/ArtGuide.md` "텍스처 그룹" 표)
 2. `prop_instance`로 `M_PropMaster`의 인스턴스를 만든다. **새 머티리얼은 게임이 실행 중에 값을 바꾸는 것만** 만든다(탄 정도, 켜짐, 온도). 같은 물건이라도 바뀌지 않는 쪽(보관함의 장작)은 단순 인스턴스로 나눠 텍스처 읽기를 줄인다
-3. `import_mesh` → 재질 연결, Nanite, UV 정밀도, LOD, 충돌(`collision=`. 플레이어가 부딪히거나 조준할 물건은 꼭 준다. FBX의 `UCX_`는 들어오지 않는다). Nanite를 써도 LOD를 넣는다(낮음·중간 단계는 Nanite를 쓰지 않는다)
+3. `import_mesh` → 재질 연결, Nanite, UV 정밀도, LOD, 충돌(`collision=`. 플레이어가 부딪히거나 조준할 물건은 꼭 준다. FBX의 `UCX_`는 들어오지 않는다). LOD를 꼭 넣는다(모든 단계에서 Nanite로 그리지 않는다)
 4. 반환값을 읽는다. `mesh_info`의 삼각형·크기가 Blender의 값과 맞는지, 충돌이 0이 아닌지 본다
 
 직접 만드는 머티리얼의 함정:

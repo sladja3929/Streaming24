@@ -285,7 +285,7 @@ def set_collision(mesh, kind):
 
 def import_mesh(file, dest, materials, lods=((0.3, 0.5), (0.1, 0.2)), nanite=True, collision=None):
     """불투명 소품 메시 임포트. materials: 재질 칸 순서대로 경로.
-    lods: LOD1부터 (화면 크기, LOD0 대비 삼각형 비율). Nanite를 쓰지 않는 낮음·중간 단계에서 그려지므로 Nanite를 켜도 넣는다.
+    lods: LOD1부터 (화면 크기, LOD0 대비 삼각형 비율). 모든 단계에서 Nanite로 그리지 않으므로 Nanite 설정과 상관없이 넣는다.
     반투명·마스크 재질이 든 메시는 nanite=False (graphics-optimization 스킬).
     collision: set_collision의 종류. FBX에 든 UCX_ 충돌은 이 경로로 들어오지 않아 여기서 넣는다. None이면 건드리지 않음"""
     sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)

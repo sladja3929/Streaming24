@@ -11,6 +11,30 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+float BroadcastViewPlan::GetDueSeconds(float Interval, float FrameSeconds)
+{
+	//한 프레임보다 짧게 두면 PickNext의 지연 비율이 지나치게 커져 다른 화면이 밀려남
+	return FMath::Max(Interval, FrameSeconds) - FrameSeconds * 0.5f;
+}
+
+float BroadcastViewPlan::GetSlowdown(float FrameSeconds, float FrameLimit)
+{
+	constexpr float BaseFps = 60.f;
+	constexpr float MaxHighFpsSlowdown = 2.f;
+
+	const auto GetScale = [FrameSeconds](float TargetFps)
+	{
+		//제한에 딱 맞게 돌 때의 흔들림은 무시하고, 그보다 느리면 5% 모자랄 때마다 간격을 한 배씩 늘림
+		constexpr float Tolerance = 1.03f;
+		constexpr float Strength = 20.f;
+		return 1.f + FMath::Max(FrameSeconds * TargetFps - Tolerance, 0.f) * Strength;
+	};
+
+	//무제한이면 목표를 알 수 없어 60fps를 기준으로 봄
+	const float Limit = FrameLimit > 0.f ? FrameLimit : BaseFps;
+	return FMath::Max(GetScale(FMath::Min(Limit, BaseFps)), FMath::Min(GetScale(Limit), MaxHighFpsSlowdown));
+}
+
 int32 BroadcastViewPlan::PickNext(TConstArrayView<FBroadcastFeedTiming> Feeds)
 {
 	int32 Best = INDEX_NONE;

@@ -23,6 +23,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 | 중간의 Lumen 방식 | 높음과 같음 | `[GlobalIlluminationQuality@1]` | 방식이 다르면 어두운 곳의 색감이 단계마다 달라진다 |
 | 실내등 그림자 샘플 | 높음 2 (엔진 4) | `[ShadowQuality@2]` | 광선 수를 줄이면 그림자 경계에 알갱이가 보인다. 안 보이는 방의 등을 끄면 열린 문 너머가 어두워져 쓰지 않는다 |
 | 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[EffectsQuality@N]` `Stream.BroadcastView.Shadows` | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |
+| 방송 화면(PIP) 갱신 빈도 | 휴대 화면 15 / 20 / 30fps, PC 전체 화면 30fps | `[EffectsQuality@N]` `Stream.BroadcastView.RateScale`, `StreamTuningData.h` `CaptureInterval`, `BroadcastViewPlan::GetDueSeconds` | 5 / 7 / 10fps는 끊겨 보였다. 본 화면과 겹칠 때는 두 프레임에 한 번까지만 찍고, 본 화면이 목표 프레임에 못 미치면 최저 5fps까지 스스로 줄인다(그래서 무거운 장면의 비용을 잴 때는 찍힌 횟수도 함께 본다). `Stream.BroadcastView.LODScale`은 식생·풀에 적용되지 않아(엔진이 `foliage.LODDistanceScale`만 봄) 비용이 줄지 않는다. 비용은 ArtGuide |
 | 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
 | Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
 | 배경 텍스처의 단계별 최대 크기 | 텍스처 그룹 Project01~04 | `Config/DefaultDeviceProfiles.ini`, `Source/Streaming24/Graphics/TextureGroupQuality.cpp` | 4K 숲 텍스처가 스트리밍 풀을 거의 채워 낮음에서 한도를 넘었다. 엔진 변수 `r.TextureGroup.QualityLevel`은 스케일 설정 파일에 적을 수 없어 코드로 연결한다. 커맨드릿(쿠킹)에서는 켜지 않는다(켜면 패키지에서 큰 밉이 빠진다). 에디터 프로세스 안에서 쿠킹하는 방식(Cook on the side)은 이 보호를 받지 못하니 쓰지 않는다. 편집 뷰포트에도 적용되므로 텍스처를 확인하는 캡처는 높음에서 찍는다 |

@@ -10,6 +10,7 @@
 #include "ContentStreaming.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
+#include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -28,6 +29,12 @@
 
 namespace
 {
+	//본 화면 프레임 시간을 고르게 하는 시간. 찍는 프레임과 안 찍는 프레임이 섞여 평균이 되도록 찍는 간격보다 길게 둠
+	constexpr float FrameSmoothSeconds = 0.5f;
+
+	//휴대 화면을 열 때 이동 평균의 시작값. 여는 순간의 끊김을 느린 PC로 보지 않게 함
+	constexpr float InitialFrameSeconds = 1.f / 60.f;
+
 	//환경광은 본 화면을 그릴 때만 16프레임에 나눠 갱신됨(ReflectionEnvironmentRealTimeCapture.cpp. 하늘 3, 구름 3, 나머지 10)
 	//가려질 때 하다 만 갱신은 옛 하늘로 끝나므로 그다음 한 바퀴까지 그림
 	constexpr int32 AmbientRefreshFrameCount = 34;
@@ -45,7 +52,7 @@ namespace
 	TAutoConsoleVariable<float> CVarRateScale(
 		TEXT("Stream.BroadcastView.RateScale"),
 		1.f,
-		TEXT("방송 화면을 새로 찍는 빈도 비율(0.1~1)"),
+		TEXT("방송 화면을 새로 찍는 빈도 비율(0.1~1). 본 화면을 가리는 PC 전체 화면에는 적용하지 않음"),
 		ECVF_Scalability);
 
 	TAutoConsoleVariable<int32> CVarShadows(
@@ -57,7 +64,7 @@ namespace
 	TAutoConsoleVariable<float> CVarLODScale(
 		TEXT("Stream.BroadcastView.LODScale"),
 		1.f,
-		TEXT("방송 화면의 LOD 거리 배율. 클수록 가까이에서도 낮은 LOD 사용"),
+		TEXT("방송 화면의 LOD 거리 배율. 클수록 가까이에서도 낮은 LOD 사용. 식생과 풀에는 적용되지 않음"),
 		ECVF_Scalability);
 
 	FIntPoint GetTargetSize(const FBroadcastViewTuning& Tuning)
@@ -103,7 +110,14 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 	}
 
 	const FBroadcastViewTuning& Tuning = UStreamTuningData::Get()->BroadcastView;
-	const float RateScale = FMath::Clamp(CVarRateScale.GetValueOnGameThread(), 0.1f, 1.f);
+	//본 화면을 그리지 않는 동안에는 GPU가 비므로 단계와 상관없이 원래 빈도로 찍음
+	const float RateScale = bWorldViewCovered ? 1.f : FMath::Clamp(CVarRateScale.GetValueOnGameThread(), 0.1f, 1.f);
+	SmoothedFrameSeconds = SmoothedFrameSeconds > 0.f ? SmoothedFrameSeconds : FMath::Min(DeltaTime, InitialFrameSeconds);
+	//저장·로딩 같은 한 번의 멈춤을 느린 PC로 보지 않게 평균의 두 배까지만 반영
+	const float FrameSample = FMath::Min(DeltaTime, SmoothedFrameSeconds * 2.f);
+	SmoothedFrameSeconds = FMath::Lerp(SmoothedFrameSeconds, FrameSample, 1.f - FMath::Exp(-FrameSample / FrameSmoothSeconds));
+	//본 화면을 먼저 지키려고, 프레임이 모자란 만큼 겹쳐 찍는 빈도를 줄임
+	const float Slowdown = bWorldViewCovered ? 1.f : BroadcastViewPlan::GetSlowdown(SmoothedFrameSeconds, GEngine ? GEngine->GetMaxFPS() : 0.f);
 	TArray<const AChannelStation*, TInlineAllocator<8>> Stations;
 	TArray<FBroadcastFeedTiming, TInlineAllocator<8>> Timings;
 
@@ -116,10 +130,23 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 
 		FBroadcastFeedTiming& Timing = Timings.AddDefaulted_GetRef();
 		Timing.ElapsedSeconds = Feed.ElapsedSeconds;
-		Timing.Interval = (Feed.ChannelId == FocusedChannelId ? Tuning.CaptureInterval : Tuning.BackgroundCaptureInterval) / RateScale;
+		const bool bFocused = Feed.ChannelId == FocusedChannelId;
+		const float BaseInterval = (bFocused ? Tuning.CaptureInterval : Tuning.BackgroundCaptureInterval) / RateScale;
+		const float SlowestInterval = FMath::Max(Tuning.SlowestCaptureInterval * (bFocused ? 1.f : 2.f), BaseInterval);
+		const float Interval = FMath::Min(BaseInterval * Slowdown, SlowestInterval);
+		Timing.Interval = BroadcastViewPlan::GetDueSeconds(Interval, DeltaTime);
 		Timing.bOnAir = bOnAir;
 		Timing.bHasPicture = Feed.bHasPicture;
 		Stations.Add(Station);
+	}
+
+	//본 화면과 겹쳐 그릴 때는 찍은 다음 프레임을 비워, 느린 PC나 화면이 여러 개일 때도 매 프레임 찍지 않게 함
+	const bool bSkipFrame = bCapturedLastFrame && !bWorldViewCovered;
+	bCapturedLastFrame = false;
+
+	if (bSkipFrame)
+	{
+		return;
 	}
 
 	const int32 Picked = BroadcastViewPlan::PickNext(Timings);
@@ -134,6 +161,7 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 	if (bCaptureWaiting)
 	{
 		CaptureFeed(*Stations[Picked], Feeds[Picked]);
+		bCapturedLastFrame = true;
 	}
 }
 
@@ -181,6 +209,7 @@ void UBroadcastViewSubsystem::SetWorldViewCovered(const UObject& InViewer, bool 
 	WorldHiddenSeconds = 0.f;
 	WorldRefreshedMinutes = Clock->GetSmoothTotalMinutes();
 	WorldRefreshFrames = 0;
+	SmoothedFrameSeconds = 0.f;
 	SetWorldRendering(!bCovered);
 }
 
@@ -364,6 +393,8 @@ void UBroadcastViewSubsystem::StopWatching()
 	Feeds.Reset();
 	Viewer.Reset();
 	bWatching = false;
+	SmoothedFrameSeconds = 0.f;
+	bCapturedLastFrame = false;
 	DEBUG_LOG(TEXT("방송 화면 닫기"));
 }
 

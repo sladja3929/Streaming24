@@ -96,6 +96,12 @@ private:
 
 	bool bWorldViewCovered = false;
 
+	//본 화면이 느려졌는지 판단하는 프레임 시간의 이동 평균. 0이면 다음 프레임 값에서 시작
+	float SmoothedFrameSeconds = 0.f;
+
+	//직전 프레임에 방송 화면을 찍었는지 여부
+	bool bCapturedLastFrame = false;
+
 	//가려진 본 화면을 직전 프레임에 그렸는지 여부
 	bool bCoveredWorldDrawn = false;
 

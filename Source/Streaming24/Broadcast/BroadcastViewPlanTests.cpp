@@ -45,6 +45,37 @@ bool FBroadcastViewPickTest::RunTest(const FString& Parameters)
 	Feeds[1].bOnAir = false;
 	TestEqual(TEXT("꺼진 카메라는 찍지 않음"), BroadcastViewPlan::PickNext(Feeds), static_cast<int32>(INDEX_NONE));
 
+	//프레임 시간이 흔들려도 간격이 일정한 프레임 수로 유지되는지 확인
+	const auto CountFrames = [this](float Interval, float FrameSeconds, int32 ExpectedFrames)
+	{
+		float Elapsed = 0.f;
+		int32 Frames = 0;
+		int32 CaptureCount = 0;
+
+		for (int32 Frame = 0; Frame < 120; ++Frame)
+		{
+			const float DeltaTime = FrameSeconds * (Frame % 2 == 0 ? 0.95f : 1.05f);
+			const FBroadcastFeedTiming Timing = { Elapsed += DeltaTime, BroadcastViewPlan::GetDueSeconds(Interval, DeltaTime), true, true };
+			++Frames;
+
+			if (BroadcastViewPlan::PickNext(MakeArrayView(&Timing, 1)) == 0)
+			{
+				TestEqual(TEXT("찍는 간격(프레임 수)"), Frames, ExpectedFrames);
+				Elapsed = 0.f;
+				Frames = 0;
+				++CaptureCount;
+			}
+		}
+
+		TestEqual(TEXT("찍은 횟수"), CaptureCount, 120 / ExpectedFrames);
+	};
+
+	CountFrames(1.f / 30.f, 1.f / 60.f, 2);
+	CountFrames(1.f / 30.f / 0.7f, 1.f / 60.f, 3);
+	CountFrames(1.f / 30.f / 0.5f, 1.f / 60.f, 4);
+	CountFrames(1.f / 200.f, 1.f / 60.f, 1);
+	CountFrames(1.f / 30.f, 1.f / 120.f, 4);
+
 	//느린 PC에서도 모든 화면이 번갈아 찍히는지 확인
 	Feeds.Init({ 0.f, 0.1f, true, true }, 5);
 	Feeds[0].Interval = 0.05f;
@@ -69,6 +100,38 @@ bool FBroadcastViewPickTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("밀려나는 화면이 없음"), FMath::Min(Counts) >= 10);
 	TestTrue(TEXT("간격이 짧은 화면을 더 자주"), Counts[0] > Counts[1]);
+
+	//프레임 시간이 간격보다 훨씬 길어도 조작 중인 화면만 찍히지 않는지 확인
+	constexpr float SlowFrameSeconds = 0.1f;
+	Feeds.Init({ 0.f, BroadcastViewPlan::GetDueSeconds(0.1f, SlowFrameSeconds), true, true }, 5);
+	Feeds[0].Interval = BroadcastViewPlan::GetDueSeconds(1.f / 30.f, SlowFrameSeconds);
+	Counts.Init(0, Feeds.Num());
+
+	for (int32 Frame = 0; Frame < 100; ++Frame)
+	{
+		for (FBroadcastFeedTiming& Feed : Feeds)
+		{
+			Feed.ElapsedSeconds += SlowFrameSeconds;
+		}
+
+		const int32 Picked = BroadcastViewPlan::PickNext(Feeds);
+
+		if (Feeds.IsValidIndex(Picked))
+		{
+			Feeds[Picked].ElapsedSeconds = 0.f;
+			++Counts[Picked];
+		}
+	}
+
+	TestTrue(TEXT("느린 프레임에서도 밀려나는 화면이 없음"), FMath::Min(Counts) >= 10);
+
+	TestEqual(TEXT("60fps를 지키면 줄이지 않음"), BroadcastViewPlan::GetSlowdown(1.f / 60.f, 60.f), 1.f);
+	TestEqual(TEXT("무제한에서 60fps를 넘으면 줄이지 않음"), BroadcastViewPlan::GetSlowdown(1.f / 100.f, 0.f), 1.f);
+	TestEqual(TEXT("30fps 제한을 지키면 줄이지 않음"), BroadcastViewPlan::GetSlowdown(1.f / 30.f, 30.f), 1.f);
+	TestEqual(TEXT("144fps 제한을 지키면 줄이지 않음"), BroadcastViewPlan::GetSlowdown(1.f / 144.f, 144.f), 1.f);
+	TestEqual(TEXT("60fps를 지키면 높은 제한에 못 미쳐도 두 배까지만"), BroadcastViewPlan::GetSlowdown(1.f / 70.f, 144.f), 2.f);
+	TestTrue(TEXT("50fps면 두 배 넘게 줄임"), BroadcastViewPlan::GetSlowdown(1.f / 50.f, 60.f) > 2.f);
+	TestTrue(TEXT("더 느릴수록 더 줄임"), BroadcastViewPlan::GetSlowdown(1.f / 40.f, 144.f) > BroadcastViewPlan::GetSlowdown(1.f / 50.f, 144.f));
 	return true;
 }
 

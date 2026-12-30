@@ -39,12 +39,17 @@ struct FBroadcastViewTuning
 	FIntPoint Resolution = FIntPoint(640, 360);
 
 	//조작 중인 화면을 새로 찍는 간격. 게임 시계 배속과 무관하고, 게임을 일시정지하면 함께 멈춤
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.03", Units = "s"))
-	float CaptureInterval = 0.1f;
+	//60fps에서 낮음 15, 중간 20, 높음 30fps로 나옴. 본 화면을 가리는 PC 전체 화면은 단계와 무관하게 30fps
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.016", Units = "s"))
+	float CaptureInterval = 1.f / 30.f;
 
 	//조작 중이 아닌 화면을 새로 찍는 간격
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.03", Units = "s"))
-	float BackgroundCaptureInterval = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.016", Units = "s"))
+	float BackgroundCaptureInterval = 0.1f;
+
+	//본 화면이 느려서 휴대 화면을 덜 찍을 때 조작 중인 화면의 가장 긴 간격. 조작 중이 아닌 화면은 이 두 배까지
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.016", Units = "s"))
+	float SlowestCaptureInterval = 0.2f;
 
 	//방송 화면이 본 화면을 가린 동안 환경광을 갱신하는 간격. 0이면 갱신하지 않음
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0", Units = "s"))

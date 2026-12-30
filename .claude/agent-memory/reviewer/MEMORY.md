@@ -7,7 +7,7 @@
 - [기후 검수 점검점](weather-review-checks.md) — ShelterRect 중복 상수, 강제 콘솔 변수 잔존, 안개 농도 계산, 패널 테스트 색인
 - [에디터 도구 검수 점검점](editor-tooling-review-checks.md) — GUS 복원 어긋남, 토글 명령, 예제 코드 분기, 하드코딩 좌표, 지형 산출물 재현
 - [하늘 돔 검수 점검점](sky-dome-review-checks.md) — 해 원반은 0.2배로도 안 가려짐, 0.05초 갱신 간격, 별·달 곡선의 0 구간
-- [장면 캡처·클립 검수 점검점](scene-capture-review-checks.md) — 저빈도 캡처의 노출 지연, Salt XOR 난수 겹침, 스텝 루프 안 액터 생성
+- [장면 캡처·클립 검수 점검점](scene-capture-review-checks.md) — 저빈도 캡처의 노출 지연, 갱신 순서의 낮은 fps 굶김, Salt XOR 난수 겹침, 스텝 루프 안 액터 생성
 - [텍스처 재생성 검수 점검점](texture-regen-review-checks.md) — FileMD5 대조·픽셀 재현 확인, 젖음·눈 미검증, 실내로 번지는 Trim
 - [채널 스테이션 검수 점검점](channel-station-review-checks.md) — float 시간 누적, 제자리 로드, 꾹 누르는 중 행동 바뀜, 실물 1개의 중복 표시, 한도와 유예 시간
 - [머티리얼 HLSL 검수 점검점](material-shader-review-checks.md) — 픽셀별 주파수×Time 잡음, 마스크 sin 등고선, 층 문턱값, 굴절의 화면 비율 배율, UTF-16 코드 검색

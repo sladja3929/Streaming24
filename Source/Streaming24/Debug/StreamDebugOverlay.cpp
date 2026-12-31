@@ -129,7 +129,8 @@ void StreamDebugOverlay::Draw(UCanvas& Canvas, const UWorld& World)
 		Lines.Add(TEXT("운영 중인 채널 없음"));
 	}
 
-	FCanvasTextItem Item(FVector2D(16.0, 16.0), FText::FromString(FString::Join(Lines, TEXT("\n"))), FCoreStyle::GetDefaultFontStyle("Regular", 14), FLinearColor::White);
+	//HUD의 시각 표시와 임무 목록(네 줄)을 가리지 않도록 그 아래에서 시작. HUD 크기가 화면 높이를 따르므로 비율로 지정
+	FCanvasTextItem Item(FVector2D(16.0, Canvas.ClipY * 0.31), FText::FromString(FString::Join(Lines, TEXT("\n"))), FCoreStyle::GetDefaultFontStyle("Regular", 14), FLinearColor::White);
 	//Font가 비어 있으면 엔진이 그리기를 건너뜀
 	Item.Font = GEngine->GetMediumFont();
 	Item.EnableShadow(FLinearColor::Black);

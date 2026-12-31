@@ -56,6 +56,7 @@ public:
 
 	virtual bool CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FText GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual bool ExecutesOnRelease_Implementation(const AStreamPlayerCharacter* Interactor) const override;

@@ -18,6 +18,7 @@
 #include "Interaction/StreamCarryableItem.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerController.h"
+#include "Settings/StreamGameUserSettings.h"
 #include "Sleep/SleepSubsystem.h"
 #include "UI/DrowsinessWidget.h"
 #include "UI/PipHandheldWidget.h"
@@ -159,6 +160,11 @@ void AStreamPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerIn
 		EnhancedInput->BindAction(ApplyItemAction, ETriggerEvent::Completed, this, &AStreamPlayerCharacter::ApplyItemReleased);
 		EnhancedInput->BindAction(ApplyItemAction, ETriggerEvent::Canceled, this, &AStreamPlayerCharacter::ApplyItemReleased);
 	}
+
+	if (PauseAction)
+	{
+		EnhancedInput->BindAction(PauseAction, ETriggerEvent::Started, this, &AStreamPlayerCharacter::OpenPauseMenu);
+	}
 }
 
 FVector AStreamPlayerCharacter::GetPawnViewLocation() const
@@ -178,7 +184,7 @@ void AStreamPlayerCharacter::Move(const FInputActionValue& Value)
 void AStreamPlayerCharacter::Look(const FInputActionValue& Value)
 {
 	//당겨 볼수록 화면이 크게 움직이므로 배율만큼 느리게 회전
-	const FVector2D Input = Value.Get<FVector2D>() / CurrentZoom;
+	const FVector2D Input = Value.Get<FVector2D>() * UStreamGameUserSettings::Get()->GetMouseSensitivity() / CurrentZoom;
 
 	if (AStreamCarryableItem* Item = UsedItem.Get())
 	{
@@ -266,6 +272,14 @@ void AStreamPlayerCharacter::StopUsingItem()
 
 	UsedItem.Reset();
 	bApplyHeld = false;
+}
+
+void AStreamPlayerCharacter::OpenPauseMenu()
+{
+	if (AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>())
+	{
+		PlayerController->OpenPauseMenu();
+	}
 }
 
 void AStreamPlayerCharacter::InteractPressed()

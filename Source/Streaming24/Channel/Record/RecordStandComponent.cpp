@@ -35,12 +35,9 @@ bool URecordStandComponent::CanInteract_Implementation(const AStreamPlayerCharac
 
 FText URecordStandComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const ARecordStation* Station = GetStation();
-
 	if (FindJacketItem(Interactor))
 	{
-		const URecordDefinition* Old = Station->GetSlotCount() > 1 ? Station->FindSlotJacket(Station->FindJacketTarget(Slot)) : nullptr;
-		return Old ? FText::Format(LOCTEXT("ReplaceJacket", "재킷 세우기 ({0} 재킷과 교체)"), Old->DisplayName) : LOCTEXT("PlaceJacket", "재킷 세우기");
+		return LOCTEXT("PlaceJacket", "재킷 세우기");
 	}
 
 	if (FindBareItem(Interactor))
@@ -48,14 +45,36 @@ FText URecordStandComponent::GetInteractionPrompt_Implementation(const AStreamPl
 		return LOCTEXT("CoverRecord", "재킷 씌우기");
 	}
 
-	if (const URecordDefinition* Disc = FindTakeOutDisc(Interactor))
+	const URecordDefinition* Disc = FindTakeOutDisc(Interactor);
+	return Disc ? FText::Format(LOCTEXT("TakeOut", "{0} 꺼내기"), Disc->DisplayName) : FText::GetEmpty();
+}
+
+FText URecordStandComponent::GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const ARecordStation* Station = GetStation();
+
+	if (FindJacketItem(Interactor))
 	{
-		const ERecordDiscStatus Status = Station->GetDiscStatus(*Disc);
-		const FText StatusText = Status == ERecordDiscStatus::Playing ? LOCTEXT("Playing", "트는 중") : Status == ERecordDiscStatus::Waiting ? LOCTEXT("Waiting", "기다리는 중") : LOCTEXT("Finished", "다 틀었음");
-		return FText::Format(LOCTEXT("TakeOut", "{0} 꺼내기 ({1})"), Disc->DisplayName, StatusText);
+		const URecordDefinition* Old = Station->GetSlotCount() > 1 ? Station->FindSlotJacket(Station->FindJacketTarget(Slot)) : nullptr;
+		return Old ? FText::Format(LOCTEXT("ReplaceJacket", "{0} 재킷과 교체"), Old->DisplayName) : FText::GetEmpty();
 	}
 
-	return FText::GetEmpty();
+	const URecordDefinition* Disc = FindTakeOutDisc(Interactor);
+
+	if (!Disc)
+	{
+		return FText::GetEmpty();
+	}
+
+	switch (Station->GetDiscStatus(*Disc))
+	{
+	case ERecordDiscStatus::Playing:
+		return LOCTEXT("Playing", "트는 중");
+	case ERecordDiscStatus::Waiting:
+		return LOCTEXT("Waiting", "기다리는 중");
+	default:
+		return LOCTEXT("Finished", "다 틀었음");
+	}
 }
 
 float URecordStandComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

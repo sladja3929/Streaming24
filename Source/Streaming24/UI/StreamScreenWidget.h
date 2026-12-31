@@ -23,7 +23,7 @@ protected:
 #pragma region "Protected Variables"
 	//눌렀다 떼면 화면을 닫는 키
 	UPROPERTY(EditDefaultsOnly, Category = "Screen")
-	TArray<FKey> CloseKeys = { EKeys::Escape, EKeys::E };
+	TArray<FKey> CloseKeys = { EKeys::Escape };
 
 	//마우스로 닫는 버튼. 없어도 닫기 키로 닫을 수 있음
 	UPROPERTY(meta = (BindWidgetOptional))

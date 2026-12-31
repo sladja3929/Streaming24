@@ -40,17 +40,18 @@ bool UMaterialStorageComponent::CanInteract_Implementation(const AStreamPlayerCh
 
 FText UMaterialStorageComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
-	const AChannelStation* Station = GetStation();
-
-	if (!Station || !Material)
+	if (!Material)
 	{
 		return FText::GetEmpty();
 	}
 
-	const int32 Available = Station->GetAvailableStock(*Material);
-	//없을 때는 아래에 이유가 나오므로 수량을 붙이지 않음
-	const FText Format = GetReturnableItem(Interactor) ? LOCTEXT("PutBack", "보관하기 ({1})") : Available > 0 ? LOCTEXT("TakeOut", "{0} 꺼내기 ({1})") : LOCTEXT("TakeOutEmpty", "{0} 꺼내기");
-	return FText::Format(Format, Material->DisplayName, Material->GetStockText(Available));
+	return GetReturnableItem(Interactor) ? LOCTEXT("PutBack", "보관하기") : FText::Format(LOCTEXT("TakeOut", "{0} 꺼내기"), Material->DisplayName);
+}
+
+FText UMaterialStorageComponent::GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Material ? Material->GetStockText(Station->GetAvailableStock(*Material)) : FText::GetEmpty();
 }
 
 FText UMaterialStorageComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const

@@ -10,6 +10,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "UI/PipViewWidget.h"
+#include "UI/Theme/ThemeWidgets.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -19,6 +20,8 @@
 #else
 #define DEBUG_LOG(Format, ...)
 #endif
+
+#define LOCTEXT_NAMESPACE "PipHandheld"
 
 namespace
 {
@@ -63,10 +66,17 @@ void UPipHandheldWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	if (bShown && BuiltViewCount != GetHandheldViewCount())
+	if (!bShown)
+	{
+		return;
+	}
+
+	if (BuiltViewCount != GetHandheldViewCount())
 	{
 		Rebuild();
 	}
+
+	RefreshHints();
 }
 
 void UPipHandheldWidget::SetShown(bool bInShown)
@@ -115,6 +125,7 @@ void UPipHandheldWidget::Rebuild()
 
 	View->Watch(*this, Channels);
 	RefreshSelection();
+	RefreshHints();
 }
 
 void UPipHandheldWidget::RefreshSelection()
@@ -127,6 +138,24 @@ void UPipHandheldWidget::RefreshSelection()
 		//화면이 하나면 고를 것이 없으므로 표시하지 않음
 		Views[Index]->SetHighlighted(Views.Num() > 1 && Index == SelectedIndex);
 	}
+}
+
+void UPipHandheldWidget::RefreshHints()
+{
+	TArray<FKeyHintGroup, TInlineAllocator<4>> Groups;
+	Groups.Add({ LOCTEXT("Clip", "[RMB] 클립 저장").ToString(), !Channels.IsEmpty() });
+
+	//어느 화면에도 나오지 않은 채널이 있어야 바꿀 수 있음
+	Groups.Add({ LOCTEXT("Channel", "[Scroll] 채널 변경").ToString(), View->GetOpenedChannels().Num() > Channels.Num() });
+
+	//화면이 하나인 기기에는 없는 조작
+	if (Views.Num() > 1)
+	{
+		Groups.Add({ LOCTEXT("Select", "[MMB] 화면 선택").ToString(), true });
+	}
+
+	Groups.Add({ LOCTEXT("Close", "[Tab] 닫기").ToString(), true });
+	KeyHints->SetHints(Groups);
 }
 
 void UPipHandheldWidget::SaveClips()
@@ -199,3 +228,5 @@ void UPipHandheldWidget::NativeDestruct()
 
 	Super::NativeDestruct();
 }
+
+#undef LOCTEXT_NAMESPACE

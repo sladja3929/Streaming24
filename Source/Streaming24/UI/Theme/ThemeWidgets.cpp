@@ -1,0 +1,466 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "UI/Theme/ThemeWidgets.h"
+#include "Brushes/SlateNoResource.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
+#include "Components/StackBoxSlot.h"
+#include "Engine/Texture2D.h"
+
+#define ENABLE_DEBUG_LOG 1
+
+#if ENABLE_DEBUG_LOG
+	DEFINE_LOG_CATEGORY_STATIC(LogThemeWidgets, Log, All);
+#define DEBUG_LOG(Format, ...) UE_LOG(LogThemeWidgets, Warning, Format, ##__VA_ARGS__)
+#else
+#define DEBUG_LOG(Format, ...)
+#endif
+
+namespace
+{
+	//조작 목록에서 임무에 필요한 줄을 감싸는 바탕의 여백
+	const FMargin MissionRowPadding(9.f, 5.f, 11.f, 5.f);
+
+	FLinearColor GetThemeColor(EStreamUIColor Role, float Opacity = 1.f)
+	{
+		return UStreamUITheme::Get()->GetColor(Role).CopyWithNewOpacity(Opacity);
+	}
+
+	//Radius가 0보다 작으면 알약 모양
+	FSlateBrush MakeRoundedBrush(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f, FVector2f Size = FVector2f::ZeroVector)
+	{
+		if (Radius < 0.f)
+		{
+			//반지름을 넘기지 않는 생성자가 높이의 절반을 반지름으로 씀
+			return FSlateRoundedBoxBrush(Fill, Outline, OutlineWidth, Size);
+		}
+
+		return FSlateRoundedBoxBrush(Fill, Radius, Outline, OutlineWidth, Size);
+	}
+}
+
+void UThemeTextBlock::SetColorRole(EStreamUIColor InColorRole)
+{
+	ColorRole = InColorRole;
+
+	if (ColorRole != EStreamUIColor::Custom)
+	{
+		SetColorAndOpacity(GetThemeColor(ColorRole));
+	}
+}
+
+void UThemeTextBlock::SynchronizeProperties()
+{
+	const FSlateFontInfo* ThemeFont = UStreamUITheme::Get()->Fonts.Find(TextStyle);
+
+	if (ThemeFont && TextStyle != EStreamTextStyle::Custom)
+	{
+		FSlateFontInfo NewFont = *ThemeFont;
+
+		if (SizeOverride > 0.f)
+		{
+			NewFont.Size = SizeOverride;
+		}
+
+		SetFont(NewFont);
+	}
+
+	SetColorRole(ColorRole);
+	Super::SynchronizeProperties();
+}
+
+void UThemeBorder::SetFill(EStreamUIColor InFillRole, float InOpacity)
+{
+	if (FillRole != InFillRole || FillOpacity != InOpacity)
+	{
+		FillRole = InFillRole;
+		FillOpacity = InOpacity;
+		ApplyTheme();
+	}
+}
+
+void UThemeBorder::SetOutline(EStreamUIColor InOutlineRole, float InWidth)
+{
+	if (OutlineRole != InOutlineRole || OutlineWidth != InWidth)
+	{
+		OutlineRole = InOutlineRole;
+		OutlineWidth = InWidth;
+		ApplyTheme();
+	}
+}
+
+void UThemeBorder::SynchronizeProperties()
+{
+	ApplyTheme();
+	Super::SynchronizeProperties();
+}
+
+void UThemeBorder::ApplyTheme()
+{
+	//Custom이면 코드가 SetBrushColor로 바꾸는 색을 그대로 보여 주도록 흰 바탕을 씀
+	const FLinearColor Fill = GetThemeColor(FillRole, FillOpacity);
+	SetBrush(MakeRoundedBrush(Fill, CornerRadius, GetThemeColor(OutlineRole, OutlineWidth > 0.f ? 1.f : 0.f), OutlineWidth));
+
+	if (FillRole != EStreamUIColor::Custom)
+	{
+		SetBrushColor(FLinearColor::White);
+	}
+}
+
+void UThemeIcon::SetIcon(FName InIconName)
+{
+	if (IconName != InIconName)
+	{
+		IconName = InIconName;
+		ApplyTheme();
+	}
+}
+
+void UThemeIcon::SetColorRole(EStreamUIColor InColorRole)
+{
+	if (ColorRole != InColorRole)
+	{
+		ColorRole = InColorRole;
+		ApplyTheme();
+	}
+}
+
+void UThemeIcon::SynchronizeProperties()
+{
+	ApplyTheme();
+	Super::SynchronizeProperties();
+}
+
+void UThemeIcon::ApplyTheme()
+{
+	const FStreamUIIcon* Icon = UStreamUITheme::Get()->FindIcon(IconName);
+
+	if (!Icon)
+	{
+		SetBrush(FSlateNoResource(FVector2f(IconSize)));
+		return;
+	}
+
+	FSlateBrush NewBrush;
+	NewBrush.SetResourceObject(Icon->Texture);
+	NewBrush.ImageSize = FVector2f(IconSize);
+	SetBrush(NewBrush);
+	SetColorAndOpacity(ColorRole == EStreamUIColor::Custom ? Icon->Tint : GetThemeColor(ColorRole));
+}
+
+UThemeButton::UThemeButton()
+{
+	//눌러도 포커스가 화면에 남아 닫기 키(ESC)를 계속 화면이 받음
+	InitIsFocusable(false);
+}
+
+void UThemeButton::SetButtonStyle(EStreamButtonStyle InButtonStyle)
+{
+	if (ButtonStyle != InButtonStyle)
+	{
+		ButtonStyle = InButtonStyle;
+		ApplyTheme();
+	}
+}
+
+void UThemeButton::SynchronizeProperties()
+{
+	ApplyTheme();
+	Super::SynchronizeProperties();
+}
+
+void UThemeButton::ApplyTheme()
+{
+	FLinearColor Normal = GetThemeColor(EStreamUIColor::Surface);
+	FLinearColor Hovered = GetThemeColor(EStreamUIColor::SurfaceRaised);
+	FLinearColor Pressed = GetThemeColor(EStreamUIColor::Panel);
+	FLinearColor Disabled = GetThemeColor(EStreamUIColor::SurfaceRaised, 0.6f);
+
+	switch (ButtonStyle)
+	{
+	case EStreamButtonStyle::Primary:
+		Normal = GetThemeColor(EStreamUIColor::Brand);
+		Hovered = GetThemeColor(EStreamUIColor::BrandHover);
+		Pressed = GetThemeColor(EStreamUIColor::BrandPressed);
+		break;
+	case EStreamButtonStyle::Ghost:
+		Normal = FLinearColor::Transparent;
+		Disabled = Normal;
+		break;
+	case EStreamButtonStyle::Selected:
+		Normal = GetThemeColor(EStreamUIColor::Text);
+		Hovered = Normal;
+		Pressed = GetThemeColor(EStreamUIColor::TextMuted);
+		//글이 어두운색이라 못 쓰는 동안에도 바탕을 밝게 둠
+		Disabled = GetThemeColor(EStreamUIColor::TextMuted);
+		break;
+	case EStreamButtonStyle::Secondary:
+		break;
+	}
+
+	FButtonStyle NewStyle;
+	NewStyle.SetNormal(MakeRoundedBrush(Normal, CornerRadius));
+	NewStyle.SetHovered(MakeRoundedBrush(Hovered, CornerRadius));
+	NewStyle.SetPressed(MakeRoundedBrush(Pressed, CornerRadius));
+	NewStyle.SetDisabled(MakeRoundedBrush(Disabled, CornerRadius));
+	//글 색은 안에 든 위젯이 직접 정함
+	NewStyle.SetNormalForeground(FSlateColor::UseForeground());
+	NewStyle.SetHoveredForeground(FSlateColor::UseForeground());
+	NewStyle.SetPressedForeground(FSlateColor::UseForeground());
+	NewStyle.SetDisabledForeground(FSlateColor::UseForeground());
+	NewStyle.SetNormalPadding(FMargin(0.f));
+	NewStyle.SetPressedPadding(FMargin(0.f));
+	SetStyle(NewStyle);
+	SetBackgroundColor(FLinearColor::White);
+	SetColorAndOpacity(FLinearColor::White);
+}
+
+void UThemeProgressBar::SetFillRole(EStreamUIColor InFillRole)
+{
+	//매 프레임 불리므로 바뀌었을 때만 적용
+	if (FillRole != InFillRole)
+	{
+		FillRole = InFillRole;
+		SynchronizeProperties();
+	}
+}
+
+void UThemeProgressBar::SynchronizeProperties()
+{
+	FProgressBarStyle NewStyle;
+	NewStyle.SetBackgroundImage(MakeRoundedBrush(GetThemeColor(TrackRole), -1.f));
+	NewStyle.SetFillImage(MakeRoundedBrush(FLinearColor::White, -1.f));
+	NewStyle.SetMarqueeImage(MakeRoundedBrush(FLinearColor::White, -1.f));
+	NewStyle.SetEnableFillAnimation(false);
+	SetWidgetStyle(NewStyle);
+
+	if (FillRole != EStreamUIColor::Custom)
+	{
+		SetFillColorAndOpacity(GetThemeColor(FillRole));
+	}
+
+	Super::SynchronizeProperties();
+}
+
+void UThemeSlider::SynchronizeProperties()
+{
+	const FVector2f Size(ThumbSize);
+	FSliderStyle NewStyle;
+	NewStyle.SetNormalBarImage(FSlateNoResource());
+	NewStyle.SetHoveredBarImage(FSlateNoResource());
+	NewStyle.SetDisabledBarImage(FSlateNoResource());
+	NewStyle.SetNormalThumbImage(MakeRoundedBrush(GetThemeColor(EStreamUIColor::Brand), -1.f, FLinearColor::Transparent, 0.f, Size));
+	NewStyle.SetHoveredThumbImage(MakeRoundedBrush(GetThemeColor(EStreamUIColor::BrandHover), -1.f, FLinearColor::Transparent, 0.f, Size));
+	NewStyle.SetDisabledThumbImage(MakeRoundedBrush(GetThemeColor(EStreamUIColor::TextDisabled), -1.f, FLinearColor::Transparent, 0.f, Size));
+	NewStyle.SetBarThickness(0.f);
+	SetWidgetStyle(NewStyle);
+	SetSliderHandleColor(FLinearColor::White);
+	Super::SynchronizeProperties();
+}
+
+UKeyHintBox::UKeyHintBox()
+{
+	SetOrientation(Orient_Vertical);
+}
+
+void UKeyHintBox::SetHints(TConstArrayView<FKeyHintGroup> Groups, TConstArrayView<FName> MissionKeys)
+{
+	//매 프레임 불리므로 바뀌었을 때만 다시 만듦
+	if (ShownGroups == Groups && ShownMissionKeys == MissionKeys)
+	{
+		return;
+	}
+
+	ShownGroups = Groups;
+	ShownMissionKeys = MissionKeys;
+	ClearChildren();
+
+	for (const FKeyHintGroup& Group : ShownGroups)
+	{
+		if (Group.bNewSection && GetChildrenCount() > 0)
+		{
+			AddDivider();
+		}
+
+		AddRows(Group.Hint, Group.bEnabled);
+	}
+}
+
+void UKeyHintBox::AddRows(const FString& Source, bool bEnabled)
+{
+	FString Key;
+	int32 Position = 0;
+
+	while (Position < Source.Len())
+	{
+		const int32 Open = Source.Find(TEXT("["), ESearchCase::CaseSensitive, ESearchDir::FromStart, Position);
+		const int32 Close = Open == INDEX_NONE ? INDEX_NONE : Source.Find(TEXT("]"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open);
+
+		//짝이 맞는 대괄호가 더 없으면 나머지는 모두 마지막 키의 글
+		if (Close == INDEX_NONE)
+		{
+			AddRow(Key, Source.Mid(Position), bEnabled);
+			return;
+		}
+
+		AddRow(Key, Source.Mid(Position, Open - Position), bEnabled);
+		Key = Source.Mid(Open + 1, Close - Open - 1);
+		Position = Close + 1;
+	}
+
+	AddRow(Key, FString(), bEnabled);
+}
+
+void UKeyHintBox::AddRow(const FString& Key, const FString& Label, bool bEnabled)
+{
+	//첫 키보다 앞에 있는 글
+	if (Key.IsEmpty())
+	{
+		return;
+	}
+
+	const bool bVertical = IsVertical();
+	const bool bFirst = GetChildrenCount() == 0;
+	UHorizontalBox* Row = NewObject<UHorizontalBox>(this);
+	USizeBox* KeySpace = NewObject<USizeBox>(this);
+
+	if (bVertical)
+	{
+		//키캡 폭이 달라도 행동 글의 시작 위치가 맞게 자리 폭을 고정
+		KeySpace->SetMinDesiredWidth(34.f);
+	}
+
+	CastChecked<USizeBoxSlot>(KeySpace->SetContent(MakeKeycap(Key, bEnabled)))->SetHorizontalAlignment(HAlign_Center);
+
+	UHorizontalBoxSlot* KeySlot = Row->AddChildToHorizontalBox(KeySpace);
+	KeySlot->SetPadding(FMargin(0.f, 0.f, bVertical ? 11.f : 6.f, 0.f));
+	KeySlot->SetVerticalAlignment(VAlign_Center);
+
+	UThemeTextBlock* TextBlock = NewObject<UThemeTextBlock>(this);
+	TextBlock->TextStyle = TextStyle;
+	TextBlock->ColorRole = bEnabled ? EStreamUIColor::Text : EStreamUIColor::TextDisabled;
+	TextBlock->SetText(FText::FromString(Label.TrimStartAndEnd()));
+	Row->AddChildToHorizontalBox(TextBlock)->SetVerticalAlignment(VAlign_Center);
+
+	FMargin Padding = bFirst ? FMargin(0.f) : bVertical ? FMargin(0.f, 9.f, 0.f, 0.f) : FMargin(18.f, 0.f, 0.f, 0.f);
+	UWidget* Content = Row;
+
+	if (bEnabled && ShownMissionKeys.Contains(FName(*Key)))
+	{
+		Content = MakeMissionRow(*Row);
+
+		//바탕만큼 바깥으로 넓혀 다른 줄과 키캡 위치를 맞춤
+		Padding = Padding - MissionRowPadding;
+	}
+
+	UStackBoxSlot* RowSlot = AddChildToStackBox(Content);
+	RowSlot->SetVerticalAlignment(VAlign_Center);
+	RowSlot->SetPadding(Padding);
+}
+
+UWidget* UKeyHintBox::MakeMissionRow(UHorizontalBox& Row)
+{
+	UThemeBorder* Ring = NewObject<UThemeBorder>(this);
+	Ring->FillOpacity = 0.f;
+	Ring->CornerRadius = -1.f;
+	Ring->OutlineRole = EStreamUIColor::Text;
+	Ring->OutlineWidth = 2.f;
+
+	USizeBox* RingSize = NewObject<USizeBox>(this);
+	RingSize->SetWidthOverride(16.f);
+	RingSize->SetHeightOverride(16.f);
+	RingSize->SetContent(Ring);
+
+	UHorizontalBoxSlot* RingSlot = Row.AddChildToHorizontalBox(RingSize);
+	RingSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
+	RingSlot->SetVerticalAlignment(VAlign_Center);
+
+	UThemeBorder* Highlight = NewObject<UThemeBorder>(this);
+	Highlight->FillRole = EStreamUIColor::Text;
+	Highlight->FillOpacity = 0.16f;
+	Highlight->CornerRadius = 9.f;
+	Highlight->SetPadding(MissionRowPadding);
+	Highlight->SetContent(&Row);
+	return Highlight;
+}
+
+void UKeyHintBox::AddDivider()
+{
+	UThemeBorder* Line = NewObject<UThemeBorder>(this);
+	Line->FillRole = EStreamUIColor::SurfaceRaised;
+	Line->CornerRadius = 0.f;
+
+	const bool bVertical = IsVertical();
+	USizeBox* LineSize = NewObject<USizeBox>(this);
+
+	if (bVertical)
+	{
+		LineSize->SetHeightOverride(1.f);
+	}
+	else
+	{
+		LineSize->SetWidthOverride(1.f);
+	}
+
+	LineSize->SetContent(Line);
+	AddChildToStackBox(LineSize)->SetPadding(bVertical ? FMargin(0.f, 10.f, 0.f, 1.f) : FMargin(18.f, 0.f, 0.f, 0.f));
+}
+
+UWidget* UKeyHintBox::MakeKeycap(const FString& Key, bool bEnabled)
+{
+	struct FMouseKey
+	{
+		const TCHAR* Key;
+		const TCHAR* Body;
+		const TCHAR* Part;
+	};
+
+	static constexpr FMouseKey MouseKeys[] =
+	{
+		{ TEXT("LMB"), TEXT("Mouse"), TEXT("MouseLeft") },
+		{ TEXT("RMB"), TEXT("Mouse"), TEXT("MouseRight") },
+		{ TEXT("MMB"), TEXT("MouseBody"), TEXT("MouseWheel") },
+		{ TEXT("Scroll"), TEXT("MouseScroll"), TEXT("MouseScrollWheel") }
+	};
+
+	for (const FMouseKey& MouseKey : MouseKeys)
+	{
+		if (Key == MouseKey.Key)
+		{
+			return MakeMouseIcon(MouseKey.Body, MouseKey.Part, bEnabled);
+		}
+	}
+
+	UThemeTextBlock* TextBlock = NewObject<UThemeTextBlock>(this);
+	TextBlock->TextStyle = EStreamTextStyle::Badge;
+	TextBlock->ColorRole = bEnabled ? EStreamUIColor::TextInverse : EStreamUIColor::TextDisabled;
+	TextBlock->SetText(FText::FromString(Key));
+
+	UThemeBorder* Keycap = NewObject<UThemeBorder>(this);
+	Keycap->FillRole = bEnabled ? EStreamUIColor::Text : EStreamUIColor::SurfaceRaised;
+	Keycap->CornerRadius = 7.f;
+	Keycap->SetPadding(FMargin(10.f, 4.f));
+	Keycap->SetHorizontalAlignment(HAlign_Center);
+	Keycap->SetVerticalAlignment(VAlign_Center);
+	Keycap->SetContent(TextBlock);
+	return Keycap;
+}
+
+UWidget* UKeyHintBox::MakeMouseIcon(FName Body, FName Part, bool bEnabled)
+{
+	UOverlay* Stack = NewObject<UOverlay>(this);
+
+	for (const FName Name : { Body, Part })
+	{
+		UThemeIcon* Icon = NewObject<UThemeIcon>(this);
+		Icon->IconName = Name;
+		Icon->ColorRole = !bEnabled ? EStreamUIColor::TextDisabled : Name == Part ? EStreamUIColor::Brand : EStreamUIColor::Text;
+		Icon->IconSize = 26.f;
+		Stack->AddChildToOverlay(Icon);
+	}
+
+	return Stack;
+}

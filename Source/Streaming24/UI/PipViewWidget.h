@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "PipViewWidget.generated.h"
 
+class UBroadcastBadgeWidget;
 class UBroadcastSimSubsystem;
 class UBroadcastViewSubsystem;
 class UButton;
@@ -72,9 +73,8 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> NameText;
 
-	//오프라인·방송 중·방송 사고
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> StatusText;
+	TObjectPtr<UBroadcastBadgeWidget> StateBadge;
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UPanelWidget> GaugeList;

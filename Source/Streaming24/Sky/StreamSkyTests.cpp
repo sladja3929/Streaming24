@@ -93,6 +93,11 @@ bool FStreamSkyCelestialPoseTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("일출 순간의 라이트 배율"), StreamSky::GetCelestialPose(6.f, Tuning).LightFade, 0.f, 0.001f);
 	TestEqual(TEXT("일몰 순간의 라이트 배율"), StreamSky::GetCelestialPose(18.f, Tuning).LightFade, 0.f, 0.001f);
 
+	TestEqual(TEXT("일출 순간의 해 위치"), StreamSky::GetCelestialPose(6.f, Tuning).Arc, 0.f, 0.001f);
+	TestEqual(TEXT("정오의 해 위치"), Noon.Arc, 0.5f, 0.001f);
+	TestEqual(TEXT("일몰 순간의 달 위치"), StreamSky::GetCelestialPose(18.f, Tuning).Arc, 0.f, 0.001f);
+	TestEqual(TEXT("자정의 달 위치"), Midnight.Arc, 0.5f, 0.001f);
+
 	FVector Previous = StreamSky::GetCelestialPose(0.f, Tuning).SunDirection;
 
 	for (int32 Minute = 1; Minute <= GameTime::MinutesPerDay; ++Minute)

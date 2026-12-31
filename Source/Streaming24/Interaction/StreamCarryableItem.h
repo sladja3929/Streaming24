@@ -46,10 +46,13 @@ public:
 
 	bool HasArrived() const { return bLeaving && MoveAlpha >= 1.f; }
 
-	//들고 있는 동안 할 수 있는 조작 안내. 없으면 비움
+	//화면 가운데 아래에 표시할 이름. 앞뒤처럼 모습을 구분할 말이 있으면 붙임. 없으면 비움
+	virtual FText GetHeldName() const { return FText::GetEmpty(); }
+
+	//들고 있는 동안 할 수 있는 조작. "[키] 행동 [키] 행동" 형식이며 왼쪽 아래 목록에 조작마다 한 줄로 표시. 없으면 비움
 	virtual FText GetHeldHint() const { return FText::GetEmpty(); }
 
-	//지금은 할 수 없는 조작 안내. GetHeldHint 뒤에 회색으로 이어서 표시. 없으면 비움
+	//지금은 할 수 없는 조작 안내. 목록 끝에 회색으로 표시. 없으면 비움
 	virtual FText GetDisabledHint() const { return FText::GetEmpty(); }
 
 	//든 채로 뒤집기

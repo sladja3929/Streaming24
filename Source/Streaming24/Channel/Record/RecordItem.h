@@ -28,6 +28,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void OnPickedUp() override;
+	virtual FText GetHeldName() const override;
 	virtual FText GetHeldHint() const override;
 	virtual FText GetDisabledHint() const override;
 	virtual void TurnOver() override;

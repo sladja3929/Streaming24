@@ -115,6 +115,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> ApplyItemAction;
 
+	//일시정지 메뉴 열기
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PauseAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UPipHandheldWidget> PipHandheldClass;
 
@@ -168,6 +172,7 @@ private:
 	void ToggleUseItem();
 	void ApplyItemPressed();
 	void ApplyItemReleased();
+	void OpenPauseMenu();
 
 	//쓸 수 없는 물체면 아무것도 하지 않음
 	void StartUsingItem();

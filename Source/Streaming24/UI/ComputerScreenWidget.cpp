@@ -2,9 +2,9 @@
 
 #include "UI/ComputerScreenWidget.h"
 #include "Components/Border.h"
-#include "Components/Button.h"
 #include "Components/SizeBox.h"
 #include "Components/WidgetSwitcher.h"
+#include "UI/Menu/MenuButtonWidget.h"
 #include "UI/PipMonitorWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -28,9 +28,9 @@ void UComputerScreenWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	ShopTab->OnClicked.AddDynamic(this, &UComputerScreenWidget::HandleShopClicked);
-	ForecastTab->OnClicked.AddDynamic(this, &UComputerScreenWidget::HandleForecastClicked);
-	MonitorTab->OnClicked.AddDynamic(this, &UComputerScreenWidget::HandleMonitorClicked);
+	ShopTab->OnClicked.AddUObject(this, &UComputerScreenWidget::ShowPage, ShopPage);
+	ForecastTab->OnClicked.AddUObject(this, &UComputerScreenWidget::ShowPage, ForecastPage);
+	MonitorTab->OnClicked.AddUObject(this, &UComputerScreenWidget::ShowPage, BroadcastPage);
 	DefaultDimColor = Dim->GetBrushColor();
 	DefaultPanelSize = FVector2D(PanelSize->GetWidthOverride(), PanelSize->GetHeightOverride());
 	ShowPage(ShopPage);
@@ -46,26 +46,11 @@ void UComputerScreenWidget::ShowPage(int32 Index)
 	Dim->SetBrushColor(bMonitor ? FLinearColor::Black : DefaultDimColor);
 	MonitorPage->SetShown(bMonitor);
 
-	//열려 있는 페이지의 탭은 누를 수 없는 모양으로 표시
-	ShopTab->SetIsEnabled(Index != ShopPage);
-	ForecastTab->SetIsEnabled(Index != ForecastPage);
-	MonitorTab->SetIsEnabled(!bMonitor);
+	//열려 있는 페이지의 탭은 고른 모양으로 표시
+	ShopTab->SetButtonStyle(Index == ShopPage ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
+	ForecastTab->SetButtonStyle(Index == ForecastPage ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
+	MonitorTab->SetButtonStyle(bMonitor ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
 
-	//누른 탭이 비활성으로 바뀌면 포커스를 잃어 닫기 키가 듣지 않으므로 화면으로 되돌림
+	//닫기 키가 계속 듣도록 포커스를 화면에 둠
 	SetKeyboardFocus();
-}
-
-void UComputerScreenWidget::HandleShopClicked()
-{
-	ShowPage(ShopPage);
-}
-
-void UComputerScreenWidget::HandleForecastClicked()
-{
-	ShowPage(ForecastPage);
-}
-
-void UComputerScreenWidget::HandleMonitorClicked()
-{
-	ShowPage(BroadcastPage);
 }

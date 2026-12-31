@@ -163,6 +163,7 @@ void UInteractionComponent::UpdateFocus()
 {
 	UObject* NewTarget = FindTarget();
 	const FText NewPrompt = NewTarget ? IStreamInteractable::Execute_GetInteractionPrompt(NewTarget, OwnerCharacter) : FText::GetEmpty();
+	const FText NewStatus = NewTarget ? IStreamInteractable::Execute_GetInteractionStatus(NewTarget, OwnerCharacter) : FText::GetEmpty();
 	const FText NewBlockReason = NewTarget ? IStreamInteractable::Execute_GetInteractionBlockReason(NewTarget, OwnerCharacter) : FText::GetEmpty();
 	const float NewHoldTime = NewTarget ? IStreamInteractable::Execute_GetInteractionHoldTime(NewTarget, OwnerCharacter) : 0.f;
 	const FName NewSubject = NewTarget ? IStreamInteractable::Execute_GetInteractionSubject(NewTarget, OwnerCharacter) : FName();
@@ -170,11 +171,11 @@ void UInteractionComponent::UpdateFocus()
 	//파괴된 대상과 nullptr을 구분해야 프롬프트 숨김 알림이 빠지지 않음
 	const bool bTargetChanged = !FocusedTarget.HasSameIndexAndSerialNumber(TWeakObjectPtr<UObject>(NewTarget));
 
-	//같은 대상이라도 할 일이 바뀌면 처음부터 다시 눌러야 함. 문구는 누르는 중에도 바뀔 수 있어 비교하지 않음
+	//같은 대상이라도 할 일이 바뀌면 처음부터 다시 눌러야 함. 문구와 상태는 누르는 중에도 바뀔 수 있어 비교하지 않음
 	const bool bBlockChanged = NewBlockReason.IsEmpty() != FocusedBlockReason.IsEmpty();
 	const bool bActionChanged = bTargetChanged || bBlockChanged || NewHoldTime != FocusedHoldTime || NewSubject != FocusedSubject;
 
-	if (!bActionChanged && NewPrompt.EqualTo(FocusedPrompt) && NewBlockReason.EqualTo(FocusedBlockReason))
+	if (!bActionChanged && NewPrompt.EqualTo(FocusedPrompt) && NewStatus.EqualTo(FocusedStatus) && NewBlockReason.EqualTo(FocusedBlockReason))
 	{
 		return;
 	}
@@ -186,11 +187,12 @@ void UInteractionComponent::UpdateFocus()
 
 	FocusedTarget = NewTarget;
 	FocusedPrompt = NewPrompt;
+	FocusedStatus = NewStatus;
 	FocusedBlockReason = NewBlockReason;
 	FocusedHoldTime = NewHoldTime;
 	FocusedSubject = NewSubject;
 
-	OnFocusChanged.Broadcast(NewTarget, NewPrompt, NewHoldTime, NewBlockReason);
+	OnFocusChanged.Broadcast(NewTarget, NewPrompt, NewStatus, NewHoldTime, NewBlockReason);
 }
 
 void UInteractionComponent::UpdateHold(float DeltaTime)

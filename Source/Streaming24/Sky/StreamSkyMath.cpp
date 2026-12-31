@@ -48,6 +48,7 @@ FStreamCelestialPose StreamSky::GetCelestialPose(float HourOfDay, const UStreamT
 	const float ArcLength = Pose.bSunUp ? DayLength : HoursPerDay - DayLength;
 	const float ArcElapsed = Pose.bSunUp ? HourOfDay - Tuning.SunriseHour : FMath::Fmod(HourOfDay - Tuning.SunsetHour + HoursPerDay, HoursPerDay);
 	const float Arc = FMath::Clamp(ArcElapsed / FMath::Max(ArcLength, UE_KINDA_SMALL_NUMBER), 0.f, 1.f);
+	Pose.Arc = Arc;
 
 	const float MaxElevation = Pose.bSunUp ? Tuning.MaxSunElevation : Tuning.MaxMoonElevation;
 	const float LowestElevation = Pose.bSunUp ? LowestSunElevation : LowestMoonElevation;

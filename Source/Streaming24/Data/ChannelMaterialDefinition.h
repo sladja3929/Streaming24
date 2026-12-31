@@ -38,7 +38,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
 	FText UsePrompt = NSLOCTEXT("MaterialRefill", "Refill", "넣기");
 
-	//지금은 쓸 수 없을 때 상호작용 문구 아래에 나오는 이유
+	//지금은 쓸 수 없을 때 화면 가운데에 나오는 이유
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Refill")
 	FText BlockReason = NSLOCTEXT("MaterialRefill", "NotNeeded", "가득 찼습니다");
 

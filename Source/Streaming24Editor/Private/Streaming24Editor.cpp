@@ -28,7 +28,7 @@ void FStreaming24EditorModule::StartupModule()
 
 void FStreaming24EditorModule::ApplyStartupGraphicsDefaults(double StartupDuration)
 {
-	//설정 파일에는 저장하지 않음. 켠 뒤에는 F9 패널이나 에디터 품질 메뉴로 자유롭게 변경
+	//설정 파일에는 저장하지 않음. 켠 뒤에는 F2 패널이나 에디터 품질 메뉴로 자유롭게 변경
 	Scalability::FQualityLevels Levels;
 	Levels.SetFromSingleQualityLevel(StartupQualityLevel);
 	Scalability::SetQualityLevels(Levels);

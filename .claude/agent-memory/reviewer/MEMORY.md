@@ -23,3 +23,5 @@
 - [방송 중 표시 검수 점검점](onair-indicator-review-checks.md) — 실내에서 안 보이는 빛 번짐, 조명의 방송 화면 누출, pip는 EXR
 - [텍스처 그룹 검수 점검점](texture-group-review-checks.md) — 분류 누락, git에 안 남는 lod_group, 높음 상한, 낮음의 타일링 뭉갬
 - [LOD·전등 반경·해 회전 검수 점검점](lod-light-radius-review-checks.md) — 각진 천장등, 감쇠 창의 어두워짐, 낮은 해의 그림자 이동
+- [UI·설정 검수 점검점](ui-settings-review-checks.md) — 첫 실행 그래픽 단계 미적용, GC로 사라지는 테마 에셋, 패키지에서만 드러나는 문제
+- [안내·패널 검수 점검점](interaction-prompt-review-checks.md) — 매 프레임 색 역할 뒤집기, 시험 스크립트의 저장 파일 덮어쓰기

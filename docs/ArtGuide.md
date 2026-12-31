@@ -51,6 +51,7 @@
 | 텍스처 | `T_<Name>_BC` / `_N` (DirectX) / `_ORM` (AO·Roughness·Metallic) | `T_Turntable_ORM` |
 | 머티리얼 | `M_<Name>`, 인스턴스는 `MI_<Name>` | `MI_Turntable` |
 | 소리 | `SW_<Name>` | `SW_Record_Biolumina` |
+| UI 위젯 / 아이콘 | `WBP_<Name>` / `T_Icon_<Name>` | `WBP_Hud`, `T_Icon_Rain` |
 | 콜리전 | UE에서 단순 형태로 넣는다 (`ue_import.py`의 `collision=`) | |
 - 원본 아트: `ArtSource/Blender/<Name>.blend`, 내보낸 파일: `ArtSource/Export/<Name>/` (UE `Content/` 밖에 둔다).
 - UE 경로 제안: `Content/Channels/<Channel>/Meshes|Textures|Materials`, 공용 소품은 `Content/Props/`.
@@ -65,6 +66,33 @@
 | `Environment/Materials` | 여러 머티리얼이 함께 쓰는 것 (`MPC_Season`, `MPC_GlobalWind`, `MF_Wetness`) |
 | `Environment/Yard`, `Environment/House` | 울타리·대문, 집 |
 
+## UI 테마
+스트리밍 사이트의 어두운 화면을 따른다. 바탕은 검은색과 회색이고, 빨강은 LIVE 표시·주 버튼·진행 표시(길게 누르기 막대는 Hold)·지금 누를 수 있는 곳(조준점, 마우스 버튼·휠)에만 쓴다.
+
+- 색·글꼴·아이콘은 `Content/UI/DA_UITheme`(`UStreamUITheme`) 한 곳에 있다. 위젯에는 색 값 대신 쓰임새(`ColorRole`, `TextStyle`, `ButtonStyle`)를 지정한다. 테마 위젯은 `Source/Streaming24/UI/Theme/ThemeWidgets.h`의 `UTheme*`다
+- 상황에 따라 코드가 색을 바꾸는 위젯만 `Custom`으로 두고, 코드도 테마에서 색을 가져온다
+
+| 쓰임새 | 색 | 쓰는 곳 |
+|---|---|---|
+| Background / Panel | `#0F0F0F` / `#1C1C1C` | 화면 바탕 / 창 |
+| Surface / SurfaceRaised | `#272727` / `#3A3A3A` | 목록 줄·보조 버튼 / 마우스를 올린 상태 |
+| Text / TextMuted / TextDisabled | `#F1F1F1` / `#AAAAAA` / `#8A8A8A` | 본문 / 설명 / 못 쓰는 항목 |
+| Brand / BrandHover / BrandPressed | `#D63A41` / `#E5525A` / `#B52E35` | LIVE, 주 버튼, 슬라이더 |
+| Warning / Positive | `#F2B84B` / `#4CB782` | 방송 사고·주의 / 좋은 상태 |
+| Hold | `#E0A10C` | 길게 누르는 동안 차는 막대 |
+
+- 순수한 빨강(`#FF0000`)은 쓰지 않는다. 어두운 바탕에서 오래 보면 눈이 피로하다
+- 글꼴은 Pretendard 하나를 Medium·SemiBold·Bold로 쓴다. 크기는 테마의 글 스타일 7개(Display, Title, Heading, Label, Body, Caption, Badge)에서 고르고, 꼭 필요할 때만 `UThemeTextBlock`의 `SizeOverride`로 바꾼다
+- 방송 상태는 어디서나 `WBP_BroadcastBadge`로 보인다: 오프라인(회색) / LIVE(빨강) / 방송 사고(노랑)
+- 화면 가운데에는 조준점과, 그 아래에 누르기 막대와 상태만 둔다. 막대는 길게 누르는 동안에만 짙은 노란색으로 차오르고, 떼면 실행되는 때에 초록으로 바뀐다. 상태는 대상의 수량이나 상태(`3/12개`, `트는 중`)이며, 지금 할 수 없으면 그 이유(`절단목을 올려 주세요`)로 바뀐다. 알릴 것이 없으면 비워서 장작 패기처럼 되풀이하는 행동을 가리지 않는다
+- 가리킨 대상과 손에 든 물건에 하는 조작은 왼쪽 아래 목록에 한 줄씩 쌓는다. 맨 위가 가리킨 대상에 왼쪽 버튼으로 하는 행동이고, 그 아래가 손에 든 물건의 조작이다. 지금 할 수 없는 조작은 빼지 않고 회색으로 남긴다. 두 묶음 사이에는 가는 선을 긋고 이름 제목은 달지 않는다(대상은 조준점이, 든 물건은 가운데 아래 이름이 알려 준다). 새 조작도 여기에 더한다. 휴대 방송 화면의 조작(클립 저장, 채널 변경, 화면 선택, 닫기)은 이 목록에 넣지 않고 휴대 화면 바로 아래에 한 줄로 놓는다
+- 손에 든 물건의 이름은 화면 가운데 아래에 둔다
+- 글 속의 키는 `[R]`처럼 대괄호로 적으면 `UKeyHintBox`가 키캡으로 그리며 줄을 나누고, `[LMB]` `[RMB]` `[MMB]`(휠 누르기) `[Scroll]`(휠 돌리기)은 그 부분을 칠한 마우스 아이콘으로 그린다. 방향을 가로로 두면 한 줄에 늘어놓는다.
+- 임무는 왼쪽 위 시각 표시 아래에 한 번에 한 묶음, 네 줄까지 둔다. 줄은 빈 동그라미 + `~하기` + 진행 수(여러 번 해야 할 때만)이고, 끝난 줄은 Positive 체크로 바뀌며 글이 흐려진다. 모두 끝나면 잠시 보여 준 뒤 사라진다. 어떤 키인지는 목록에 적지 않고, 그 조작이 왼쪽 아래 목록에 나왔을 때 그 줄을 옅은 바탕과 같은 빈 동그라미로 강조한다(할 수 없어 회색인 줄은 강조하지 않는다). 설정에서 목록과 강조를 함께 끌 수 있다
+- 임무를 띄울 때는 `AStreamInteractionHUD::SetMissions`에 묶음 전체를 넘기고, 강조할 키는 `SetMissionKeysProvider`로 알려 준다. UI는 넘겨받은 값을 보여 주기만 하고 진행을 판단하지 않는다
+- 하루 중 어디쯤인지는 HUD의 작은 하늘(`USkyDial`)이 보여 준다. 실제 하늘과 같은 일출·일몰 시각으로 해와 달이 왼쪽에서 오른쪽으로 움직이고, 바탕색이 시간대를 따른다
+- 아이콘은 흰색 SVG(`ArtSource/UI/Icons/`)를 PNG로 바꿔 임포트하고 색은 위젯에서 입힌다
+
 ## UE5 임포트
 아래의 FBX·압축·색 공간·Nanite 설정은 `texture-material` 스킬의 `scripts/ue_import.py`가 넣는다.
 - FBX: Import Normals and Tangents, Combine Meshes 끔, Auto Generate Collision 끔 (단순 충돌은 임포트한 뒤 따로 넣는다. FBX의 `UCX_`는 지금 임포트 경로에서 들어오지 않는다).
@@ -77,7 +105,7 @@
 메시는 `Content/Channels/Aquarium|Telescope|BirdFeeder/Meshes/SM_<이름>_T1|T2|T3_*`. 단계마다 움직이거나 재질이 다른 부분을 나눠 두었다.
 - **자리 값:** 게임에서 쓸 위치는 `ArtSource/Export/<이름>_kit.json`에 cm 단위로 있다. 어항은 물고기가 다닐 범위(`swim_min`, `swim_max`)·수면 높이·조명, 망원경은 회전축·고도 한계(`pitch_limit`)·접안렌즈, 모이통은 새가 앉을 자리(`perch`). `size_cm`은 받침까지 포함한 겉 크기이고, 물고기 범위는 수조 안쪽 기준이다. `place_y`가 있으면 받침 위에 놓을 때 앞뒤로 그만큼 옮긴다(앞이 휜 어항 2단계는 뒤로 4 cm). 나머지 자리 값은 모두 메시 원점 기준이라 물고기 범위·조명도 `place_y`만큼 함께 옮긴다.
 - **망원경:** `Base`(고정) → `Yaw`(좌우) → `Tube`(고도) 순서로 붙이고, `Tube`의 `mount` 자리에 둘 중 하나를 단다. 방송할 때는 `Camera`(촬영 카메라와 연결부), 눈으로 볼 때는 `Eyepiece`(접안부)이다. 고도는 카메라를 달았으면 `pitch_limit`, 접안부를 달았으면 `pitch_limit_eyepiece` 안에서만 돌린다. 넘으면 받침에 닿는다. 이 카메라에는 렌즈가 없다(망원경이 렌즈). 화면은 카메라 자리가 아니라 경통 앞(`lens`)에서 찍어야 경통 속이 나오지 않는다.
-- **망원경의 방송 중 표시:** `Tally`를 `Camera`와 같은 `mount` 자리에 함께 단다. 1단계는 카메라 뒤 화면의 `● LIVE`와 송신기 위의 등, 2·3단계는 카메라 뒤 테두리의 붉은 고리와, 방송 중에만 나타나는 작은 `LIVE` 등이다. 재질과 켜고 끄는 법은 공용 방송 카메라(아래)와 같다. 빛 번짐(`MI_Telescope_Glow`)과 조명은 kit의 `sign` 자리(`mount` 기준)에 두고, 어두운 곳에서 관측을 방해하지 않게 공용 카메라보다 약하게 한다. 지금은 방송 상태가 없어 임시 액터에서 F9 "소품(임시)" 탭으로 켜고 끈다. 채널을 구현할 때 실제 방송 상태에 잇는다.
+- **망원경의 방송 중 표시:** `Tally`를 `Camera`와 같은 `mount` 자리에 함께 단다. 1단계는 카메라 뒤 화면의 `● LIVE`와 송신기 위의 등, 2·3단계는 카메라 뒤 테두리의 붉은 고리와, 방송 중에만 나타나는 작은 `LIVE` 등이다. 재질과 켜고 끄는 법은 공용 방송 카메라(아래)와 같다. 빛 번짐(`MI_Telescope_Glow`)과 조명은 kit의 `sign` 자리(`mount` 기준)에 두고, 어두운 곳에서 관측을 방해하지 않게 공용 카메라보다 약하게 한다. 지금은 방송 상태가 없어 임시 액터에서 F2 "소품(임시)" 탭으로 켜고 끈다. 채널을 구현할 때 실제 방송 상태에 잇는다.
 - **다시 만들기:** `ArtSource/Blender/scripts/`의 `channel_textures.py`(바닥재·모이·잎·달) → `aquarium_props.py`·`telescope_props.py`·`feeder_props.py`(인자 `t1|t2|t3`). 한 단계의 조각은 텍스처 한 벌을 나눠 쓰므로 다시 구우면 그 단계의 메시와 텍스처를 모두 다시 들인다. 망원경의 `Tally`만 고칠 때는 `--onair`를 붙이면 굽지 않고 그 메시만 다시 내보낸다. UE 임포트 스크립트 `WorkData/ChannelProps/tools/channel_props_ue.py`는 git에 없고 작업 PC에만 있다. 없으면 공용 `ue_import.py`로 재질 짝을 다시 적는다.
 
 ## 공용 방송 카메라
@@ -192,5 +220,5 @@
 - **머티리얼:** 지면·식생은 젖음·눈 덮임·구름량을 `MPC_Season`에서 받는다. 머티리얼마다 따로 파라미터를 만들지 않는다.
   먼 거리 보정은 머티리얼 안에 있다: 풀 메시가 사라지는 거리 밖의 초지 색(`S24_GrassFar`, `M_YardLandscape`), 먼 나무 잎 채움(`S24_FarOpacity`, `MF_Foliage`).
 - **창유리:** 방송 카메라에 잡히는 창은 `MI_House_GlassStudy`, 나머지 창·문은 `M_House_Glass`를 쓴다. 낮음에서는 두 재질의 계산이 같고, 중간부터 방송 창에만 방 반사와 가장자리 먼지, 높음부터 유리 물결과 물방울이 더해진다.
-- **확인:** 플레이 중 F9 패널의 그래픽 버튼으로 낮음·중간·높음을 바꿔 가며 본다. 성능 수치는 큰 개편이거나 요청이 있을 때만 `.claude/skills/graphics-optimization/scripts/gfx_kit.py`의 `measure`로 잰다(단계를 있는 그대로 적용한 시점별 GPU 시간·VRAM과 그 단계의 콘솔 변수 값). 바꾸기 전에 먼저 재고, 같은 PIE 세션에서 전·후를 이어 잰 값만 비교한다. 절차와 함정은 `graphics-optimization` 스킬에 있다.
+- **확인:** 플레이 중 F2 패널의 그래픽 버튼으로 낮음·중간·높음을 바꿔 가며 본다. 성능 수치는 큰 개편이거나 요청이 있을 때만 `.claude/skills/graphics-optimization/scripts/gfx_kit.py`의 `measure`로 잰다(단계를 있는 그대로 적용한 시점별 GPU 시간·VRAM과 그 단계의 콘솔 변수 값). 바꾸기 전에 먼저 재고, 같은 PIE 세션에서 전·후를 이어 잰 값만 비교한다. 절차와 함정은 `graphics-optimization` 스킬에 있다.
   식생을 크게 늘리는 개편에서는 숲을 정면으로 보는 시점의 GPU 시간을 낮음 단계에서 다시 잰다. 식생은 LOD 메시로 그려지므로 비용은 인스턴스 수와 겹쳐 그려지는 잎 면적이다.

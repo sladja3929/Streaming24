@@ -4,6 +4,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "CoreMinimal.h"
+#include "UI/Theme/StreamUITheme.h"
 #include "PipGaugeWidget.generated.h"
 
 class UProgressBar;
@@ -32,10 +33,10 @@ protected:
 	TObjectPtr<UProgressBar> RatioBar;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gauge")
-	FLinearColor NormalColor = FLinearColor(0.9f, 0.62f, 0.3f);
+	EStreamUIColor NormalColor = EStreamUIColor::Text;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gauge")
-	FLinearColor LowColor = FLinearColor(0.85f, 0.16f, 0.1f);
+	EStreamUIColor LowColor = EStreamUIColor::Warning;
 
 	//이 비율 아래면 LowColor로 표시
 	UPROPERTY(EditDefaultsOnly, Category = "Gauge", meta = (ClampMin = "0", ClampMax = "1"))

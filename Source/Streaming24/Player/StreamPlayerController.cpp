@@ -1,10 +1,19 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Player/StreamPlayerController.h"
+#include "AudioDevice.h"
+#include "Camera/CameraActor.h"
+#include "Clock/GameClockSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Interaction/InteractionComponent.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "Progress/StreamSessionSubsystem.h"
+#include "Settings/StreamGameUserSettings.h"
 #include "UI/PipHandheldWidget.h"
 #include "UI/StreamScreenWidget.h"
+#include "UI/Theme/StreamUITheme.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -15,6 +24,12 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
+namespace
+{
+	//타이틀 배경을 찍는 카메라 액터의 태그
+	const FName TitleCameraTag(TEXT("TitleCamera"));
+}
+
 void AStreamPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -24,6 +39,12 @@ void AStreamPlayerController::BeginPlay()
 	{
 		SetInputMode(FInputModeGameOnly());
 		SetShowMouseCursor(false);
+		UStreamGameUserSettings::Get()->ApplyMasterVolume(*GetWorld());
+
+		if (GetGameInstance()->GetSubsystem<UStreamSessionSubsystem>()->ShouldShowTitle())
+		{
+			OpenTitleScreen();
+		}
 	}
 }
 
@@ -74,9 +95,77 @@ void AStreamPlayerController::CloseScreen()
 	DEBUG_LOG(TEXT("화면 닫기: %s"), *GetNameSafe(CurrentScreen->GetClass()));
 	CurrentScreen->RemoveFromParent();
 	CurrentScreen = nullptr;
+
+	if (bScreenPausedGame)
+	{
+		bScreenPausedGame = false;
+		SetPause(false);
+	}
+
+	if (bTitleOpen)
+	{
+		FinishTitleScreen();
+	}
+
 	RefreshHandheld();
 	SetInputMode(FInputModeGameOnly());
 	SetShowMouseCursor(false);
+}
+
+void AStreamPlayerController::OpenPauseMenu()
+{
+	const TSubclassOf<UStreamScreenWidget> MenuClass = UStreamUITheme::Get()->PauseMenuClass.LoadSynchronous();
+
+	if (!MenuClass)
+	{
+		DEBUG_LOG(TEXT("UI 테마에 PauseMenuClass가 없음"));
+		return;
+	}
+
+	if (OpenScreen(MenuClass))
+	{
+		bScreenPausedGame = SetPause(true);
+	}
+}
+
+void AStreamPlayerController::OpenTitleScreen()
+{
+	const TSubclassOf<UStreamScreenWidget> TitleClass = UStreamUITheme::Get()->TitleScreenClass.LoadSynchronous();
+
+	if (!TitleClass || !OpenScreen(TitleClass))
+	{
+		DEBUG_LOG(TEXT("타이틀 화면을 열지 못해 바로 게임 시작"));
+		return;
+	}
+
+	bTitleOpen = true;
+	GetWorld()->GetSubsystem<UGameClockSubsystem>()->SetClockPaused(true);
+
+	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TitleCameraTag))
+		{
+			//나중에 폰을 조종하기 시작해도 시점이 폰으로 돌아가지 않게 함
+			bAutoManageActiveCameraTarget = false;
+			SetViewTarget(*It);
+			return;
+		}
+	}
+
+	DEBUG_LOG(TEXT("%s 태그가 붙은 카메라가 없어 플레이어 시점으로 타이틀 표시"), *TitleCameraTag.ToString());
+}
+
+void AStreamPlayerController::FinishTitleScreen()
+{
+	bTitleOpen = false;
+	GetGameInstance()->GetSubsystem<UStreamSessionSubsystem>()->MarkTitleClosed();
+	GetWorld()->GetSubsystem<UGameClockSubsystem>()->SetClockPaused(false);
+	bAutoManageActiveCameraTarget = true;
+
+	if (APawn* ControlledPawn = GetPawn())
+	{
+		SetViewTarget(ControlledPawn);
+	}
 }
 
 void AStreamPlayerController::ToggleHandheld(TSubclassOf<UPipHandheldWidget> HandheldClass)
@@ -106,4 +195,20 @@ void AStreamPlayerController::RefreshHandheld()
 	{
 		Handheld->SetShown(bHandheldOut && !CurrentScreen);
 	}
+}
+
+void AStreamPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+#if WITH_EDITOR
+	//에디터와 소리 장치를 함께 쓰므로 플레이를 끝내면 음량을 되돌림
+	if (IsLocalController() && GetWorld()->IsPlayInEditor())
+	{
+		if (FAudioDeviceHandle AudioDevice = GetWorld()->GetAudioDevice())
+		{
+			AudioDevice->SetTransientPrimaryVolume(1.f);
+		}
+	}
+#endif
+
+	Super::EndPlay(EndPlayReason);
 }

@@ -8,8 +8,9 @@
 #include "WeatherForecastEntryWidget.generated.h"
 
 class UTextBlock;
+class UThemeIcon;
 
-//일기예보 한 줄. 기후별 색은 WBP에서 지정
+//일기예보 한 줄
 UCLASS(Abstract)
 class STREAMING24_API UWeatherForecastEntryWidget : public UUserWidget
 {
@@ -26,10 +27,10 @@ protected:
 	TObjectPtr<UTextBlock> PeriodText;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> WeatherText;
+	TObjectPtr<UThemeIcon> WeatherIcon;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Weather")
-	TMap<EStreamWeather, FLinearColor> WeatherColors;
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> WeatherText;
 
 	//아직 시작하지 않은 예보의 불투명도
 	UPROPERTY(EditDefaultsOnly, Category = "Weather", meta = (ClampMin = "0", ClampMax = "1"))

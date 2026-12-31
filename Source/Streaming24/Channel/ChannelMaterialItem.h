@@ -19,7 +19,7 @@ public:
 #pragma region "Public Functions"
 	virtual void InitializeMaterial(AChannelStation& InStation, const UChannelMaterialDefinition& InMaterial);
 
-	virtual FText GetHeldHint() const override;
+	virtual FText GetHeldName() const override;
 
 	AChannelStation* GetStation() const { return Station.Get(); }
 

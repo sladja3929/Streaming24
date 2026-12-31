@@ -21,11 +21,18 @@
 
 #define LOCTEXT_NAMESPACE "RecordSelect"
 
+namespace
+{
+	//책장을 두 번 누르면 둘째 누름이 화면 가운데의 판에 들어가므로 연 직후의 누름은 무시
+	constexpr double IgnoreClickSeconds = 0.3;
+}
+
 void URecordSelectWidget::SetShelf(URecordShelfComponent& InShelf, AStreamPlayerCharacter& InInteractor)
 {
 	Shelf = &InShelf;
 	Interactor = &InInteractor;
 	Selected = nullptr;
+	OpenedTime = FPlatformTime::Seconds();
 	RecordList->ClearChildren();
 	Entries.Reset();
 
@@ -56,8 +63,11 @@ void URecordSelectWidget::SetShelf(URecordShelfComponent& InShelf, AStreamPlayer
 
 void URecordSelectWidget::HandleRecordClicked(const URecordDefinition& Record)
 {
-	Selected = Selected == &Record ? nullptr : &Record;
-	Refresh();
+	if (FPlatformTime::Seconds() - OpenedTime >= IgnoreClickSeconds)
+	{
+		Selected = Selected == &Record ? nullptr : &Record;
+		Refresh();
+	}
 
 	//누른 버튼이 포커스를 가져가도 닫기 키를 계속 받음
 	SetKeyboardFocus();

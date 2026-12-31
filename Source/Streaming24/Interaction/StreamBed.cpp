@@ -37,8 +37,13 @@ bool AStreamBed::CanInteract_Implementation(const AStreamPlayerCharacter* Intera
 
 FText AStreamBed::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
+	return SleepPrompt;
+}
+
+FText AStreamBed::GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
 	const USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>();
-	return Sleep ? FText::Format(SleepPrompt, GameTimeText::Clock(Sleep->GetExpectedWakeMinutes())) : FText::GetEmpty();
+	return Sleep ? FText::Format(WakeStatus, GameTimeText::Clock(Sleep->GetExpectedWakeMinutes())) : FText::GetEmpty();
 }
 
 float AStreamBed::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

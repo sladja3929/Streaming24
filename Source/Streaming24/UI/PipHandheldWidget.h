@@ -7,6 +7,7 @@
 #include "PipHandheldWidget.generated.h"
 
 class UBroadcastViewSubsystem;
+class UKeyHintBox;
 class UPanelWidget;
 class UPipViewWidget;
 class UStreamProgressSubsystem;
@@ -42,6 +43,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UPanelWidget> ViewList;
+
+	//휴대 화면의 조작 안내. 대상·든 물건의 조작 목록과 섞이지 않게 화면 바로 아래에 둠
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UKeyHintBox> KeyHints;
 #pragma endregion
 
 #pragma region "Protected Functions"
@@ -77,6 +82,8 @@ private:
 
 	//선택 표시와 자주 찍을 채널 갱신
 	void RefreshSelection();
+
+	void RefreshHints();
 
 	void HandleChannelOpened(FName ChannelId);
 	void HandleProgressLoaded();

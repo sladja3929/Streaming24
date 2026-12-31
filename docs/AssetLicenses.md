@@ -29,6 +29,15 @@
 - 팩 폴더는 쓰는 에셋만 프로젝트 폴더로 옮긴 뒤 지웠다. 원본이 필요하면 Fab에서 다시 받는다
 - 모닥불 불꽃(`NS_Campfire_FlameHybrid`)은 팩의 이미터·결 텍스처에 직접 계산한 윤곽 텍스처(`T_Campfire_FlameEnv`)를 섞은 것이라 팩 에셋에 의존한다. 연기·불똥 시스템도 팩 이미터를 쓴다
 
+### 글꼴
+
+| 이름 | 라이선스 | 쓰는 것 | 위치 |
+|---|---|---|---|
+| [Pretendard](https://github.com/orioncactus/pretendard) 1.309 | SIL Open Font License 1.1 | Medium, SemiBold, Bold | `Content/UI/Fonts/`, 원본 `ArtSource/UI/Fonts/` |
+
+- 게임에 넣어 팔 수 있다. 글꼴 파일만 따로 파는 것은 안 되고, 배포할 때 저작권 표시와 라이선스 전문을 함께 넣어야 한다. **출시 전에 게임의 라이선스 표기에 추가한다**
+- 한 파일이 1MB를 넘어 평소 커밋에 넣지 않는다. 없으면 위 저장소의 릴리스에서 OTF 3개를 받아 `ArtSource/UI/Fonts/`에 두고, `Content/UI/Fonts/`에 `FF_Pretendard_<굵기>` 이름의 Font Face로 임포트한다. 이름이 같아야 `F_Pretendard`가 찾는다
+
 ### CC0 스캔 (구운 텍스처의 재료)
 
 Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정·원본 재배포가 자유롭고 저작자 표시 의무가 없다([Poly Haven 라이선스](https://polyhaven.com/license), [ambientCG 라이선스](https://docs.ambientcg.com/license/), 2026-12-24 확인).
@@ -116,6 +125,7 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - 캔들·향꽂이·스노글로브·고양이 어미와 새끼: `decor_small.py`, `decor_cat.py`가 형태와 무늬를 계산해 구움. 스노글로브의 나무 받침과 오두막, 캔들 심지에만 위 CC0 스캔을 섞었다
 - 장작과 화로 3단계: 형태와 숯 무늬는 스크립트로 만들고, 껍질·나뭇결·돌은 위 CC0 스캔을 섞어 구움
 - 장작 패기 소품(절단목 3종과 갈라진 조각, 그루터기, 쪼갬목 그물 보관함, 절단목 받침, 도끼): `chopping_props.py`가 형태를 만들고 텍스처를 구움. 껍질·나뭇결·단면은 장작과 같은 CC0 스캔을 섞었다
+- 가스 토치와 불줄기(`SM_GasTorch`, `SM_TorchJet`): `torch_props.py`가 형태를 만들고 텍스처를 구움. 스캔과 외부 자료는 쓰지 않았고, 상표가 없는 가상의 제품이다
 - 어항·망원경·새 모이통 각 3단계: `aquarium_props.py`, `telescope_props.py`, `feeder_props.py`가 형태를 만들고 텍스처를 구움. 바닥재·모이·수초 잎·달 무늬는 `channel_textures.py`가 계산했고, 나무·돌·유목·지방 덩이에 위 CC0 스캔을 섞었다. 실물은 사진과 제원으로 비율과 부품만 참고했고 상표·로고는 넣지 않았다
 - 공용 방송 카메라: `broadcast_camera.py`가 형태를 만들고 텍스처를 구움. 외부 재료 없음. 실물 제원(본체·렌즈 크기)만 참고했고 상표·로고와 특정 제품의 디자인은 넣지 않았다
 - 장작 패기 소리(`SW_AxeStrike_*`, `SW_WoodSplit_*`): `ArtSource/Audio/Campfire/chop_sounds.py`가 계산해 만듦. 녹음은 쓰지 않았다
@@ -123,9 +133,9 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - 지형 높이와 식생 배치, 비·눈, 날씨 연출, UI 위젯, 방송 화면, 데이터 에셋, 블루프린트, C++ 코드
 - 모닥불 불꽃의 윤곽 텍스처(Blender 유체 시뮬레이션으로 계산), 장작이 타는 재질
 - `Content/Environment/Foliage/`의 폴리지 타입은 직접 만들었지만 Frostscape 메시를 가리킨다
-- 폰트 에셋은 없다(엔진 기본 폰트 사용). 프로젝트 플러그인 폴더도 없다. 엔진과 엔진 플러그인은 Unreal Engine EULA를 따른다
+- UI 아이콘(`T_Icon_*`): `ArtSource/UI/Icons/`의 SVG를 직접 그림. 외부 아이콘 세트는 쓰지 않았다
+- 프로젝트 플러그인 폴더도 없다. 엔진과 엔진 플러그인은 Unreal Engine EULA를 따른다
 
-- 가스 토치와 불줄기(`SM_GasTorch`, `SM_TorchJet`): `torch_props.py`가 형태를 만들고 텍스처를 구움. 스캔과 외부 자료는 쓰지 않았고, 상표가 없는 가상의 제품이다
 ## Fab 표준 라이선스에서 지켜야 할 것
 
 약관에서 직접 확인한 내용이다.

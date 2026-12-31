@@ -138,25 +138,37 @@ const FTransform& ARecordItem::GetDiscTransform() const
 	return DiscMesh->GetComponentTransform();
 }
 
+FText ARecordItem::GetHeldName() const
+{
+	const FText Name = Super::GetHeldName();
+
+	//재킷 안에 든 판은 어느 면인지 보이지 않음
+	if (Name.IsEmpty() || IsInJacket())
+	{
+		return Name;
+	}
+
+	return FText::Format(LOCTEXT("HeldName", "{0} {1}"), Name, bBackSide ? LOCTEXT("Back", "뒷면") : LOCTEXT("Front", "앞면"));
+}
+
 FText ARecordItem::GetHeldHint() const
 {
-	if (!GetMaterial())
+	if (!GetMaterial() || IsInJacket())
 	{
 		return FText::GetEmpty();
 	}
 
-	if (IsInJacket())
-	{
-		return GetMaterial()->DisplayName;
-	}
-
-	const FText Format = bCleaning ? LOCTEXT("CleaningHint", "{0} {1}   [왼쪽 버튼] 누른 채 문지르기   [R] 뒤집기   [F] 그만 닦기") : IsSideClean() ? LOCTEXT("CleanHint", "{0} {1}   [R] 뒤집기") : LOCTEXT("Hint", "{0} {1}   [R] 뒤집기   [F] 닦기");
-	return FText::Format(Format, GetMaterial()->DisplayName, bBackSide ? LOCTEXT("Back", "뒷면") : LOCTEXT("Front", "앞면"));
+	return bCleaning ? LOCTEXT("CleaningHint", "[LMB] 누른 채 문지르기   [R] 뒤집기   [F] 그만 닦기") : IsSideClean() ? LOCTEXT("CleanHint", "[R] 뒤집기") : LOCTEXT("Hint", "[R] 뒤집기   [F] 닦기");
 }
 
 FText ARecordItem::GetDisabledHint() const
 {
-	return !bCleaning && !IsInJacket() && IsSideClean() ? LOCTEXT("CleanDisabled", "[F] 닦기") : FText::GetEmpty();
+	if (IsInJacket())
+	{
+		return LOCTEXT("JacketDisabled", "[R] 뒤집기   [F] 닦기");
+	}
+
+	return !bCleaning && IsSideClean() ? LOCTEXT("CleanDisabled", "[F] 닦기") : FText::GetEmpty();
 }
 
 void ARecordItem::TurnOver()

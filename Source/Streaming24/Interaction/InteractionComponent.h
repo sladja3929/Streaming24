@@ -9,7 +9,7 @@
 class AStreamPlayerCharacter;
 
 //Target이 nullptr이면 프롬프트 숨김. HoldTime이 0보다 크면 꾹 누름형. BlockReason이 있으면 막힌 상태
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FOnInteractionFocusChanged, UObject*, Target, const FText&, Prompt, float, HoldTime, const FText&, BlockReason);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnInteractionFocusChanged, UObject*, Target, const FText&, Prompt, const FText&, Status, float, HoldTime, const FText&, BlockReason);
 //꾹 누름 진행률(0~1). 취소·완료 시 0
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInteractionHoldProgress, float, Progress);
 
@@ -46,6 +46,9 @@ public:
 	UObject* GetFocusedTarget() const { return FocusedTarget.Get(); }
 
 	const FText& GetFocusedPrompt() const { return FocusedPrompt; }
+
+	//수량이나 상태. 없으면 비어 있음
+	const FText& GetFocusedStatus() const { return FocusedStatus; }
 
 	//지금 할 수 없는 이유. 할 수 있으면 비어 있음
 	const FText& GetFocusedBlockReason() const { return FocusedBlockReason; }
@@ -85,6 +88,7 @@ private:
 
 	TWeakObjectPtr<UObject> FocusedTarget;
 	FText FocusedPrompt;
+	FText FocusedStatus;
 	FText FocusedBlockReason;
 	float FocusedHoldTime = 0.f;
 

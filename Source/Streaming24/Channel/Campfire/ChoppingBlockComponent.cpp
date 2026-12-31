@@ -32,6 +32,11 @@
 
 namespace
 {
+	FText MakeNoRoomText(const UFirewoodBlockDefinition& Block)
+	{
+		return FText::Format(LOCTEXT("NoRoom", "{0} 보관함이 가득 찼습니다"), Block.Firewood ? Block.Firewood->DisplayName : FText::GetEmpty());
+	}
+
 	//금이 간 자리가 벌어져 보이는 각도 (한쪽)
 	constexpr float CrackTilt = 1.6f;
 
@@ -107,7 +112,7 @@ bool UChoppingBlockComponent::CanInteract_Implementation(const AStreamPlayerChar
 {
 	const ACampfireStation* Station = GetStation();
 
-	if (!Interactor || !Station || !Station->IsOpened() || IsCollecting())
+	if (!Interactor || !Station || !Station->IsOpened())
 	{
 		return false;
 	}
@@ -130,11 +135,16 @@ FText UChoppingBlockComponent::GetInteractionPrompt_Implementation(const AStream
 
 	if (CanTakeBack())
 	{
-		const FText& FirewoodName = Block->Firewood ? Block->Firewood->DisplayName : FText::GetEmpty();
-		return FText::Format(LOCTEXT("TakeBack", "{0} 들기 ({1} 보관함 가득 참)"), Block->DisplayName, FirewoodName);
+		return FText::Format(LOCTEXT("TakeBack", "{0} 들기"), Block->DisplayName);
 	}
 
 	return Interactor->GetInteractionComponent()->IsReadyToRelease() ? LOCTEXT("Strike", "내려치기") : LOCTEXT("Raise", "도끼 들기");
+}
+
+FText UChoppingBlockComponent::GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	//도끼 대신 절단목을 들게 되는 까닭. 되풀이하는 패기에서는 가운데를 비워 둠
+	return CanTakeBack() && !GetCarriedBlock(Interactor) ? MakeNoRoomText(*Block) : FText::GetEmpty();
 }
 
 FText UChoppingBlockComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const
@@ -147,6 +157,12 @@ FText UChoppingBlockComponent::GetInteractionBlockReason_Implementation(const AS
 	}
 
 	const AChannelMaterialItem* Item = GetCarriedBlock(Interactor);
+
+	//장작이 날아가는 동안에도 안내가 사라졌다 나타나지 않게 대상으로 남김
+	if (IsCollecting())
+	{
+		return Item ? LOCTEXT("Collecting", "장작을 옮기는 중입니다") : LOCTEXT("NeedBlock", "절단목을 올려 주세요");
+	}
 
 	if (Block && Item)
 	{
@@ -166,7 +182,7 @@ FText UChoppingBlockComponent::GetInteractionBlockReason_Implementation(const AS
 		return FText::GetEmpty();
 	}
 
-	return FText::Format(LOCTEXT("NoRoom", "{0} 보관함이 가득 찼습니다"), Target->Firewood ? Target->Firewood->DisplayName : FText::GetEmpty());
+	return MakeNoRoomText(*Target);
 }
 
 float UChoppingBlockComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

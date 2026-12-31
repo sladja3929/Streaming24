@@ -11,6 +11,9 @@ struct STREAMING24_API FStreamCelestialPose
 {
 	bool bSunUp = true;
 
+	//떠 있는 천체가 뜬 순간 0, 지는 순간 1
+	float Arc = 0.f;
+
 	//라이트가 따르는 천체(낮은 해, 밤은 달)를 향하는 방향
 	FRotator BodyRotation = FRotator::ZeroRotator;
 

@@ -118,9 +118,14 @@ bool UStreamProgressSubsystem::SaveProgress() const
 	return bSaved;
 }
 
+bool UStreamProgressSubsystem::HasSavedProgress() const
+{
+	return UGameplayStatics::DoesSaveGameExist(SaveSlotName, SaveUserIndex);
+}
+
 bool UStreamProgressSubsystem::LoadProgress()
 {
-	if (!UGameplayStatics::DoesSaveGameExist(SaveSlotName, SaveUserIndex))
+	if (!HasSavedProgress())
 	{
 		DEBUG_LOG(TEXT("저장 데이터 없음"));
 		return false;

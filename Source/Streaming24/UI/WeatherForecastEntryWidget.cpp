@@ -2,6 +2,7 @@
 
 #include "UI/WeatherForecastEntryWidget.h"
 #include "Components/TextBlock.h"
+#include "UI/Theme/ThemeWidgets.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -16,11 +17,6 @@ void UWeatherForecastEntryWidget::SetForecast(const FText& Period, EStreamWeathe
 {
 	PeriodText->SetText(Period);
 	WeatherText->SetText(StaticEnum<EStreamWeather>()->GetDisplayNameTextByValue(static_cast<int64>(Weather)));
-
-	if (const FLinearColor* Color = WeatherColors.Find(Weather))
-	{
-		WeatherText->SetColorAndOpacity(*Color);
-	}
-
+	WeatherIcon->SetIcon(UStreamUITheme::MakeIconName(TEXT("Weather_"), Weather));
 	SetRenderOpacity(bCurrent ? 1.f : UpcomingOpacity);
 }

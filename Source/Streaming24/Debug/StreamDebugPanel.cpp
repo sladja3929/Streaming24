@@ -29,6 +29,8 @@
 #include "Shop/ShopSubsystem.h"
 #include "Sleep/SleepSubsystem.h"
 #include "Styling/CoreStyle.h"
+#include "UI/MissionListWidget.h"
+#include "UI/StreamInteractionHUD.h"
 #include "Weather/WeatherSubsystem.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
@@ -116,6 +118,7 @@ namespace
 
 #pragma region "Private Functions"
 		TSharedRef<SWidget> MakeGeneralTab() const;
+		TSharedRef<SWidget> MakeMissionButtons() const;
 		TSharedRef<SWidget> MakeChannelTab(const AChannelStation& Station) const;
 
 		//임시: 레벨에 AChannelPropPreview가 없으면 nullptr
@@ -152,6 +155,7 @@ namespace
 		FText GetQualityText() const;
 		FText GetFrameLimitText() const;
 
+		void AddMoney(int32 Amount) const;
 		void SkipToHour(int32 Hour) const;
 		void AdvanceMinutes(int32 Minutes) const;
 		void SetTimeScale(float Scale) const;
@@ -174,9 +178,15 @@ namespace
 
 		//없으면 nullptr
 		ARecordStation* FindRecordStation(FName ChannelId) const;
-		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
 		ACampfireStation* FindCampfireStation(FName ChannelId) const;
+		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
 		void ToggleDecor(const UDecorShopItem* Decor) const;
+		//임무 목록의 모습만 확인. 실제 임무는 가려질 뿐 바뀌지 않고, 지우면 다시 보임
+		void ShowMissionSample(int32 LineCount) const;
+		void AdvanceMissionSample() const;
+		void ClearMissionSample() const;
+		void ToggleMissionKeySample() const;
+		AStreamInteractionHUD* FindHUD() const { return Owner.IsValid() ? Owner->GetHUD<AStreamInteractionHUD>() : nullptr; }
 		void SetQuality(int32 Level) const;
 
 		//0은 무제한
@@ -243,7 +253,7 @@ namespace
 					.AutoHeight()
 					[
 						SNew(STextBlock)
-						.Text(INVTEXT("디버그 패널 (F9)   게임 화면을 누르면 시점 조작"))
+						.Text(INVTEXT("디버그 패널 (F2)   게임 화면을 누르면 닫힘"))
 						.ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f))
 					]
 
@@ -394,7 +404,15 @@ namespace
 			++HandheldViews;
 		}
 
+		const TSharedRef<SWrapBox> MoneyButtons = MakeButtonBox();
+
+		for (const int32 Amount : { 1000, 10000, 100000, 1000000 })
+		{
+			AddButton(MoneyButtons, FText::Format(INVTEXT("+{0}원"), FText::AsNumber(Amount)), [this, Amount]() { AddMoney(Amount); });
+		}
+
 		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddRow(Rows, INVTEXT("돈"), MoneyButtons);
 		AddRow(Rows, INVTEXT("시각"), TimeButtons);
 		AddRow(Rows, INVTEXT("배속"), ScaleButtons);
 		AddRow(Rows, INVTEXT("수면"), SleepButtons);
@@ -406,7 +424,78 @@ namespace
 		AddRow(Rows, INVTEXT("눈 덮임"), MakeConsoleSlider(SnowCoverOverrideName));
 		AddRow(Rows, INVTEXT("방송"), BroadcastButtons);
 		AddRow(Rows, INVTEXT("휴대 화면"), HandheldButtons);
+		AddRow(Rows, INVTEXT("임무 예시"), MakeMissionButtons());
 		return Rows;
+	}
+
+	TSharedRef<SWidget> SStreamDebugPanel::MakeMissionButtons() const
+	{
+		const TSharedRef<SWrapBox> Buttons = MakeButtonBox();
+		AddButton(Buttons, INVTEXT("2줄"), [this]() { ShowMissionSample(2); });
+		AddButton(Buttons, INVTEXT("4줄"), [this]() { ShowMissionSample(4); });
+		AddButton(Buttons, INVTEXT("한 칸 진행"), [this]() { AdvanceMissionSample(); });
+		AddButton(Buttons, INVTEXT("지우기"), [this]() { ClearMissionSample(); });
+		AddButton(Buttons, TAttribute<FText>::CreateLambda([this]() { return FindHUD() && FindHUD()->HasMissionKeysOverride() ? INVTEXT("조작 강조: 켜짐") : INVTEXT("조작 강조: 꺼짐"); }), [this]() { ToggleMissionKeySample(); });
+		return Buttons;
+	}
+
+	void SStreamDebugPanel::ShowMissionSample(int32 LineCount) const
+	{
+		AStreamInteractionHUD* HUD = FindHUD();
+
+		if (!HUD)
+		{
+			return;
+		}
+
+		static const FMissionLine SampleLines[] =
+		{
+			{ INVTEXT("장작 넣기"), 0, 2 },
+			{ INVTEXT("불 붙이기") },
+			{ INVTEXT("모닥불 방송 켜기") },
+			{ INVTEXT("시청자 10명 모으기"), 0, 10 }
+		};
+
+		FMissionGroup Sample;
+		Sample.Id = FName(TEXT("DebugSample"), LineCount);
+		Sample.Title = INVTEXT("첫 방송 켜기");
+		Sample.Lines.Append(SampleLines, FMath::Min(LineCount, static_cast<int32>(UE_ARRAY_COUNT(SampleLines))));
+		HUD->SetMissionOverride(Sample);
+	}
+
+	void SStreamDebugPanel::AdvanceMissionSample() const
+	{
+		AStreamInteractionHUD* HUD = FindHUD();
+
+		if (!HUD || !HUD->GetMissionOverride())
+		{
+			return;
+		}
+
+		FMissionGroup Sample = HUD->GetMissionOverride().GetValue();
+		FMissionLine* Line = Sample.Lines.FindByPredicate([](const FMissionLine& Item) { return !Item.IsDone(); });
+
+		if (Line)
+		{
+			++Line->Count;
+			HUD->SetMissionOverride(Sample);
+		}
+	}
+
+	void SStreamDebugPanel::ClearMissionSample() const
+	{
+		if (AStreamInteractionHUD* HUD = FindHUD())
+		{
+			HUD->SetMissionOverride({});
+		}
+	}
+
+	void SStreamDebugPanel::ToggleMissionKeySample() const
+	{
+		if (AStreamInteractionHUD* HUD = FindHUD())
+		{
+			HUD->SetMissionKeysOverride(HUD->HasMissionKeysOverride() ? TOptional<TArray<FName>>() : TArray<FName>{ FName(TEXT("LMB")) });
+		}
 	}
 
 	TSharedRef<SWidget> SStreamDebugPanel::MakeChannelTab(const AChannelStation& Station) const
@@ -468,15 +557,6 @@ namespace
 
 		if (Station.IsA<ACampfireStation>())
 		{
-			const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
-			int32 PitStage = 0;
-
-			for (const TCHAR* PitName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
-			{
-				AddConsoleButton(PitButtons, FText::FromString(PitName), CampfireStageOverrideName, PitStage);
-				++PitStage;
-			}
-
 			//저장되는 불 상태를 바꿈. 비 세기는 일반 탭의 비·눈으로 강제
 			const TSharedRef<SWrapBox> FireButtons = MakeButtonBox();
 			AddButton(FireButtons, INVTEXT("붙이기·끄기 (비 무시)"), [this, ChannelId]()
@@ -504,6 +584,15 @@ namespace
 			AddRow(Rows, INVTEXT("비에 젖음"), DampButtons);
 
 			//아래 두 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
+			const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
+			int32 PitStage = 0;
+
+			for (const TCHAR* PitName : { TEXT("자동"), TEXT("1단계"), TEXT("2단계"), TEXT("3단계") })
+			{
+				AddConsoleButton(PitButtons, FText::FromString(PitName), CampfireStageOverrideName, PitStage);
+				++PitStage;
+			}
+
 			AddRow(Rows, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
 			AddRow(Rows, INVTEXT("화로 모습"), PitButtons);
 
@@ -528,6 +617,7 @@ namespace
 				}
 			}
 
+			//기계·재생·판 모습은 화면만 바꿈
 			const TSharedRef<SWrapBox> MachineButtons = MakeButtonBox();
 			int32 MachineStage = 0;
 
@@ -537,7 +627,6 @@ namespace
 				++MachineStage;
 			}
 
-			//기계·재생·판 모습은 화면만 바꿈
 			const auto AddRecordButton = [this, ChannelId = Definition.ChannelId](const TSharedRef<SWrapBox>& Buttons, const FText& Label, TFunction<void(ARecordStation&)> Action)
 			{
 				AddButton(Buttons, Label, [this, ChannelId, Action]()
@@ -819,14 +908,18 @@ namespace
 	{
 		const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>();
 		const UWeatherSubsystem* Weather = FindSubsystem<UWeatherSubsystem>();
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
 
-		if (!Clock || !Weather)
+		if (!Clock || !Weather || !Progress)
 		{
 			return INVTEXT("플레이 중에만 사용할 수 있음");
 		}
 
-		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s%s"),
+		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | %s원 | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s%s"),
 			Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()),
+
+			//패널이 HUD의 소유금액을 가림
+			*FText::AsNumber(FMath::FloorToInt64(Progress->GetMoney())).ToString(),
 			Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" 정지") : TEXT(""),
 			*EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT("강제") : TEXT("자동"),
 			*EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT("강제") : TEXT("자동"),
@@ -869,6 +962,18 @@ namespace
 			}
 		}
 
+		const AStreamInteractionHUD* HUD = FindHUD();
+
+		if (HUD && HUD->GetMissionOverride())
+		{
+			Labels.Add(TEXT("임무 예시"));
+		}
+
+		if (HUD && HUD->HasMissionKeysOverride())
+		{
+			Labels.Add(TEXT("조작 강조"));
+		}
+
 		return Labels.IsEmpty() ? FString() : FString::Printf(TEXT(" | 강제 중: %s"), *FString::Join(Labels, TEXT(", ")));
 	}
 
@@ -893,6 +998,14 @@ namespace
 			return INVTEXT("시네마틱");
 		default:
 			return INVTEXT("사용자 지정");
+		}
+	}
+
+	void SStreamDebugPanel::AddMoney(int32 Amount) const
+	{
+		if (UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>())
+		{
+			Progress->AddMoney(Amount);
 		}
 	}
 
@@ -1048,6 +1161,12 @@ namespace
 		return Simulation ? Cast<ARecordStation>(Simulation->FindStation(ChannelId)) : nullptr;
 	}
 
+	ACampfireStation* SStreamDebugPanel::FindCampfireStation(FName ChannelId) const
+	{
+		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
+		return Simulation ? Cast<ACampfireStation>(Simulation->FindStation(ChannelId)) : nullptr;
+	}
+
 	void SStreamDebugPanel::ForceClipEvent(FName ChannelId, FName EventId) const
 	{
 		if (UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>())
@@ -1067,12 +1186,6 @@ namespace
 
 		const FText State = !Decor->IsOwned(*Progress) ? INVTEXT("없음") : Decor->IsPlaced(*Progress) ? INVTEXT("놓임") : INVTEXT("치움");
 		return FText::Format(INVTEXT("{0}: {1}"), Decor->DisplayName, State);
-	}
-
-	ACampfireStation* SStreamDebugPanel::FindCampfireStation(FName ChannelId) const
-	{
-		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
-		return Simulation ? Cast<ACampfireStation>(Simulation->FindStation(ChannelId)) : nullptr;
 	}
 
 	void SStreamDebugPanel::ToggleDecor(const UDecorShopItem* Decor) const
@@ -1113,7 +1226,7 @@ namespace
 		}
 	}
 
-	//포커스가 게임·화면·패널 어디에 있어도 F9를 받도록 Slate 입력 앞단에서 처리
+	//포커스가 게임·화면·패널 어디에 있어도 F2를 받도록 Slate 입력 앞단에서 처리
 	class FStreamDebugPanelInput : public IInputProcessor
 	{
 	public:
@@ -1128,9 +1241,6 @@ namespace
 	TSharedPtr<FStreamDebugPanelInput> InputProcessor;
 	TSharedPtr<SWidget> PanelWidget;
 	TWeakObjectPtr<APlayerController> PanelOwner;
-
-	//커서가 패널을 누르는 데 쓰이는지 여부. 게임 화면을 누르면 패널을 띄운 채 시점 조작으로 돌아감
-	bool bPanelCursor = false;
 
 	bool IsScreenOpen()
 	{
@@ -1169,7 +1279,6 @@ namespace
 
 		PanelWidget = SNew(SStreamDebugPanel, Owner);
 		Viewport->AddViewportWidgetContent(PanelWidget.ToSharedRef(), PanelZOrder);
-		bPanelCursor = true;
 
 		//화면이 열려 있으면 이미 커서가 보이므로 입력 모드를 건드리지 않음
 		if (!IsScreenOpen())
@@ -1215,8 +1324,8 @@ namespace
 			return;
 		}
 
-		//화면을 닫으면 컨트롤러가 커서를 숨기므로 패널을 누르던 중이면 다시 표시
-		if (bPanelCursor && !Owner->ShouldShowMouseCursor())
+		//PC 같은 화면을 닫으면 컨트롤러가 커서를 숨기므로 다시 표시
+		if (!Owner->ShouldShowMouseCursor())
 		{
 			ShowCursor(*Owner);
 		}
@@ -1224,7 +1333,7 @@ namespace
 
 	bool FStreamDebugPanelInput::HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent)
 	{
-		if (InKeyEvent.GetKey() != EKeys::F9 || InKeyEvent.IsRepeat() || !PanelOwner.IsValid())
+		if (InKeyEvent.GetKey() != EKeys::F2 || InKeyEvent.IsRepeat() || !PanelOwner.IsValid())
 		{
 			return false;
 		}
@@ -1251,7 +1360,7 @@ namespace
 
 	bool FStreamDebugPanelInput::HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent)
 	{
-		if (!PanelWidget.IsValid() || !bPanelCursor || !PanelOwner.IsValid() || IsScreenOpen())
+		if (!PanelWidget.IsValid() || !PanelOwner.IsValid() || IsScreenOpen())
 		{
 			return false;
 		}
@@ -1265,9 +1374,8 @@ namespace
 			return false;
 		}
 
-		//시점 조작으로 돌아가는 누름은 게임에 전달하지 않음
-		bPanelCursor = false;
-		HideCursor(*PanelOwner);
+		//게임 화면을 누르면 패널을 닫고 시점 조작으로 돌아감. 이 누름은 게임에 전달하지 않음
+		ClosePanel(true);
 		return true;
 	}
 }

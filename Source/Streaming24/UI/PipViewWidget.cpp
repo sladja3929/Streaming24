@@ -14,6 +14,7 @@
 #include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "UI/BroadcastBadgeWidget.h"
 #include "UI/PipGaugeWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -118,7 +119,7 @@ void UPipViewWidget::Refresh()
 
 	const FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
 	const EBroadcastState BroadcastState = State ? State->BroadcastState : EBroadcastState::Offline;
-	StatusText->SetText(StaticEnum<EBroadcastState>()->GetDisplayNameTextByValue(static_cast<int64>(BroadcastState)));
+	StateBadge->SetState(BroadcastState);
 
 	if (OfflineOverlay)
 	{

@@ -21,5 +21,5 @@ void UPipGaugeWidget::SetGaugeName(const FText& DisplayName)
 void UPipGaugeWidget::SetRatio(float Ratio)
 {
 	RatioBar->SetPercent(Ratio);
-	RatioBar->SetFillColorAndOpacity(Ratio < LowRatio ? LowColor : NormalColor);
+	RatioBar->SetFillColorAndOpacity(UStreamUITheme::Get()->GetColor(Ratio < LowRatio ? LowColor : NormalColor));
 }

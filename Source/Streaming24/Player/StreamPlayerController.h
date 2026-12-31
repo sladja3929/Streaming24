@@ -9,7 +9,7 @@
 class UPipHandheldWidget;
 class UStreamScreenWidget;
 
-//한 번에 하나의 화면을 열고, 열려 있는 동안 입력을 게임 대신 화면으로 보냄. 게임 시간은 멈추지 않음
+//한 번에 하나의 화면을 열고, 열려 있는 동안 입력을 게임 대신 화면으로 보냄. 일시정지 메뉴 외에는 게임 시간이 멈추지 않음
 //휴대 방송 화면은 입력을 가져가지 않아 따로 다루고, 다른 화면이 열린 동안에는 숨김
 UCLASS()
 class STREAMING24_API AStreamPlayerController : public APlayerController
@@ -23,6 +23,9 @@ public:
 
 	void CloseScreen();
 
+	//다른 화면이 열려 있으면 열지 않음
+	void OpenPauseMenu();
+
 	bool IsScreenOpen() const { return CurrentScreen != nullptr; }
 
 	void ToggleHandheld(TSubclassOf<UPipHandheldWidget> HandheldClass);
@@ -34,6 +37,7 @@ public:
 protected:
 #pragma region "Protected Functions"
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 #pragma endregion
 
 private:
@@ -46,9 +50,19 @@ private:
 	TObjectPtr<UPipHandheldWidget> Handheld;
 
 	bool bHandheldOut = false;
+
+	//지금 화면이 게임을 일시정지했는지 여부
+	bool bScreenPausedGame = false;
+
+	bool bTitleOpen = false;
 #pragma endregion
 
 #pragma region "Private Functions"
 	void RefreshHandheld();
+
+	//시계를 멈추고, 레벨에 TitleCamera 태그가 있는 카메라가 있으면 그 시점으로 보여 줌
+	void OpenTitleScreen();
+
+	void FinishTitleScreen();
 #pragma endregion
 };

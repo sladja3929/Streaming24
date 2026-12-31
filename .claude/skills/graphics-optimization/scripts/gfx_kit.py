@@ -199,7 +199,7 @@ async def profile(span=4.0):
 
 
 def read_levels(gus=None):
-    #지금 적용 중인 단계. GameUserSettings의 get_*_quality는 저장해 둔 값이라 F9 패널·에디터 품질 메뉴·sg.*로 바꾼 상태와 다를 수 있어 sg.* 변수에서 읽는다
+    #지금 적용 중인 단계. GameUserSettings의 get_*_quality는 저장해 둔 값이라 F2 패널·에디터 품질 메뉴·sg.*로 바꾼 상태와 다를 수 있어 sg.* 변수에서 읽는다
     return {g: unreal.SystemLibrary.get_console_variable_int_value(c) for g, c in SG.items()}
 
 

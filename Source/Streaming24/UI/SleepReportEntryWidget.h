@@ -4,6 +4,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "CoreMinimal.h"
+#include "UI/Theme/StreamUITheme.h"
 #include "SleepReportEntryWidget.generated.h"
 
 class UChannelDefinition;
@@ -48,11 +49,11 @@ protected:
 	TObjectPtr<UTextBlock> MissedText;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Sleep")
-	FLinearColor NormalColor = FLinearColor::White;
+	EStreamUIColor NormalColor = EStreamUIColor::TextMuted;
 
 	//방송 사고를 알리는 글 색
 	UPROPERTY(EditDefaultsOnly, Category = "Sleep")
-	FLinearColor AccidentColor = FLinearColor(1.f, 0.35f, 0.2f);
+	EStreamUIColor AccidentColor = EStreamUIColor::Warning;
 #pragma endregion
 
 private:

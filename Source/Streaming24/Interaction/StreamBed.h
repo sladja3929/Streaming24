@@ -21,6 +21,7 @@ public:
 
 	virtual bool CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FText GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 #pragma endregion
@@ -30,8 +31,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bed")
 	TObjectPtr<UBoxComponent> InteractionBox;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Bed")
+	FText SleepPrompt = NSLOCTEXT("StreamBed", "Sleep", "잠자기");
+
 	//{0}은 깨어나는 시각
 	UPROPERTY(EditDefaultsOnly, Category = "Bed")
-	FText SleepPrompt = NSLOCTEXT("StreamBed", "Sleep", "잠자기 ({0} 기상)");
+	FText WakeStatus = NSLOCTEXT("StreamBed", "Wake", "{0} 기상");
 #pragma endregion
 };

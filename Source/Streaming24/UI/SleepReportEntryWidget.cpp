@@ -45,7 +45,7 @@ void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, co
 
 	SetTextOrHide(*GaugeText, DescribeGauges(Definition, Report));
 	BroadcastText->SetText(DescribeBroadcast(Report));
-	BroadcastText->SetColorAndOpacity(Report.AccidentMinutes > 0 ? AccidentColor : NormalColor);
+	BroadcastText->SetColorAndOpacity(UStreamUITheme::Get()->GetColor(Report.AccidentMinutes > 0 ? AccidentColor : NormalColor));
 	SetTextOrHide(*MissedText, DescribeMissedEvents(Definition, Report));
 }
 

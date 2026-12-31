@@ -35,12 +35,16 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	bool CanInteract(const AStreamPlayerCharacter* Interactor) const;
 
-	//프롬프트에 표시할 문구. 누르는 키는 HUD가 붙임
-	//"행동 (상태나 수량)"이고 손에 든 물건의 이름은 넣지 않음. 지금 할 수 없어도 여기서 할 행동을 돌려줌
+	//왼쪽 아래 조작 목록에 표시할 행동. 누르는 키와 "길게 눌러"·"놓아서"는 HUD가 붙임
+	//손에 든 물건의 이름과 수량·상태는 넣지 않음. 지금 할 수 없어도 여기서 할 행동을 돌려줌
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	FText GetInteractionPrompt(const AStreamPlayerCharacter* Interactor) const;
 
-	//지금 행동을 할 수 없는 이유. 비어 있으면 할 수 있음. 있으면 HUD가 행동을 회색으로, 이유를 그 아래에 표시하고 눌러도 실행되지 않음
+	//화면 가운데에 표시할 수량이나 상태 ("3/12개", "트는 중"). 알릴 것이 없으면 비움
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	FText GetInteractionStatus(const AStreamPlayerCharacter* Interactor) const;
+
+	//지금 행동을 할 수 없는 이유. 비어 있으면 할 수 있음. 있으면 HUD가 행동을 회색으로 바꾸고 화면 가운데에 상태 대신 이유를 표시하며, 눌러도 실행되지 않음
 	//할 일이 있으면 "~해 주세요", 상태면 "~습니다"로 적음
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	FText GetInteractionBlockReason(const AStreamPlayerCharacter* Interactor) const;

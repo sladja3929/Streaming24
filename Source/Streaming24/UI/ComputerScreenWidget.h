@@ -7,7 +7,7 @@
 #include "ComputerScreenWidget.generated.h"
 
 class UBorder;
-class UButton;
+class UMenuButtonWidget;
 class UPipMonitorWidget;
 class USizeBox;
 class UWidgetSwitcher;
@@ -24,13 +24,13 @@ protected:
 	TObjectPtr<UWidgetSwitcher> PageSwitcher;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> ShopTab;
+	TObjectPtr<UMenuButtonWidget> ShopTab;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> ForecastTab;
+	TObjectPtr<UMenuButtonWidget> ForecastTab;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> MonitorTab;
+	TObjectPtr<UMenuButtonWidget> MonitorTab;
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UPipMonitorWidget> MonitorPage;
@@ -62,13 +62,5 @@ private:
 #pragma region "Private Functions"
 	void ShowPage(int32 Index);
 
-	UFUNCTION()
-	void HandleShopClicked();
-
-	UFUNCTION()
-	void HandleForecastClicked();
-
-	UFUNCTION()
-	void HandleMonitorClicked();
 #pragma endregion
 };

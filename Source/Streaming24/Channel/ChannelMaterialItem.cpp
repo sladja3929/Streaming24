@@ -19,7 +19,7 @@ void AChannelMaterialItem::InitializeMaterial(AChannelStation& InStation, const 
 	Material = &InMaterial;
 }
 
-FText AChannelMaterialItem::GetHeldHint() const
+FText AChannelMaterialItem::GetHeldName() const
 {
 	return Material ? Material->DisplayName : FText::GetEmpty();
 }

@@ -55,6 +55,9 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<URecordEntryWidget>> Entries;
+
+	//화면을 연 실제 시각(초)
+	double OpenedTime = 0.0;
 #pragma endregion
 
 #pragma region "Private Functions"

@@ -77,6 +77,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Progress")
 	bool SaveProgress() const;
 
+	//저장 파일이 있는지 여부. 버전이 달라 읽지 못할 수도 있음
+	bool HasSavedProgress() const;
+
 	//저장이 없거나 읽을 수 없으면 현재 상태를 그대로 두고 false 반환
 	UFUNCTION(BlueprintCallable, Category = "Progress")
 	bool LoadProgress();

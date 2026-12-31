@@ -5,6 +5,7 @@
 #include "Camera/CameraActor.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Interaction/InteractionComponent.h"
@@ -14,6 +15,7 @@
 #include "UI/PipHandheldWidget.h"
 #include "UI/StreamScreenWidget.h"
 #include "UI/Theme/StreamUITheme.h"
+#include "UnrealClient.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -39,7 +41,14 @@ void AStreamPlayerController::BeginPlay()
 	{
 		SetInputMode(FInputModeGameOnly());
 		SetShowMouseCursor(false);
-		UStreamGameUserSettings::Get()->ApplyMasterVolume(*GetWorld());
+		UStreamGameUserSettings* Settings = UStreamGameUserSettings::Get();
+		Settings->ApplyMasterVolume(*GetWorld());
+
+		//레벨보다 먼저 만들어진 게임 화면은 크기가 바뀌었다는 알림이 오지 않음
+		if (const UGameViewportClient* ViewportClient = GetWorld()->GetGameViewport(); ViewportClient && ViewportClient->Viewport)
+		{
+			Settings->SetOutputResolution(ViewportClient->Viewport->GetSizeXY());
+		}
 
 		if (GetGameInstance()->GetSubsystem<UStreamSessionSubsystem>()->ShouldShowTitle())
 		{

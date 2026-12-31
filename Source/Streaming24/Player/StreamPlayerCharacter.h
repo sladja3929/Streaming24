@@ -139,9 +139,6 @@ protected:
 
 private:
 #pragma region "Private Variables"
-	//배율 1일 때의 카메라 시야각
-	float BaseFieldOfView = 90.f;
-
 	float CurrentZoom = 1.f;
 	float TargetZoom = 1.f;
 
@@ -160,6 +157,9 @@ private:
 #pragma endregion
 
 #pragma region "Private Functions"
+	//설정의 시야각에 지금 확대 배율을 반영
+	void UpdateFieldOfView();
+
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void InteractPressed();

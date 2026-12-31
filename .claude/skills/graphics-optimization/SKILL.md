@@ -14,24 +14,29 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 |---|---|---|---|
 | 마스크 재질의 Nanite | 끔 | `Main` 레벨 World Settings > Nanite > Allow Masked Materials | 알파로 잘라내는 잎을 Nanite로 그리면 화면을 덮는 픽셀만큼 비용이 든다(높음 숲 29 → 13 ms). 잎이 든 식생은 모든 단계에서 폴백 메시(LOD0) + LOD로 그린다 |
 | `r.Nanite.AllowMaskedMaterials` | 1 (건드리지 않음) | 전역 | 0이면 컴포넌트의 Force Nanite For Masked까지 막혀 마스크 재질 방송 소품을 Nanite로 그릴 수 없다 |
-| `r.Nanite` | 모든 단계 0 | `Config/DefaultScalability.ini` `[FoliageQuality@N]` | 켜도 화면은 거의 같고 높음에서 GPU가 0.9~1.1 ms 늘었다(RTX 3080, 1920×1080). 모든 메시를 폴백 + LOD로 그린다 |
+| `r.Nanite` | 모든 단계 0 | `Config/DefaultScalability.ini` `[ShadingQuality@N]`(설정 메뉴에서 따로 고르는 그룹에 두면 풀·나무만 바꿔도 집이 바뀐다) | 켜도 화면은 거의 같고 높음에서 GPU가 0.9~1.1 ms 늘었다(RTX 3080, 1920×1080). 모든 메시를 폴백 + LOD로 그린다 |
 | 숲 식생의 그림자 캐시 | Rigid (울타리 안 `_Yard`만 Auto) | 폴리지 타입 `FT_Hemlock_*`·`FT_Bush_*`·`FT_Fern_*`의 Shadow Cache Invalidation Behavior | Auto면 바람에 흔들리는 나무가 그림자맵을 매 프레임 다시 그리게 한다. 고사리·덤불·먼 숲(`_Far`)은 그림자도 끔(해가 돌 때 다시 그리는 비용) |
 | `foliage.LODDistanceScale` | 낮음·중간 0.5, 높음 0.7 | `Config/DefaultScalability.ini` `[FoliageQuality@N]` | 숲은 가까이 갈 수 없는 배경이라 일찍 단순한 LOD로 넘긴다. 나무 그림자도 싸진다. 풀에도 적용된다. 대신 `r.Shadow.Virtual.ResolutionLodBiasDirectional`로 태양 그림자 해상도를 낮추는 방법은 쓰지 않는다(처마에 얼룩, 장작 보관대 철망·난간 그림자가 뭉개짐) |
 | 식생 Shape Preservation | 나무·덤불 None, 고사리 Preserve Area | 메시의 Nanite 설정 | Preserve Area는 폴백 메시의 가는 가지를 굵은 덩어리로 부풀린다. 가지 재질이 없는 메시에만 쓴다 |
 | 단계 수 | 낮음 0, 중간 1, 높음 2 (3은 시네마틱) | `Config/DefaultEngine.ini` `sg.*.NumLevels=4` | 에픽은 높음과 화면 차이가 거의 없고 비용만 컸다. `@3` 섹션은 읽히지 않는다 |
-| 안티앨리어싱·배율 | TSR, 50 / 67 / 67% | `r.AntiAliasingMethod=4`, `PerfIndexValues_ResolutionQuality` | TSR이 없으면 가는 무늬가 지글거린다. 배율 개수는 단계 수(4)와 맞춘다. 저장된 설정이 없는 첫 실행은 이 값이 아니라 엔진 자동 배율(`r.ScreenPercentage.Default.Desktop.Mode=1`, 화면 해상도 기준)을 쓴다 |
+| 안티앨리어싱·배율 | TSR, 50 / 67 / 67% | `r.AntiAliasingMethod=4`, `PerfIndexValues_ResolutionQuality` | TSR이 없으면 가는 무늬가 지글거린다. 배율 개수는 단계 수(4)와 맞춘다. 1080p 출력 기준 값이고, 출력이 더 크면 설정의 자동 배율이 더 낮춘다(`UStreamGameUserSettings::GetResolutionScale`. 2560×1440 중간 50.2%). PIE를 시작하거나 창 크기를 바꿔도 다시 맞춰지므로, 재거나 찍을 때는 `sg.ResolutionQuality`를 확인한다 |
 | TSR 어두운 곳 판정 | `r.TSR.ShadingRejection.ExposureOffset=3` | `Config/DefaultEngine.ini` `[SystemSettings]` | 0이면 밤하늘이 도는 동안 별이 줄로 번진다. 세 단계의 모닥불·실내·숲·비 장면에서 비용 차이가 없었다 |
 | 중간의 Lumen 방식 | 높음과 같음 | `[GlobalIlluminationQuality@1]` | 방식이 다르면 어두운 곳의 색감이 단계마다 달라진다 |
 | 실내등 그림자 샘플 | 높음 2 (엔진 4) | `[ShadowQuality@2]` | 광선 수를 줄이면 그림자 경계에 알갱이가 보인다. 안 보이는 방의 등을 끄면 열린 문 너머가 어두워져 쓰지 않는다 |
-| 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[EffectsQuality@N]` `Stream.BroadcastView.Shadows` | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |
+| 방송 화면(PIP) 그림자 | 높음 1 = `bNeedsShadows` 카메라만 | `[ShadowQuality@N]` `Stream.BroadcastView.Shadows`(그림자 페이지 풀과 늘 함께 바뀌어야 함) | 찍는 비용의 가장 큰 부분. 실내 창가 카메라는 끄면 햇빛이 벽을 뚫고 들어온다 |
 | 방송 화면(PIP) 갱신 빈도 | 휴대 화면 15 / 20 / 30fps, PC 전체 화면 30fps | `[EffectsQuality@N]` `Stream.BroadcastView.RateScale`, `StreamTuningData.h` `CaptureInterval`, `BroadcastViewPlan::GetDueSeconds` | 5 / 7 / 10fps는 끊겨 보였다. 본 화면과 겹칠 때는 두 프레임에 한 번까지만 찍고, 본 화면이 목표 프레임에 못 미치면 최저 5fps까지 스스로 줄인다(그래서 무거운 장면의 비용을 잴 때는 찍힌 횟수도 함께 본다). `Stream.BroadcastView.LODScale`은 식생·풀에 적용되지 않아(엔진이 `foliage.LODDistanceScale`만 봄) 비용이 줄지 않는다. 비용은 ArtGuide |
+| 방송 화면(PIP) 간추리기 | 낮음 0, 중간·높음 1 | `[EffectsQuality@N]` `Stream.BroadcastView.FullDetail`, `DA_StreamTuning` `SkippedFoliage` | 찍는 비용은 삼각형 수가 아니라 나무 그루 수에서 나온다(LOD를 강제로 낮춰도 줄지 않음). 캡처에서만 컴포넌트를 숨긴다. 숲을 다시 뿌리거나 `_Far`의 바람 거리를 바꾸면 낮음의 휴대 화면을 다시 본다 |
 | 하드웨어 레이트레이싱 | 끔 | `Config/DefaultEngine.ini` | 켠 화면에 차이가 없고 VRAM만 더 썼다 |
 | Generate Nanite Fallback Meshes | 켬 (엔진 기본) | Windows 타깃 설정 | 끄면 패키지 빌드에서 폴백이 빠져 잎 식생이 그려지지 않는다 |
 | 배경 텍스처의 단계별 최대 크기 | 텍스처 그룹 Project01~04 | `Config/DefaultDeviceProfiles.ini`, `Source/Streaming24/Graphics/TextureGroupQuality.cpp` | 4K 숲 텍스처가 스트리밍 풀을 거의 채워 낮음에서 한도를 넘었다. 엔진 변수 `r.TextureGroup.QualityLevel`은 스케일 설정 파일에 적을 수 없어 코드로 연결한다. 커맨드릿(쿠킹)에서는 켜지 않는다(켜면 패키지에서 큰 밉이 빠진다). 에디터 프로세스 안에서 쿠킹하는 방식(Cook on the side)은 이 보호를 받지 못하니 쓰지 않는다. 편집 뷰포트에도 적용되므로 텍스처를 확인하는 캡처는 높음에서 찍는다 |
 | `Stream.SunStepDegrees` | 0.05 | `Source/Streaming24/Clock/DayNightController.cpp` | 해·달 라이트가 돌 때마다 그림자맵 전체를 다시 그린다. 0.05도에 고도의 사인을 곱한 각도씩 모아 돌린다. 중간 숲 시점의 ShadowDepths 평균이 13:00에 3.3 → 1.9 ms, 18:00에 4.1 → 3.6 ms로 줄었다(RTX 3080, 2350×1226, 시계 배속 1, 2026-12-30). 해가 낮을수록 효과가 작다 |
 | 실내등 Attenuation Radius | 욕실·복도 550, 서재·침실·빈방·현관 600, 거실 700, 아일랜드 450 | `Main` 레벨 `Light_*` | 벽 너머 전등도 범위가 겹치면 그림자 비용이 든다. 여섯 개를 700에서 줄여 GPU가 거실 약 0.65 ms, 서재 약 0.85 ms 줄었다(중간, 13:00, 시계 정지, 같은 PC·화면 크기). 450/550까지 줄이면 0.85~1.2 ms지만 방 안이 어두워진다 |
 | 집 외피 Fallback Target | Relative Error 0 | `SM_House_*` | 자동 단순화 폴백은 창틀·문틀을 비튼다 |
-| `Stream.Campfire.LightShadows` | 낮음 0, 중간·높음 1 | `Config/DefaultScalability.ini` `[EffectsQuality@N]` | 끄면 모닥불 불빛이 화로 벽을 뚫고 나온다. 중간 비용 GPU 0.4~0.6 ms. 중간의 그림자 페이지 풀(512쪽)은 여유가 없어, 그림자 광원을 더하면 로그의 `Page Pool overflow`를 확인한다 |
+| `Stream.Campfire.LightShadows` | 낮음 0, 중간·높음 1 | `Config/DefaultScalability.ini` `[ShadowQuality@N]` | 끄면 모닥불 불빛이 화로 벽을 뚫고 나온다. 중간 비용 GPU 0.4~0.6 ms. |
+| `r.ShadowQuality` | 낮음 1 (엔진 기본 0) | `[ShadowQuality@0]` | 0이면 햇빛이 벽을 뚫고 들어와 낮의 실내가 하얗게 뜬다 |
+| `r.Shadow.Virtual.Clipmap.LastLevel` | 낮음 15, 그 밖 22 | `[ShadowQuality@N]` | 해가 도는 프레임에 다시 그릴 먼 숲을 뺀다. 13은 마당에서 본 집의 그림자까지 빠진다 |
+| `Stream.LampShadows` | 낮음 0, 중간·높음 1 | `[ShadowQuality@N]`, `Source/Streaming24/Graphics/LampShadowSubsystem.cpp` | 낮음은 간접광이 없어 실내등 그림자의 그늘이 파랗게 물들고 GPU도 더 든다 |
+| 낮음·중간의 그림자 페이지 풀 | 1024쪽(엔진 기본값 512) | `[ShadowQuality@0]`, `[ShadowQuality@1]` `r.Shadow.Virtual.MaxPhysicalPages` | 512쪽은 큰 창에서 시점을 크게 돌릴 때 넘쳐 그림자가 잠깐 빠졌다. 1024쪽은 GPU 시간이 같고 VRAM만 약 75MB 는다. 그림자 광원을 더하면 큰 창(3840×2040)에서 시점을 돌려 보고 로그의 `Page Pool overflow`를 확인한다(1080p에서는 같은 자리에서 512쪽도 넘치지 않아 드러나지 않았다). 85%를 넘으면 로그 없이 그림자 해상도부터 낮아지니 흐려졌는지도 본다 |
 
 방송 카메라가 가까이 찍는 소품도 폴백 메시와 LOD로 그려진다. 폴백을 원본과 같게 두고(Fallback Target Relative Error 0), 카메라 거리에서 LOD0이 나오는지 확인한다. Force Nanite For Masked는 `r.Nanite=1`일 때만 듣는다.
 
@@ -43,6 +48,7 @@ description: 그래픽·성능·최적화 작업의 절차와 함정. Nanite·LO
 1. 바꾸려는 것이 어느 그래픽 단계에 영향을 주는지 적는다. 무거운 기능을 새로 넣으면 낮은 단계에서 끄거나 줄이는 값을 **같은 작업에서** `Config/DefaultScalability.ini`에 넣는다
 2. 바꾸기 **전** 상태를 먼저 찍는다(아래 "화면 확인"). 성능을 재는 경우면 함께 잰다(아래 "측정"). 바꾼 뒤에만 찍으면 원래 있던 결함인지 내가 만든 것인지 가릴 수 없다
 3. 콘솔 변수의 뜻이 확실하지 않으면 엔진 소스(`C:/Epic Games/UE_5.9/Engine/Source`)에서 그 변수를 읽는 코드를 찾아 확인한다. 이름만 보고 넣지 않는다(위 표의 전역 변수가 그렇게 들어갔다가 빠졌다)
+   - 넣을 구역은 설정 메뉴에서 그 항목만 바꿨을 때를 생각해 고른다(ArtGuide "설정 메뉴와 단계"). 네 항목이 서로 다른 조합도 확인한다
 4. 팩 에셋의 설정을 바꾸는 스크립트를 다시 돌리기 전에, 그 스크립트가 지금 기준과 다른 옛 값을 되돌려 넣지 않는지 읽는다
 
 ##새로 들일 때
@@ -113,9 +119,11 @@ if started:                                     #남의 PIE에서는 재지도 �
 - `-RenderOffScreen`(창 없는 에디터)은 PIE 화면 크기가 달라 수치를 창 있는 실행과 비교할 수 없다. 에디터는 창으로 띄운다(사용자 결정)
 - PIE 중에는 에셋 로드·수정이 되지 않는다(`load_asset`이 None). 에셋 수정은 PIE를 끄고 한다
 - `Config/DefaultScalability.ini`는 에디터가 켜질 때만 읽힌다. 시험하느라 콘솔로 넣은 값은 `UnsetCVar <이름> -setby=Console`로 걷어낸다
-- 낮음은 그림자가 없어 실내 쪽 반투명 면이 집을 뚫고 온 햇빛에 뿌옇게 된다(`M_House_Glass`의 RoomLit으로 덜어냄)
+- 반투명 면은 낮음에서 햇빛 그림자를 받지 못할 수 있다. 실내 쪽 면이 집을 뚫고 온 햇빛에 뿌옇게 되던 것을 `M_House_Glass`의 RoomLit으로 덜어냈고, 낮음에 햇빛 그림자를 넣은 뒤에도 그대로 둔다
+- `r.ShadowQuality`가 0일 때 씬에 등록된 정적 메시는 그림자 그리기 명령이 없어, 실행 중에 값을 올려도 그림자를 드리우지 않는다. 0인 단계를 만들지 않고, 콘솔로 0을 시험했다면 값을 되돌린 뒤 메시를 다시 등록한다(`r.Nanite 1` → 되돌리기)
+- 그림자 비용은 메시를 다시 등록하거나 단계를 바꾼 뒤 3초 이상 기다려 잰다. 그 전에는 그림자맵을 새로 그리는 비용이 섞여 몇 배로 나온다. 해가 도는 프레임은 시계를 돌린 채 상위 5%로 따로 본다
 - `Forward Selected Directional Light` 노드는 기본 패스에서만 컴파일된다. `View.DirectionalLightColor`를 읽는다
-- `write_levels`는 해상도 배율을 바꾸지 않는다(에디터 시작값 67% 유지). 단계별 촬영·측정 때 배율을 직접 지정하고 기록한다
+- `write_levels`는 해상도 배율을 바꾸지 않는다. PIE에서는 화면 크기에 맞춘 자동 배율(2350×1226 중간 56.8%)이 그대로 남고, 낮음으로 바꿔도 낮음의 배율이 되지 않는다. 단계별 촬영·측정 때 배율을 직접 지정하고 기록한다
 - 측정을 강제로 멈추면 CSV 기록이 켜진 채 남는다. `CsvProfile Stop`을 보내고 `Saved/Profiling/CSV`에 남은 파일을 확인한다
 
 ##끝낼 때

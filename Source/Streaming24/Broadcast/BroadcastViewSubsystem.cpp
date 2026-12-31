@@ -6,6 +6,7 @@
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelStation.h"
 #include "Clock/GameClockSubsystem.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "ContentStreaming.h"
 #include "Data/ChannelDefinition.h"
@@ -13,10 +14,12 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "UObject/UObjectIterator.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -42,7 +45,10 @@ namespace
 	//방송 카메라 위치를 텍스처 스트리밍에 남겨 두는 시간. 화면 여러 개를 번갈아 찍는 간격보다 길게 둠
 	constexpr float StreamingViewSeconds = 2.f;
 
-	//그래픽 단계별 값은 Config/DefaultScalability.ini의 EffectsQuality에서 지정
+	//먼 숲(FT_Hemlock_*_Far)의 바람 거리(cm). 가까운 나무와 메시가 같아 이 값으로 구분
+	constexpr int32 FarForestWindDistance = 100;
+
+	//그래픽 단계별 값은 Config/DefaultScalability.ini의 EffectsQuality에서 지정. 그림자만 ShadowQuality
 	TAutoConsoleVariable<float> CVarResolutionScale(
 		TEXT("Stream.BroadcastView.ResolutionScale"),
 		1.f,
@@ -67,6 +73,12 @@ namespace
 		TEXT("방송 화면의 LOD 거리 배율. 클수록 가까이에서도 낮은 LOD 사용. 식생과 풀에는 적용되지 않음"),
 		ECVF_Scalability);
 
+	TAutoConsoleVariable<int32> CVarFullDetail(
+		TEXT("Stream.BroadcastView.FullDetail"),
+		1,
+		TEXT("0이면 방송 화면에서 블룸, 먼 숲, 튜닝 데이터의 SkippedFoliage에 적은 식생을 뺌. 본 화면과 PC 전체 화면에는 적용하지 않음"),
+		ECVF_Scalability);
+
 	FIntPoint GetTargetSize(const FBroadcastViewTuning& Tuning)
 	{
 		const float Scale = FMath::Clamp(CVarResolutionScale.GetValueOnGameThread(), 0.1f, 1.f);
@@ -81,6 +93,7 @@ void UBroadcastViewSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Simulation = Collection.InitializeDependency<UBroadcastSimSubsystem>();
 	Progress = Collection.InitializeDependency<UStreamProgressSubsystem>();
 	Clock = Collection.InitializeDependency<UGameClockSubsystem>();
+	FWorldDelegates::LevelAddedToWorld.AddUObject(this, &UBroadcastViewSubsystem::HandleLevelAdded);
 }
 
 bool UBroadcastViewSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -333,17 +346,20 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 	Component->LODDistanceFactor = FMath::Max(CVarLODScale.GetValueOnGameThread(), 0.1f);
 	Component->ShowFlags.SetDynamicShadows(CVarShadows.GetValueOnGameThread() >= (Camera->NeedsShadows() ? 1 : 2));
 
+	//PC 전체 화면은 본 화면을 그리지 않아 여유가 있고 화면도 크므로 빼지 않음
+	const bool bFullDetail = bWorldViewCovered || CVarFullDetail.GetValueOnGameThread() != 0;
+	Component->ShowFlags.SetBloom(bFullDetail);
+
+	//식생은 월드 파티션 구역과 함께 들어오므로 레벨이 더해지면 숨길 목록을 다시 만듦
+	if (!Feed.bHasPicture || Feed.bFullDetail != bFullDetail || (!bFullDetail && Feed.AddedLevelCount != AddedLevelCount))
+	{
+		UpdateHiddenComponents(Station, *Component, bFullDetail);
+		Feed.bFullDetail = bFullDetail;
+		Feed.AddedLevelCount = AddedLevelCount;
+	}
+
 	if (!Feed.bHasPicture)
 	{
-		//카메라 자신의 메시가 렌즈 앞을 가리지 않게 함
-		Component->ClearHiddenComponents();
-		Component->HideComponent(Camera);
-
-		for (UPrimitiveComponent* Part : Station.GetCameraParts())
-		{
-			Component->HideComponent(Part);
-		}
-
 		Component->bCameraCutThisFrame = true;
 	}
 
@@ -371,6 +387,56 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 
 	Feed.ElapsedSeconds = 0.f;
 	Feed.bHasPicture = true;
+}
+
+void UBroadcastViewSubsystem::HandleLevelAdded(ULevel* Level, UWorld* World)
+{
+	if (World == GetWorld())
+	{
+		++AddedLevelCount;
+	}
+}
+
+void UBroadcastViewSubsystem::UpdateHiddenComponents(const AChannelStation& Station, USceneCaptureComponent2D& Component, bool bFullDetail) const
+{
+	Component.ClearHiddenComponents();
+
+	//카메라 자신의 메시가 렌즈 앞을 가리지 않게 함
+	Component.HideComponent(Station.GetBroadcastCamera());
+
+	for (UPrimitiveComponent* Part : Station.GetCameraParts())
+	{
+		Component.HideComponent(Part);
+	}
+
+	if (bFullDetail)
+	{
+		return;
+	}
+
+	const TArray<TSoftObjectPtr<UStaticMesh>>& SkippedFoliage = UStreamTuningData::Get()->BroadcastView.SkippedFoliage;
+	int32 FarForestCount = 0;
+	int32 SkippedCount = 0;
+
+	for (UInstancedStaticMeshComponent* Foliage : TObjectRange<UInstancedStaticMeshComponent>())
+	{
+		//충돌이 있는 것은 플레이어가 닿는 곳에 놓은 것이라 남김
+		if (Foliage->GetWorld() != GetWorld() || Foliage->IsCollisionEnabled())
+		{
+			continue;
+		}
+
+		const bool bFarForest = Foliage->WorldPositionOffsetDisableDistance == FarForestWindDistance;
+
+		if (bFarForest || SkippedFoliage.Contains(TSoftObjectPtr<UStaticMesh>(Foliage->GetStaticMesh())))
+		{
+			Component.HideComponent(Foliage);
+			++(bFarForest ? FarForestCount : SkippedCount);
+		}
+	}
+
+	//먼 숲이 0개면 폴리지 타입의 바람 거리가 FarForestWindDistance와 달라졌는지 확인
+	DEBUG_LOG(TEXT("방송 화면에서 뺀 식생 컴포넌트: 먼 숲 %d개, 목록 %d개"), FarForestCount, SkippedCount);
 }
 
 void UBroadcastViewSubsystem::Release(const UObject& InViewer)
@@ -417,5 +483,6 @@ void UBroadcastViewSubsystem::Deinitialize()
 		StopWatching();
 	}
 
+	FWorldDelegates::LevelAddedToWorld.RemoveAll(this);
 	Super::Deinitialize();
 }

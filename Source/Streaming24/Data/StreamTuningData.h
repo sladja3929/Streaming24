@@ -9,6 +9,8 @@
 #include "Weather/StreamWeather.h"
 #include "StreamTuningData.generated.h"
 
+class UStaticMesh;
+
 //구간 하나의 조명·안개 값
 USTRUCT(BlueprintType)
 struct FDayPhaseLook
@@ -62,6 +64,10 @@ struct FBroadcastViewTuning
 	//들고 다니며 보는 휴대 화면의 개수
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "1", ClampMax = "2"))
 	int32 HandheldViewCount = 1;
+
+	//낮은 그래픽 단계(Stream.BroadcastView.FullDetail 0)의 방송 화면에서 뺄 식생 메시. 충돌이 있는 인스턴스는 남음. 먼 숲은 여기에 없어도 뺌
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View")
+	TArray<TSoftObjectPtr<UStaticMesh>> SkippedFoliage;
 };
 
 //전역 튜닝 수치. 사용하는 쪽이 매번 읽으므로 PIE 중 수정이 바로 반영됨

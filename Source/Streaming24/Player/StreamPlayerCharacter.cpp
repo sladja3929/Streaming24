@@ -62,13 +62,15 @@ void AStreamPlayerCharacter::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 
-	BaseFieldOfView = Camera->FieldOfView;
 	CarryComponent->SetCarryAnchor(CarryAnchor);
 }
 
 void AStreamPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	UStreamGameUserSettings::Get()->OnFieldOfViewChanged.AddUObject(this, &AStreamPlayerCharacter::UpdateFieldOfView);
+	UpdateFieldOfView();
 
 	if (USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>())
 	{
@@ -362,8 +364,13 @@ void AStreamPlayerCharacter::Tick(float DeltaSeconds)
 		SetActorTickEnabled(false);
 	}
 
+	UpdateFieldOfView();
+}
+
+void AStreamPlayerCharacter::UpdateFieldOfView()
+{
 	//화면에 보이는 크기가 배율과 비례하도록 시야각의 탄젠트를 나눔
-	const float BaseHalfAngle = FMath::DegreesToRadians(BaseFieldOfView * 0.5f);
+	const float BaseHalfAngle = FMath::DegreesToRadians(UStreamGameUserSettings::Get()->GetFieldOfView() * 0.5f);
 	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(BaseHalfAngle) / CurrentZoom)));
 }
 
@@ -436,6 +443,8 @@ void AStreamPlayerCharacter::FadeView(float FromAlpha, float ToAlpha, float Seco
 
 void AStreamPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	UStreamGameUserSettings::Get()->OnFieldOfViewChanged.RemoveAll(this);
+
 	if (USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>())
 	{
 		Sleep->OnSleepStarted.RemoveAll(this);

@@ -13,6 +13,10 @@ metadata:
 
 - PIE에서 SaveSettings를 부르면 단계(sg.*)는 EditorSettings.ini에, 나머지 멤버는 GameUserSettings.ini에 나뉘어 저장된다. 단계와 짝이 되는 기록(bQualityInitialized 등)을 PIE에서 켜면 `-game`에서 어긋난다. 에디터의 "독립 실행"은 GameUserSettingsINI를 따로 쓴다
 - 콘솔 변수를 바꾸는 첫 실행 초기화는 GameInstance 서브시스템 Initialize가 안전한 시점이다 (LoadSettings·ApplyNonResolutionSettings 뒤, 5.9 확인)
+- 알림(OnResolutionScaleChanged 등)이 "적용값이 바뀔 때"만 나가면, 다른 방식을 고른 상태에서 표시용 값(자동 배율 %)이 낡는다. 표시에 쓰는 입력(출력 크기)이 바뀌는 경로마다 알림이 나가는지 본다
+- 설정 항목이 묶은 엔진 그룹의 부수 효과를 BaseScalability.ini에서 확인한다: EffectsQuality는 `r.MaterialQualityLevel`(창유리 Quality Switch)·`r.VolumetricCloud`·SSS, ShadowQuality는 `r.VolumetricFog`·`r.LightMaxDrawDistanceScale`도 바꾼다. ShadowQuality 0만 골라도 낮 실내가 햇빛 누출로 하얗게 뜬다(전체 낮음도 같음)
+- UPROPERTY(Config) 값은 Set 함수의 Clamp를 거치지 않고 읽힌다
+- 에디터에는 `Saved/Config/WindowsEditor`만 있어 `-game` 실행도 같은 GameUserSettings.ini를 쓴다
 
 **Why:** 2026-12-31 UI 테마·HUD·메뉴 검수에서 확인 (이후 고쳐졌을 수 있음).
 **How to apply:** 설정 항목, 데이터 에셋 접근자, 메뉴 화면이 추가될 때. 관련: [[scalability-review-checks]], [[sim-step-review-checks]]

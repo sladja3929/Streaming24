@@ -25,6 +25,7 @@
 #include "Player/StreamPlayerController.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
+#include "Settings/StreamGameUserSettings.h"
 #include "Shop/DecorShopItem.h"
 #include "Shop/ShopSubsystem.h"
 #include "Sleep/SleepSubsystem.h"
@@ -986,7 +987,7 @@ namespace
 	FText SStreamDebugPanel::GetQualityText() const
 	{
 		//실제 적용 중인 단계 기준. 그룹마다 단계가 다르면 -1
-		switch (Scalability::GetQualityLevels().GetSingleQualityLevel())
+		switch (UStreamGameUserSettings::Get()->GetQualityLevel())
 		{
 		case 0:
 			return INVTEXT("낮음");
@@ -1209,9 +1210,11 @@ namespace
 
 	void SStreamDebugPanel::SetQuality(int32 Level) const
 	{
-		//스케일 그룹(해상도 배율 포함)만 적용. 저장된 사용자 설정(창 해상도·수직 동기화·프레임 제한)은 그대로. 에디터에서는 에디터 뷰포트 품질도 함께 바뀜
+		//스케일 그룹만 적용하고, 해상도 배율은 설정 메뉴에서 고른 방식을 유지. 저장된 사용자 설정(창 해상도·수직 동기화·프레임 제한)은 그대로. 에디터에서는 에디터 뷰포트 품질도 함께 바뀜
 		Scalability::FQualityLevels Levels;
 		Levels.SetFromSingleQualityLevel(Level);
+		const UStreamGameUserSettings* Settings = UStreamGameUserSettings::Get();
+		Levels.ResolutionQuality = Settings->GetResolutionScale(Settings->GetResolutionScaleMode(), Level);
 		Scalability::SetQualityLevels(Levels);
 		DEBUG_LOG(TEXT("그래픽 품질 단계 %d 적용"), Level);
 	}

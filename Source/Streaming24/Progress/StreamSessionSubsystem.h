@@ -6,6 +6,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "StreamSessionSubsystem.generated.h"
 
+class FViewport;
 class UStreamUITheme;
 
 //레벨을 다시 열어도 유지되는 상태. 타이틀은 게임 레벨 위에 겹치는 화면이라, 타이틀로 돌아갈 때 레벨을 다시 열어 새 게임 상태로 만듦
@@ -17,6 +18,7 @@ class STREAMING24_API UStreamSessionSubsystem : public UGameInstanceSubsystem
 public:
 #pragma region "Public Functions"
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
 
 	//레벨이 시작될 때 타이틀을 열지 여부. 에디터 플레이는 바로 게임으로 시작 (콘솔 변수 Stream.ShowTitleInEditor)
 	bool ShouldShowTitle() const;
@@ -35,5 +37,11 @@ private:
 
 	//정해지기 전에는 비어 있음
 	TOptional<bool> bShowTitle;
+#pragma endregion
+
+#pragma region "Private Functions"
+	void HandleViewportResized(FViewport* Viewport, uint32 Unused);
+
+	void HandleActivationChanged(bool bActive);
 #pragma endregion
 };

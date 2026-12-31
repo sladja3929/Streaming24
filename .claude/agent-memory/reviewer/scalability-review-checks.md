@@ -18,8 +18,11 @@ metadata:
 - 프로젝트 AA가 TSR이어도 `ShowFlags.TemporalAA=false`인 장면 캡처(PIP)는 FXAA로 떨어진다(`SceneView.cpp` SetupAntiAliasingMethod)
 - 이 PC의 시스템 `python`은 멈춘 스텁이라 부르지 않는다. 캡처 자르기·확대는 powershell `System.Drawing`으로 한다
 
-- VSM "Page Pool overflow (" 로그는 넘침이 시작될 때만 한 번 찍힌다(`VirtualShadowMapCacheManager.cpp`). 경고 건수 비교는 심한 정도를 못 보이므로 `Saved/Logs`의 미배정 쪽 수와 Global Resolution Lod Bias를 읽는다. 중간(풀 512쪽)은 모닥불 그림자를 꺼도 넘침이 난다(2026-12-30)
+- VSM "Page Pool overflow (" 로그는 넘침이 시작될 때만 한 번 찍힌다(`VirtualShadowMapCacheManager.cpp`). 경고 건수 비교는 심한 정도를 못 보이므로 `Saved/Logs`의 미배정 쪽 수와 Global Resolution Lod Bias를 읽는다. 중간의 풀은 2026-12-31에 512에서 1024쪽으로 늘리는 변경을 검수했다(512는 4K 창에서 넘침). 풀의 85%(`r.Shadow.Virtual.DynamicRes.MaxPagePoolLoadFactor`)를 넘으면 넘침 로그 없이 그림자 해상도가 먼저 낮아지므로, overflow 0만으로는 여유를 알 수 없다(CSV `VSM` 카테고리는 기본 꺼짐)
 - 본 화면 그림자를 켜고 끄는 변경은 방송 화면(PIP)이 `Stream.BroadcastView.Shadows`·`bNeedsShadows`로 따로 정해지는 것과 대조한다(모닥불 카메라는 중간·높음 모두 그림자 없음)
+- 그림자 단계 변경은 메뉴 조합(그림자만 낮음 + 전체 중간·높음: Lumen 켜짐 + 등 그림자 없음 + VSM 512쪽)이 캡처·로그에 있는지, 휴대 화면을 켠 예산까지 쟀는지 본다(2026-12-31에는 낮음 전체 + 1080p만 확인)
+- WorldSubsystem의 `OnWorldBeginPlay`는 액터 BeginPlay보다 먼저다. 거기서 액터를 한 번 훑는 코드는 BeginPlay·스폰으로 생긴 컴포넌트를 놓친다
+- 환산값 검산은 `WorkData/Optimization/sunlow_r*.json`식 원본을 node로 읽어 (값 - 1.0) x 배율로 한다(python 스텁 대신)
 - 지형 풀 단계 값(`UseGrassVarityPerQualityLevels`): `r.grass.DensityQualityLevel` 변화는 flush를 일으키지 않지만(`GrassCVarSinkFunction`) 일반 갱신이 층을 천천히 켜고 끈다. 밀도 0 층은 Halton(Use Grid 끔)의 색인을 밀지 않아 자리가 바뀔 수 있다. 쿡은 `ViewDistanceQuality@N`에 적힌 값만 남기고 Default는 가장 낮은 단계 값이 된다. 에셋 값은 에디터 없이 Blender 번들 python으로 태그 속성을 읽어 확인할 수 있다
 - `r.Nanite`를 높음에서 끄면 Fallback Target Auto인 메시(`SM_Rock_*`, `SM_DeadTree`, 폴백 4~15%)가 높음에서도 폴백이 된다. 울타리 무너진 자리(GAP_PROPS)처럼 손 닿는 곳의 것을 근접 캡처로 확인. `foliage.LODDistanceScale`은 전역이라 `_Yard`·Gap·풀에도 걸리고, Rigid 그림자는 정지 캡처로 검증할 수 없다
 - 소품 LOD 전환 거리는 1.78 x 반지름 / 화면 크기(가로 90도, 16:9). 반지름은 uasset `ApproxSize`로 구해 문서의 "몇 m까지 LOD N" 문구를 단계(T1·T2·T3)마다 검산한다

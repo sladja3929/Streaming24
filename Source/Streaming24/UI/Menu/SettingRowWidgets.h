@@ -31,6 +31,10 @@ public:
 
 	//범위를 벗어나면 아무것도 고르지 않은 상태로 표시
 	void SetSelected(int32 Index);
+
+	void SetOptionLabel(int32 Index, const FText& OptionLabel);
+
+	void SetOptionEnabled(int32 Index, bool bEnabled);
 #pragma endregion
 
 protected:
@@ -63,7 +67,7 @@ private:
 #pragma endregion
 };
 
-//막대를 밀어 정하는 설정 한 줄. 값은 백분율로 표시
+//막대를 밀어 정하는 설정 한 줄
 UCLASS(Abstract)
 class STREAMING24_API USettingSliderWidget : public UUserWidget
 {
@@ -76,6 +80,9 @@ public:
 
 #pragma region "Public Functions"
 	void SetRange(float InMin, float InMax);
+
+	//값에 Scale을 곱하고 반올림해 Format의 {0}에 넣어 표시. 정하지 않으면 백분율
+	void SetDisplay(const FText& Format, float Scale);
 
 	void SetValue(float Value);
 #pragma endregion
@@ -109,6 +116,11 @@ private:
 	float MinValue = 0.f;
 
 	float MaxValue = 1.f;
+
+	//비어 있으면 백분율
+	FText DisplayFormat;
+
+	float DisplayScale = 100.f;
 #pragma endregion
 
 #pragma region "Private Functions"

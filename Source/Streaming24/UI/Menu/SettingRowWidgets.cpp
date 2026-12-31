@@ -63,6 +63,22 @@ void USettingOptionWidget::SetSelected(int32 Index)
 	}
 }
 
+void USettingOptionWidget::SetOptionLabel(int32 Index, const FText& OptionLabel)
+{
+	if (Options.IsValidIndex(Index))
+	{
+		Options[Index]->SetLabel(OptionLabel);
+	}
+}
+
+void USettingOptionWidget::SetOptionEnabled(int32 Index, bool bEnabled)
+{
+	if (Options.IsValidIndex(Index))
+	{
+		Options[Index]->SetIsEnabled(bEnabled);
+	}
+}
+
 void USettingOptionWidget::HandleClicked(int32 Index)
 {
 	SetSelected(Index);
@@ -91,6 +107,12 @@ void USettingSliderWidget::SetRange(float InMin, float InMax)
 	MaxValue = FMath::Max(InMax, InMin + UE_KINDA_SMALL_NUMBER);
 }
 
+void USettingSliderWidget::SetDisplay(const FText& Format, float Scale)
+{
+	DisplayFormat = Format;
+	DisplayScale = Scale;
+}
+
 void USettingSliderWidget::SetValue(float Value)
 {
 	const float Clamped = FMath::Clamp(Value, MinValue, MaxValue);
@@ -101,7 +123,7 @@ void USettingSliderWidget::SetValue(float Value)
 void USettingSliderWidget::Refresh(float Value)
 {
 	FillBar->SetPercent((Value - MinValue) / (MaxValue - MinValue));
-	ValueText->SetText(FText::Format(LOCTEXT("Percent", "{0}%"), FMath::RoundToInt32(Value * 100.f)));
+	ValueText->SetText(FText::Format(DisplayFormat.IsEmpty() ? LOCTEXT("Percent", "{0}%") : DisplayFormat, FMath::RoundToInt32(Value * DisplayScale)));
 }
 
 void USettingSliderWidget::HandleValueChanged(float Ratio)

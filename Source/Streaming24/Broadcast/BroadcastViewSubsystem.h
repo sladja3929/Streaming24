@@ -33,6 +33,10 @@ struct FBroadcastFeed
 
 	//방송이 꺼진 채널은 false
 	bool bHasPicture = false;
+
+	//숨긴 컴포넌트 목록을 만들 때의 상태. 달라지면 목록을 다시 만듦
+	bool bFullDetail = true;
+	int32 AddedLevelCount = 0;
 };
 
 //방송 카메라가 찍는 화면을 채널마다 렌더 타깃에 담음. 보는 동안에만 캡처 액터와 렌더 타깃이 존재해 닫혀 있으면 비용이 없음
@@ -96,6 +100,9 @@ private:
 
 	bool bWorldViewCovered = false;
 
+	//지금까지 월드에 더해진 레벨 수
+	int32 AddedLevelCount = 0;
+
 	//본 화면이 느려졌는지 판단하는 프레임 시간의 이동 평균. 0이면 다음 프레임 값에서 시작
 	float SmoothedFrameSeconds = 0.f;
 
@@ -119,9 +126,14 @@ private:
 	//개설된 채널의 스테이션. 없으면 nullptr
 	AChannelStation* FindOpenedStation(FName ChannelId) const;
 
+	void HandleLevelAdded(ULevel* Level, UWorld* World);
+
 	bool CreateFeed(FName ChannelId, FBroadcastFeed& OutFeed);
 
 	void CaptureFeed(const AChannelStation& Station, FBroadcastFeed& Feed) const;
+
+	//이 캡처에서만 안 보이게 할 컴포넌트. 카메라 자신은 항상, bFullDetail이 false면 배경 식생 일부까지
+	void UpdateHiddenComponents(const AChannelStation& Station, USceneCaptureComponent2D& Component, bool bFullDetail) const;
 
 	//이번 프레임에 본 화면을 그리면 true 반환. bCaptureWaiting이면 캡처할 프레임을 남겨 둠
 	bool UpdateCoveredWorldView(float DeltaTime, bool bCaptureWaiting);

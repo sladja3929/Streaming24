@@ -34,7 +34,9 @@ enum class EStreamUIColor : uint8
 	Warning,
 	Positive,
 	//길게 누르는 동안 차는 막대
-	Hold
+	Hold,
+	//지금 임무에서 할 일. 임무 목록의 남은 줄과 그 조작을 같은 색으로 이어 줌
+	Mission
 };
 
 UENUM(BlueprintType)
@@ -131,6 +133,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Color")
 	FLinearColor Hold = FLinearColor(FColor(0xE0, 0xA1, 0x0C));
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Color")
+	FLinearColor Mission = FLinearColor(FColor(0xFF, 0xD2, 0x3F));
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Font")
 	TMap<EStreamTextStyle, FSlateFontInfo> Fonts;
 
@@ -147,6 +152,13 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Screen")
 	TSoftClassPtr<UStreamScreenWidget> PauseMenuClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Screen")
+	TSoftClassPtr<UStreamScreenWidget> GameOverClass;
+
+	//새 게임을 시작할 때 여는 편지
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Screen")
+	TSoftClassPtr<UStreamScreenWidget> LoanLetterClass;
 #pragma endregion
 
 #pragma region "Public Functions"

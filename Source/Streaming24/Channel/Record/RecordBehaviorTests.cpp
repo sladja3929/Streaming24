@@ -25,6 +25,7 @@ namespace
 	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
 
 	//에셋 수치 조정에 영향받지 않도록 테스트 전용 값 사용
+	//처음 연 채널의 빈 플래터는 FRecordOpenTest에서 확인
 	struct FRecordFixture
 	{
 		UChannelDefinition* Definition = NewObject<UChannelDefinition>();
@@ -51,6 +52,8 @@ namespace
 			Definition->Gauges.SetNum(1);
 			Definition->Behavior = Behavior;
 			Definition->Materials = { Ambient, Jazz };
+			//판을 올려 둔 채로 시작
+			State.LoadedMaterialId = Ambient->MaterialId;
 			Definition->PrepareState(State);
 		}
 
@@ -141,7 +144,7 @@ bool FRecordSwapTest::RunTest(const FString& Parameters)
 	Fixture.Jazz->InitialStock = 1;
 	FChannelState Opened;
 	Fixture.Definition->PrepareState(Opened);
-	TestEqual(TEXT("처음부터 가진 판을 올려 둠"), Opened.LoadedMaterialId, FName(TEXT("Jazz")));
+	TestTrue(TEXT("처음부터 가진 판은 책장에 있음"), Opened.LoadedMaterialId.IsNone() && Opened.MaterialStock.FindRef(TEXT("Jazz")) == 1);
 	TestEqual(TEXT("목록 첫 판을 거저 받지 않음"), Opened.MaterialStock.FindRef(TEXT("Ambient")), 0);
 	return true;
 }
@@ -541,6 +544,30 @@ bool FRecordSkipTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("튀는 동안에도 재생 시간은 줄어듦"), Fixture.State.Gauges[0] < Gauge);
 	TestTrue(TEXT("바늘 옮기기"), Behavior.FixSkip(Fixture.MakeContext(), Fixture.State));
 	TestEqual(TEXT("바로 다시 튀지 않음"), Fixture.State.Record.NextSkipMinutes, Fixture.TotalMinutes + Behavior.SkipGapMinutes);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRecordOpenTest, "Streaming24.Record.Open", TestFlags)
+
+bool FRecordOpenTest::RunTest(const FString& Parameters)
+{
+	FRecordFixture Fixture;
+	const URecordBehavior& Behavior = *Fixture.Behavior;
+	FChannelState& State = Fixture.State;
+	State = FChannelState();
+	Fixture.Definition->PrepareState(State);
+	const FChannelContext Context = Fixture.MakeContext();
+
+	TestTrue(TEXT("빈 플래터로 시작"), State.Record.bEmpty && State.LoadedMaterialId.IsNone());
+	TestEqual(TEXT("첫 장르는 가지고 있음"), State.MaterialStock.FindRef(TEXT("Ambient")), 1);
+	TestEqual(TEXT("다른 장르는 없음"), State.MaterialStock.FindRef(TEXT("Jazz")), 0);
+	TestTrue(TEXT("판이 없으면 방송 사고"), Behavior.IsMainOff(Context, State));
+	TestEqual(TEXT("넣은 판 없음"), Behavior.GetStatusCount(Context, State, RecordStatus::LoadedRecords), 0);
+	TestEqual(TEXT("가진 판"), Behavior.GetStatusCount(Context, State, RecordStatus::OwnedRecords), 1);
+	TestEqual(TEXT("끝난 판은 없음"), Behavior.GetStatusCount(Context, State, RecordStatus::Finished), 0);
+
+	Fixture.Definition->PrepareState(State);
+	TestTrue(TEXT("불러와도 그대로"), State.Record.bEmpty && State.MaterialStock.FindRef(TEXT("Ambient")) == 1);
 	return true;
 }
 

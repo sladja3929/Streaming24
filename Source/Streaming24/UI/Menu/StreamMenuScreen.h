@@ -51,5 +51,16 @@ protected:
 	void CloseSettings();
 
 	void QuitGame();
+
+	//튜토리얼부터 할지 건너뛸지 고르고 새 게임을 시작
+	void AskNewGame();
+
+	//화면을 닫고 게임으로 돌아감
+	void EnterGame();
+#pragma endregion
+
+private:
+#pragma region "Private Functions"
+	void StartNewGame(bool bTutorial);
 #pragma endregion
 };

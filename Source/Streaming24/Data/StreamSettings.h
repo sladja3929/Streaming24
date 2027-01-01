@@ -7,6 +7,7 @@
 #include "StreamSettings.generated.h"
 
 class UMaterialParameterCollection;
+class UMissionCatalog;
 class UShopCatalog;
 class UStreamTuningData;
 class UStreamUITheme;
@@ -24,6 +25,9 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Data")
 	TSoftObjectPtr<UShopCatalog> ShopCatalog;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Data")
+	TSoftObjectPtr<UMissionCatalog> MissionCatalog;
 
 	//색·글꼴·아이콘과 HUD·메뉴 화면
 	UPROPERTY(Config, EditAnywhere, Category = "UI")

@@ -26,6 +26,9 @@ public:
 	//다른 화면이 열려 있으면 열지 않음
 	void OpenPauseMenu();
 
+	//게임 오버면 열려 있는 화면을 닫고 게임 오버 화면을 엶. 자는 동안에는 수면 리포트를 닫은 뒤에 다시 부름
+	void ShowGameOver();
+
 	bool IsScreenOpen() const { return CurrentScreen != nullptr; }
 
 	void ToggleHandheld(TSubclassOf<UPipHandheldWidget> HandheldClass);
@@ -58,6 +61,12 @@ private:
 #pragma endregion
 
 #pragma region "Private Functions"
+	//게임을 일시정지하는 화면을 엶
+	bool OpenPausedScreen(const TSoftClassPtr<UStreamScreenWidget>& ScreenClass);
+
+	//새 게임의 상황과 목표를 알리는 편지. 열려 있는 화면은 닫음
+	void ShowLoanLetter();
+
 	void RefreshHandheld();
 
 	//시계를 멈추고, 레벨에 TitleCamera 태그가 있는 카메라가 있으면 그 시점으로 보여 줌

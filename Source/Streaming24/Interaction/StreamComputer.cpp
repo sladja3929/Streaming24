@@ -2,6 +2,7 @@
 
 #include "Interaction/StreamComputer.h"
 #include "Components/BoxComponent.h"
+#include "Interaction/StreamAction.h"
 #include "Player/StreamPlayerCharacter.h"
 #include "Player/StreamPlayerController.h"
 #include "UI/StreamScreenWidget.h"
@@ -41,6 +42,11 @@ FText AStreamComputer::GetInteractionPrompt_Implementation(const AStreamPlayerCh
 float AStreamComputer::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	return StreamInteraction::Press;
+}
+
+FName AStreamComputer::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	return StreamAction::UseComputer;
 }
 
 void AStreamComputer::Interact_Implementation(AStreamPlayerCharacter* Interactor)

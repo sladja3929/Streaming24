@@ -53,6 +53,12 @@ public:
 
 	const FWeatherSurface& GetSurface() const { return Surface; }
 
+	//추첨한 기후 대신 쓸 구간 지정. 진행에 저장되고 예보에도 나타남
+	void SetScheduleOverrides(TArray<FWeatherPeriod> Overrides);
+
+	//추첨 단위가 다음으로 바뀌는 시각. 이때 구간을 끝내면 평소 일정으로 자연스럽게 이어짐
+	int32 GetNextBlockMinutes() const;
+
 	bool IsWeatherForced() const { return ForcedWeather.IsSet(); }
 
 	//값을 비우면 원래 기후로 복귀
@@ -93,7 +99,7 @@ private:
 	FWeatherWeights GetWeightsAt(double TotalMinutes) const;
 
 	void HandleMinuteStep(int32 TotalMinutes);
-	void HandleProgressLoaded();
+	void RefreshSchedule();
 
 	void NotifyIfChanged();
 #pragma endregion

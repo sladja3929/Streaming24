@@ -4,6 +4,9 @@
 #include "Components/Border.h"
 #include "Components/SizeBox.h"
 #include "Components/WidgetSwitcher.h"
+#include "Engine/World.h"
+#include "Interaction/StreamAction.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "UI/Menu/MenuButtonWidget.h"
 #include "UI/PipMonitorWidget.h"
 
@@ -36,6 +39,14 @@ void UComputerScreenWidget::NativeOnInitialized()
 	ShowPage(ShopPage);
 }
 
+void UComputerScreenWidget::RequestClose()
+{
+	if (!MonitorPage->CloseDialog())
+	{
+		Super::RequestClose();
+	}
+}
+
 void UComputerScreenWidget::ShowPage(int32 Index)
 {
 	const bool bMonitor = Index == BroadcastPage;
@@ -50,6 +61,11 @@ void UComputerScreenWidget::ShowPage(int32 Index)
 	ShopTab->SetButtonStyle(Index == ShopPage ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
 	ForecastTab->SetButtonStyle(Index == ForecastPage ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
 	MonitorTab->SetButtonStyle(bMonitor ? EStreamButtonStyle::Selected : EStreamButtonStyle::Secondary);
+
+	if (UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>(); Progress && Index == ForecastPage)
+	{
+		Progress->RecordAction(StreamAction::ViewForecast);
+	}
 
 	//닫기 키가 계속 듣도록 포커스를 화면에 둠
 	SetKeyboardFocus();

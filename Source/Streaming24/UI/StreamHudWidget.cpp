@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "UI/StreamHudWidget.h"
+#include "Broadcast/BroadcastSimSubsystem.h"
 #include "Clock/GameClockSubsystem.h"
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
@@ -12,7 +13,10 @@
 #include "UI/GameTimeText.h"
 #include "UI/HudChannelEntryWidget.h"
 #include "UI/InteractionPromptWidget.h"
+#include "UI/MissionKey.h"
 #include "UI/MissionListWidget.h"
+#include "UI/MoneyFormat.h"
+#include "UI/PipHandheldWidget.h"
 #include "UI/Theme/ThemePaintWidgets.h"
 #include "UI/Theme/ThemeWidgets.h"
 #include "Weather/WeatherSubsystem.h"
@@ -47,6 +51,16 @@ void UStreamHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
+	//0시 정산과 함께 잠들면 정산 안내를 볼 수 없으므로 일어난 뒤에 이어서 표시
+	const bool bAsleep = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>()->IsAsleep();
+
+	if (!bAsleep && !QueuedMessages.IsEmpty() && GetWorld()->GetTimeSeconds() >= MessageEndTime)
+	{
+		const TPair<FText, float> Next = QueuedMessages[0];
+		QueuedMessages.RemoveAt(0);
+		ShowMessage(Next.Key, Next.Value);
+	}
+
 	MessagePanel->SetVisibility(GetWorld()->GetTimeSeconds() < MessageEndTime ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
 	const AStreamPlayerController* Controller = GetOwningPlayer<AStreamPlayerController>();
@@ -64,17 +78,44 @@ void UStreamHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 	RefreshTime();
 	RefreshMoney();
 	RefreshChannels();
-	PipHint->SetVisibility(Controller->GetHandheld() || ChannelEntries.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 
 	const bool bMissionsShown = UStreamGameUserSettings::Get()->AreMissionsShown();
 	MissionList->Advance(InDeltaTime, bMissionsShown);
-	Prompt->Refresh(*Player, bMissionsShown && OnGetMissionKeys.IsBound() ? OnGetMissionKeys.Execute(*Player) : TArray<FName>());
+	const TArray<FName> MissionKeys = bMissionsShown && OnGetMissionKeys.IsBound() ? OnGetMissionKeys.Execute(*Player) : TArray<FName>();
+	Prompt->Refresh(*Player, MissionKeys);
+	RefreshHandheld(Controller->GetHandheld(), MissionKeys);
 }
 
 void UStreamHudWidget::ShowMessage(const FText& Text, float Seconds)
 {
 	MessageText->SetText(Text);
 	MessageEndTime = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void UStreamHudWidget::ClearMessages()
+{
+	QueuedMessages.Reset();
+	MessageEndTime = 0.0;
+	//게임이 멈춘 동안에도 바로 사라지게 함
+	MessagePanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UStreamHudWidget::QueueMessage(const FText& Text, float Seconds)
+{
+	QueuedMessages.Emplace(Text, Seconds);
+}
+
+void UStreamHudWidget::RefreshHandheld(UPipHandheldWidget* Handheld, TConstArrayView<FName> MissionKeys)
+{
+	if (Handheld)
+	{
+		Handheld->SetMissionKeys(MissionKeys);
+	}
+
+	PipHint->SetVisibility(Handheld || ChannelEntries.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	const bool bMission = MissionKeys.Contains(MissionKey::Handheld);
+	//조작 목록의 강조와 같은 박자로 외곽선이 굵어졌다 얇아짐
+	PipHint->SetOutline(EStreamUIColor::Mission, bMission ? FMath::Lerp(2.f, 6.f, GetMissionBeat()) : 0.f);
 }
 
 void UStreamHudWidget::RefreshTime()
@@ -108,12 +149,12 @@ void UStreamHudWidget::RefreshTime()
 
 void UStreamHudWidget::RefreshMoney()
 {
-	const int64 Money = FMath::FloorToInt64(Progress->GetMoney());
+	const double Money = Progress->GetMoney();
 
-	if (ShownMoney != Money)
+	if (ShownMoneyCents != MoneyFormat::ToCents(Money))
 	{
-		ShownMoney = Money;
-		MoneyText->SetText(FText::Format(LOCTEXT("Money", "{0}원"), FText::AsNumber(Money)));
+		ShownMoneyCents = MoneyFormat::ToCents(Money);
+		MoneyText->SetText(MoneyFormat::Text(Money));
 	}
 }
 
@@ -146,7 +187,7 @@ void UStreamHudWidget::RefreshChannels()
 			ChannelEntries[Index]->SetChannel(Channels[Index].ChannelId);
 		}
 
-		ChannelEntries[Index]->SetState(Channels[Index].BroadcastState);
+		ChannelEntries[Index]->SetState(Channels[Index]);
 	}
 }
 

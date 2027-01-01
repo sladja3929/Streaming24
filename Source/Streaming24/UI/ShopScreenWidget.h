@@ -25,7 +25,7 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> MoneyText;
 
-	//목표 수익 진행 상태
+	//다음 대출 상환
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> GoalText;
 
@@ -51,7 +51,10 @@ private:
 #pragma region "Private Functions"
 	void BuildEntries();
 
+	void HandleChannelChanged(FName ChannelId);
+
 	UFUNCTION()
 	void HandleMoneyChanged(double NewMoney);
+
 #pragma endregion
 };

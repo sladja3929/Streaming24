@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Progress/DailySettlement.h"
 #include "Weather/StreamWeather.h"
 #include "Weather/WeatherSchedule.h"
 
@@ -55,8 +56,14 @@ struct FSleepReport
 	//겪은 순서대로. 강제한 기후도 그대로 반영
 	TArray<FWeatherPeriod> Weathers;
 
+	//자는 동안 0시를 지나 이루어진 하루 정산
+	TOptional<FDailySettlement> Settlement;
+
 	//깨어난 직후의 자동 저장 성공 여부
 	bool bSaved = false;
+
+	//자는 동안의 정산에서 대출을 갚지 못해 집을 잃었는지 여부
+	bool bGameOver = false;
 
 	STREAMING24_API double GetRevenue() const;
 };

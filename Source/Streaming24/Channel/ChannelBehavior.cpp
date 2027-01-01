@@ -59,3 +59,8 @@ bool UChannelBehavior::HasChoice(const FChannelContext& Context, const FChannelS
 {
 	return false;
 }
+
+int32 UChannelBehavior::GetStatusCount(const FChannelContext& Context, const FChannelState& State, FName Status) const
+{
+	return 0;
+}

@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Interaction/InteractionComponent.h"
+#include "Interaction/StreamAction.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Player/CarryComponent.h"
@@ -195,6 +196,16 @@ bool UChoppingBlockComponent::ExecutesOnRelease_Implementation(const AStreamPlay
 	return Block && !CanTakeBack();
 }
 
+FName UChoppingBlockComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	if (GetCarriedBlock(Interactor))
+	{
+		return StreamAction::PlaceBlock;
+	}
+
+	return CanTakeBack() ? StreamAction::TakeOutBlock : UFirewoodBlockDefinition::ChopActionName;
+}
+
 void UChoppingBlockComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
 {
 	if (!Interactor)
@@ -224,6 +235,7 @@ void UChoppingBlockComponent::Interact_Implementation(AStreamPlayerCharacter* In
 		PlaceBlock(*CastChecked<UFirewoodBlockDefinition>(Item->GetMaterial()), Interactor->GetViewRotation().Yaw);
 		Item->OnArrived.BindUObject(this, &UChoppingBlockComponent::LandBlock);
 		Item->LeaveHand(FTransform(GetFrameRotation()) * GetComponentTransform());
+		GetStation()->RecordAction(StreamAction::PlaceBlock);
 	}
 }
 

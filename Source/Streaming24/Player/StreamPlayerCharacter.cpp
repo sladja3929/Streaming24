@@ -428,6 +428,12 @@ void AStreamPlayerCharacter::HandleSleepEnded()
 
 	SleepScreen = nullptr;
 	FadeView(1.f, 0.f, GetWorld()->GetSubsystem<UGameClockSubsystem>()->GetTuning().WakeFadeSeconds);
+
+	//자는 동안 집을 잃었으면 리포트를 닫은 뒤에 알림
+	if (AStreamPlayerController* PlayerController = GetController<AStreamPlayerController>())
+	{
+		PlayerController->ShowGameOver();
+	}
 }
 
 void AStreamPlayerCharacter::FadeView(float FromAlpha, float ToAlpha, float Seconds) const

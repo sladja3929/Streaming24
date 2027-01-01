@@ -5,6 +5,7 @@
 #include "Channel/Record/RecordStation.h"
 #include "Data/RecordDefinition.h"
 #include "Engine/CollisionProfile.h"
+#include "Interaction/StreamAction.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
 #include "Player/StreamPlayerController.h"
@@ -59,6 +60,11 @@ float URecordShelfComponent::GetInteractionHoldTime_Implementation(const AStream
 	return StreamInteraction::Press;
 }
 
+FName URecordShelfComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	return FindHeldItem(Interactor) ? StreamAction::PutBack : StreamAction::SelectRecord;
+}
+
 void URecordShelfComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
 {
 	if (AChannelMaterialItem* Held = FindHeldItem(Interactor))
@@ -100,7 +106,16 @@ void URecordShelfComponent::TakeOutRecord(AStreamPlayerCharacter& Interactor, co
 
 	AChannelMaterialItem* Item = GetStation()->TakeOutStored(Record, GetStation()->GetShelfPose(Record));
 
-	if (Item && !Interactor.GetCarryComponent()->PickUp(Item))
+	if (!Item)
+	{
+		return;
+	}
+
+	if (Interactor.GetCarryComponent()->PickUp(Item))
+	{
+		GetStation()->RecordAction(StreamAction::SelectRecord);
+	}
+	else
 	{
 		Item->Destroy();
 	}

@@ -2,6 +2,7 @@
 
 #include "Data/ChannelMaterialDefinition.h"
 #include "Channel/ChannelMaterialItem.h"
+#include "Interaction/StreamAction.h"
 #include "Misc/DataValidation.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -12,6 +13,11 @@
 #else
 #define DEBUG_LOG(Format, ...)
 #endif
+
+FName UChannelMaterialDefinition::GetTakeOutAction() const
+{
+	return StreamAction::TakeOut;
+}
 
 FText UChannelMaterialDefinition::GetStockText(int32 Stock) const
 {

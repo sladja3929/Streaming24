@@ -31,6 +31,9 @@ public:
 
 	//화면이 둘일 때 채널을 바꿀 화면 전환
 	void SelectNextView();
+
+	//지금 임무에 필요해 강조할 조작의 키
+	void SetMissionKeys(TConstArrayView<FName> Keys) { MissionKeys = Keys; }
 #pragma endregion
 
 protected:
@@ -69,6 +72,8 @@ private:
 	//화면마다 보는 채널
 	TArray<FName> Channels;
 
+	TArray<FName> MissionKeys;
+
 	int32 SelectedIndex = 0;
 
 	//마지막으로 화면을 만들 때의 개수. 기기를 바꾸면 달라짐
@@ -85,7 +90,7 @@ private:
 
 	void RefreshHints();
 
-	void HandleChannelOpened(FName ChannelId);
+	void HandleChannelChanged(FName ChannelId);
 	void HandleProgressLoaded();
 #pragma endregion
 };

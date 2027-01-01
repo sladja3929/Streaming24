@@ -2,12 +2,17 @@
 
 #include "UI/StreamInteractionHUD.h"
 #include "Blueprint/UserWidget.h"
+#include "Broadcast/BroadcastSimSubsystem.h"
+#include "Channel/ChannelStation.h"
+#include "Data/ChannelDefinition.h"
 #include "Debug/StreamDebugOverlay.h"
 #include "Debug/StreamDebugPanel.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Mission/MissionSubsystem.h"
 #include "Progress/StreamProgressSubsystem.h"
+#include "UI/SettlementText.h"
 #include "UI/Theme/StreamUITheme.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -27,7 +32,17 @@ void AStreamInteractionHUD::BeginPlay()
 
 	if (UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>())
 	{
-		Progress->OnGoalReached.AddUObject(this, &AStreamInteractionHUD::HandleGoalReached);
+		Progress->OnSettled.AddUObject(this, &AStreamInteractionHUD::HandleSettled);
+		//되돌아가면 없던 일이 되는 안내가 이어지지 않게 함
+		Progress->OnGameOver.AddUObject(this, &AStreamInteractionHUD::ClearMessages);
+		Progress->OnProgressLoaded.AddUObject(this, &AStreamInteractionHUD::ClearMessages);
+	}
+
+	if (UMissionSubsystem* MissionSubsystem = GetWorld()->GetSubsystem<UMissionSubsystem>())
+	{
+		MissionSubsystem->OnMissionsChanged.AddUObject(this, &AStreamInteractionHUD::SetMissions);
+		SetMissions(MissionSubsystem->GetDisplay());
+		SetMissionKeysProvider(FGetMissionKeys::CreateUObject(MissionSubsystem, &UMissionSubsystem::GetHintKeys));
 	}
 
 	APlayerController* Controller = GetOwningPlayerController();
@@ -77,9 +92,43 @@ void AStreamInteractionHUD::ShowHUD()
 	}
 }
 
-void AStreamInteractionHUD::HandleGoalReached()
+void AStreamInteractionHUD::HandleSettled(const FDailySettlement& Settlement)
 {
-	ShowMessage(LOCTEXT("GoalReached", "목표 수익을 달성했습니다!"));
+	if (IsAsleep())
+	{
+		return;
+	}
+
+	QueueMessage(SettlementText::Revenue(Settlement));
+
+	if (const FText Loan = SettlementText::Loan(Settlement); !Loan.IsEmpty())
+	{
+		QueueMessage(Loan);
+	}
+
+	const UBroadcastSimSubsystem* Simulation = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
+
+	for (const FName ChannelId : Settlement.StaleChannels)
+	{
+		if (const AChannelStation* Station = Simulation->FindStation(ChannelId))
+		{
+			QueueMessage(FText::Format(LOCTEXT("ChannelNotice", "{0}: {1}"), Station->GetDefinition()->DisplayName, SettlementText::Stale()));
+		}
+	}
+}
+
+void AStreamInteractionHUD::ClearMessages()
+{
+	if (HudWidget)
+	{
+		HudWidget->ClearMessages();
+	}
+}
+
+bool AStreamInteractionHUD::IsAsleep() const
+{
+	const UBroadcastSimSubsystem* Simulation = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
+	return Simulation && Simulation->IsAsleep();
 }
 
 void AStreamInteractionHUD::ShowMessage(const FText& Text)
@@ -87,6 +136,14 @@ void AStreamInteractionHUD::ShowMessage(const FText& Text)
 	if (HudWidget)
 	{
 		HudWidget->ShowMessage(Text, MessageDuration);
+	}
+}
+
+void AStreamInteractionHUD::QueueMessage(const FText& Text)
+{
+	if (HudWidget)
+	{
+		HudWidget->QueueMessage(Text, MessageDuration);
 	}
 }
 

@@ -181,6 +181,9 @@ public:
 #pragma endregion
 };
 
+//임무에 필요한 조작을 함께 깜빡이게 하는 박자. 0에서 1 사이를 부드럽게 오감
+float GetMissionBeat();
+
 struct FKeyHintGroup
 {
 	//"[키] 행동 [키] 행동" 형식
@@ -211,7 +214,8 @@ public:
 #pragma region "Public Functions"
 	UKeyHintBox();
 
-	//묶음 순서대로 표시. MissionKeys에 있는 키의 줄은 지금 임무에 필요한 조작으로 강조하고, 할 수 없는 조작은 강조하지 않음
+	//묶음 순서대로 표시. MissionKeys에 있는 키의 줄은 지금 임무에 필요한 조작으로 보고 임무 색 외곽선과 깜빡이는 빛으로 강조하고 나머지 줄은 어둡게 함. 세로일 때는 화살표로도 가리킴. 할 수 없는 조작은 강조하지 않음
+	//강조가 깜빡이도록 매 프레임 호출
 	void SetHints(TConstArrayView<FKeyHintGroup> Groups, TConstArrayView<FName> MissionKeys = {});
 #pragma endregion
 
@@ -220,6 +224,18 @@ private:
 	TArray<FKeyHintGroup> ShownGroups;
 
 	TArray<FName> ShownMissionKeys;
+
+	//강조한 줄. 나머지 줄을 어둡게 할 때 제외
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> MissionRows;
+
+	//강조한 줄의 외곽선 밖으로 번지는 빛
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> MissionGlows;
+
+	//강조한 줄을 가리키는 화살표
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> MissionArrows;
 #pragma endregion
 
 #pragma region "Private Functions"
@@ -227,10 +243,11 @@ private:
 
 	void AddRow(const FString& Key, const FString& Label, bool bEnabled);
 
-	//줄 뒤에 임무 목록과 같은 빈 동그라미를 붙이고 옅은 바탕으로 감쌈
-	UWidget* MakeMissionRow(UHorizontalBox& Row);
-
 	void AddDivider();
+
+	UWidget* MakeMissionRow(UWidget& Row);
+
+	void AnimateMissionRows();
 
 	bool IsVertical() const { return GetOrientation() == Orient_Vertical; }
 

@@ -49,6 +49,9 @@ protected:
 
 #pragma region "Protected Functions"
 	virtual void NativeOnInitialized() override;
+
+	//폐쇄할지 묻는 창이 열려 있으면 그것만 닫음
+	virtual void RequestClose() override;
 #pragma endregion
 
 private:

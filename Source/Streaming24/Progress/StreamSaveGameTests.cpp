@@ -2,6 +2,7 @@
 
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+#include "Progress/NewGameStart.h"
 #include "Progress/StreamSaveGame.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
@@ -75,9 +76,25 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.Campfire.bOut = true;
 	Channel.Campfire.Dampness = 0.4f;
 	Source->Purchases.Add(TEXT("Item"), 2);
-	Source->bGoalReached = true;
+	Source->Loan.NextPaymentMinutes = 14400;
+	Source->Loan.PassedPayments = 2;
+	Source->Loan.Overdue = 100.0;
 	Source->WeatherSeed = -987654321;
 	Source->WakeMinutes = 12000;
+	Source->PendingRevenue = 12.5;
+	Source->LastSettlement.Revenue = 7.25;
+	Channel.LaunchEndMinutes = 13000;
+	Channel.LaunchScale = 0.25;
+	Channel.Freshness = 0.35;
+	Source->ClosedChannels.AddDefaulted_GetRef().ChannelId = TEXT("Closed");
+	Source->ActionCounts.Add(TEXT("Sleep"), 3);
+	Source->WeatherOverrides.Add({ EStreamWeather::Rain, 100, 280 });
+	Source->Missions.bTutorial = true;
+	Source->Missions.CompletedGroups.Add(TEXT("First"));
+	Source->Missions.ActiveGroup = TEXT("Second");
+	Source->Missions.Lines = { { true, 0 }, { false, 4 } };
+	Source->Missions.NextClipMinutes = 12400;
+	Source->Missions.RainEndMinutes = 280;
 
 	//사용자의 저장 슬롯을 건드리지 않도록 메모리에서 왕복
 	TArray<uint8> Bytes;
@@ -124,9 +141,89 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("면별 먼지"), LoadedDeck.Dust.FindRef(TEXT("Jazz")).Front == 0.25f && LoadedDeck.Dust.FindRef(TEXT("Jazz")).Back == 0.5f);
 	TestTrue(TEXT("모닥불 상태"), LoadedChannel.Campfire.bOut && LoadedChannel.Campfire.Dampness == 0.4f);
 	TestEqual(TEXT("구매 횟수"), Loaded->Purchases.FindRef(TEXT("Item")), 2);
-	TestTrue(TEXT("목표 달성"), Loaded->bGoalReached);
+	TestTrue(TEXT("대출"), Loaded->Loan.NextPaymentMinutes == 14400 && Loaded->Loan.PassedPayments == 2 && Loaded->Loan.Overdue == 100.0);
 	TestEqual(TEXT("기후 시드"), Loaded->WeatherSeed, Source->WeatherSeed);
 	TestEqual(TEXT("깨어난 시각"), Loaded->GetWakeMinutes(), 12000);
+	TestTrue(TEXT("정산 예정액과 지난 정산"), Loaded->PendingRevenue == 12.5 && Loaded->LastSettlement.Revenue == 7.25);
+	TestTrue(TEXT("초반 유입과 신선도"), LoadedChannel.LaunchEndMinutes == 13000 && LoadedChannel.LaunchScale == 0.25 && LoadedChannel.Freshness == 0.35);
+	TestTrue(TEXT("폐쇄된 채널"), Loaded->ClosedChannels.Num() == 1 && Loaded->ClosedChannels[0].ChannelId == TEXT("Closed"));
+	TestEqual(TEXT("채널과 관계없는 행동"), Loaded->ActionCounts.FindRef(TEXT("Sleep")), 3);
+
+	if (TestEqual(TEXT("정해 둔 날씨 수"), Loaded->WeatherOverrides.Num(), 1))
+	{
+		const FWeatherPeriod& Rain = Loaded->WeatherOverrides[0];
+		TestTrue(TEXT("정해 둔 비"), Rain.Weather == EStreamWeather::Rain && Rain.StartMinutes == 100 && Rain.EndMinutes == 280);
+	}
+
+	const FMissionProgress& Missions = Loaded->Missions;
+	TestTrue(TEXT("튜토리얼 진행"), Missions.bTutorial && Missions.CompletedGroups.Contains(TEXT("First")) && Missions.ActiveGroup == TEXT("Second"));
+	TestTrue(TEXT("임무 줄"), Missions.Lines.Num() == 2 && Missions.Lines[0].bDone && !Missions.Lines[1].bDone && Missions.Lines[1].StartCount == 4);
+	TestTrue(TEXT("튜토리얼 예약"), Missions.NextClipMinutes == 12400 && Missions.RainEndMinutes == 280);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamWakeSlotTest, "Streaming24.Progress.WakeSlot", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FStreamWakeSlotTest::RunTest(const FString& Parameters)
+{
+	const auto Make = [](int32 Seed, int32 Day, int32 Hour)
+	{
+		UStreamSaveGame* Slot = NewObject<UStreamSaveGame>();
+		Slot->WeatherSeed = Seed;
+		Slot->TotalMinutes = (Day * 24 + Hour) * 60;
+		return Slot;
+	};
+
+	const int32 Now = (5 * 24 + 9) * 60;
+	const UStreamSaveGame* Day2 = Make(1, 2, 9);
+	const UStreamSaveGame* Day3 = Make(1, 3, 9);
+	const UStreamSaveGame* Day4 = Make(1, 4, 9);
+	const UStreamSaveGame* Day6 = Make(1, 6, 9);
+	const UStreamSaveGame* Today = Make(1, 5, 2);
+	const UStreamSaveGame* Other = Make(2, 4, 9);
+	TestEqual(TEXT("모두 차면 가장 오래된 날"), UStreamSaveGame::PickWakeSlot({ Day3, Day2, Day4 }, 1, Now), 1);
+	TestEqual(TEXT("빈 자리 먼저"), UStreamSaveGame::PickWakeSlot({ Day3, Day2, nullptr }, 1, Now), 2);
+	TestEqual(TEXT("다른 게임의 저장 먼저"), UStreamSaveGame::PickWakeSlot({ Day3, Other, Day2 }, 1, Now), 1);
+	TestEqual(TEXT("같은 날은 하나만 남김"), UStreamSaveGame::PickWakeSlot({ nullptr, Day2, Today }, 1, Now), 2);
+	TestEqual(TEXT("되돌아온 뒤에는 버려진 앞날 먼저"), UStreamSaveGame::PickWakeSlot({ Day2, Day3, Day6 }, 1, Now), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStreamNewGameTest, "Streaming24.Progress.NewGame", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FStreamNewGameTest::RunTest(const FString& Parameters)
+{
+	FNewGameStart Start;
+	Start.Day = 2;
+	Start.Hour = 7;
+	Start.AwakeHours = 5.f;
+	Start.Money = 450.0;
+	Start.Purchases.Add(TEXT("Set"), 1);
+	Start.ActionCounts.Add(TEXT("Sleep"), 1);
+	FNewGameChannel& Channel = Start.Channels.AddDefaulted_GetRef();
+	Channel.ChannelId = TEXT("Test");
+	Channel.bBroadcasting = true;
+	Channel.Gauges = { 0.f };
+	Channel.MaterialStock.Add(TEXT("Wood"), 3);
+	Channel.Subscribers = 200.0;
+	Channel.LaunchHoursLeft = 49.f;
+
+	const UStreamSaveGame* Skipped = UStreamSaveGame::MakeNewGame(Start, false, 77);
+	const int32 Now = 31 * 60;
+	TestEqual(TEXT("시작 시각"), Skipped->TotalMinutes, Now);
+	TestEqual(TEXT("깨어난 시각"), Skipped->GetWakeMinutes(), Now - 5 * 60);
+	TestTrue(TEXT("돈과 산 것"), Skipped->Money == 450.0 && Skipped->Purchases.FindRef(TEXT("Set")) == 1 && Skipped->ActionCounts.FindRef(TEXT("Sleep")) == 1);
+	TestTrue(TEXT("건너뛰면 날씨를 고정하지 않음"), !Skipped->Missions.bTutorial && Skipped->WeatherOverrides.IsEmpty());
+
+	if (TestEqual(TEXT("채널 수"), Skipped->Channels.Num(), 1))
+	{
+		const FChannelState& State = Skipped->Channels[0];
+		TestTrue(TEXT("채널 상태"), State.ChannelId == TEXT("Test") && State.BroadcastState == EBroadcastState::Live && State.Gauges == TArray<float>({ 0.f }) && State.MaterialStock.FindRef(TEXT("Wood")) == 3);
+		TestTrue(TEXT("구독자와 초반 유입"), State.Subscribers == 200.0 && State.LaunchEndMinutes == Now + 49 * 60);
+	}
+
+	const UStreamSaveGame* Tutorial = UStreamSaveGame::MakeNewGame(Start, true, 77);
+	TestTrue(TEXT("튜토리얼은 맑음으로 고정"), Tutorial->Missions.bTutorial && Tutorial->WeatherOverrides.Num() == 1 && Tutorial->WeatherOverrides[0].Weather == EStreamWeather::Clear && Tutorial->WeatherOverrides[0].Contains(Now));
 	return true;
 }
 

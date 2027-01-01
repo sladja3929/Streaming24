@@ -40,7 +40,5 @@ private:
 #pragma region "Private Functions"
 	void HandleContinue();
 	void HandleNewGame();
-
-	void StartGame();
 #pragma endregion
 };

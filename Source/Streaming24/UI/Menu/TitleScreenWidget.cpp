@@ -3,7 +3,6 @@
 #include "UI/Menu/TitleScreenWidget.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
-#include "Player/StreamPlayerController.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "UI/Menu/ConfirmDialogWidget.h"
 #include "UI/Menu/MenuButtonWidget.h"
@@ -39,7 +38,7 @@ void UTitleScreenWidget::HandleContinue()
 {
 	if (GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->LoadProgress())
 	{
-		StartGame();
+		EnterGame();
 		return;
 	}
 
@@ -48,22 +47,7 @@ void UTitleScreenWidget::HandleContinue()
 
 void UTitleScreenWidget::HandleNewGame()
 {
-	if (!GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->HasSavedProgress())
-	{
-		StartGame();
-		return;
-	}
-
-	//저장 파일은 다음에 저장할 때까지 그대로 둠
-	ConfirmDialog->Open(LOCTEXT("NewConfirm", "새로 시작할까요?"), LOCTEXT("Overwrite", "다음에 저장하거나 잠들면 지금 저장된 진행을 덮어씁니다."), LOCTEXT("NewAction", "새로 시작"), FSimpleDelegate::CreateUObject(this, &UTitleScreenWidget::StartGame));
-}
-
-void UTitleScreenWidget::StartGame()
-{
-	if (AStreamPlayerController* Controller = GetOwningPlayer<AStreamPlayerController>())
-	{
-		Controller->CloseScreen();
-	}
+	AskNewGame();
 }
 
 #undef LOCTEXT_NAMESPACE

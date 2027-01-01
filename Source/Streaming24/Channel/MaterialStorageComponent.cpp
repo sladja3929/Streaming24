@@ -6,6 +6,7 @@
 #include "Channel/StockDisplayComponent.h"
 #include "Data/ChannelMaterialDefinition.h"
 #include "Engine/CollisionProfile.h"
+#include "Interaction/StreamAction.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
 
@@ -69,6 +70,16 @@ FText UMaterialStorageComponent::GetInteractionBlockReason_Implementation(const 
 float UMaterialStorageComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	return StreamInteraction::Press;
+}
+
+FName UMaterialStorageComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	if (GetReturnableItem(Interactor))
+	{
+		return StreamAction::PutBack;
+	}
+
+	return Material ? Material->GetTakeOutAction() : FName();
 }
 
 void UMaterialStorageComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)

@@ -95,6 +95,63 @@ bool FWeatherForecastTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeatherOverrideTest, "Streaming24.Weather.Override", TestFlags)
+
+bool FWeatherOverrideTest::RunTest(const FString& Parameters)
+{
+	const FScheduleFixture Fixture;
+	const FWeatherSchedule Plain = Fixture.Make(1234);
+	FWeatherSchedule Schedule = Fixture.Make(1234);
+
+	//추첨 단위의 경계와 어긋난 구간
+	const int32 RainStart = 9 * GameTime::MinutesPerHour + 25;
+	const int32 RainEnd = RainStart + 180;
+	const int32 ClearEnd = 20 * GameTime::MinutesPerHour;
+	const TArray<FWeatherPeriod> Overrides = { { EStreamWeather::Clear, 0, ClearEnd }, { EStreamWeather::Rain, RainStart, RainEnd } };
+	Schedule.Overrides = Overrides;
+
+	TestTrue(TEXT("비 전에는 맑음"), Schedule.GetWeather(RainStart - 1) == EStreamWeather::Clear);
+	TestTrue(TEXT("뒤의 구간이 우선"), Schedule.GetWeather(RainStart) == EStreamWeather::Rain && Schedule.GetWeather(RainEnd - 1) == EStreamWeather::Rain);
+	TestTrue(TEXT("끝은 포함하지 않음"), Schedule.GetWeather(RainEnd) == EStreamWeather::Clear);
+
+	bool bSameAfter = true;
+
+	for (int32 Minutes = ClearEnd; Minutes < 6 * GameTime::MinutesPerDay; ++Minutes)
+	{
+		bSameAfter &= Schedule.GetWeather(Minutes) == Plain.GetWeather(Minutes);
+	}
+
+	TestTrue(TEXT("구간 뒤는 원래 일정"), bSameAfter);
+
+	const TArray<FWeatherPeriod> Periods = Schedule.GetPeriods(8 * GameTime::MinutesPerHour, 2 * GameTime::MinutesPerDay);
+
+	if (TestTrue(TEXT("예보 구간 수"), Periods.Num() >= 3))
+	{
+		TestTrue(TEXT("예보의 비"), Periods[0].Weather == EStreamWeather::Clear && Periods[1].Weather == EStreamWeather::Rain && Periods[1].StartMinutes == RainStart && Periods[1].EndMinutes == RainEnd);
+
+		bool bMatches = true;
+
+		for (const FWeatherPeriod& Period : Periods)
+		{
+			for (int32 Minutes = Period.StartMinutes; Minutes < Period.EndMinutes; ++Minutes)
+			{
+				bMatches &= Schedule.GetWeather(Minutes) == Period.Weather;
+			}
+		}
+
+		TestTrue(TEXT("예보와 실제 일치"), bMatches);
+	}
+
+	TestTrue(TEXT("바뀌는 순간에는 직전 기후"), Schedule.GetWeights(RainStart)[EStreamWeather::Clear] > 0.99f);
+	TestTrue(TEXT("섞임이 끝난 뒤의 비"), Schedule.GetWeights(RainStart + 60.0)[EStreamWeather::Rain] > 0.99f);
+
+	const TArray<FWeatherPeriod> Endless = { { EStreamWeather::Clear, 0, MAX_int32 } };
+	Schedule.Overrides = Endless;
+	const TArray<FWeatherPeriod> EndlessPeriods = Schedule.GetPeriods(480, 480 + 2 * GameTime::MinutesPerDay);
+	TestTrue(TEXT("끝없는 구간"), EndlessPeriods.Num() == 1 && EndlessPeriods[0].EndMinutes >= 480 + 2 * GameTime::MinutesPerDay);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeatherSeasonTest, "Streaming24.Weather.Season", TestFlags)
 
 bool FWeatherSeasonTest::RunTest(const FString& Parameters)

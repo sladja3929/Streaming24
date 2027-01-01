@@ -9,6 +9,7 @@
 #include "Channel/ChannelStation.h"
 #include "Channel/Record/RecordStation.h"
 #include "Clock/GameClockSubsystem.h"
+#include "Data/StreamTuningData.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Progress/StreamProgressSubsystem.h"
@@ -127,7 +128,7 @@ namespace StreamDebugCommands
 		}
 
 		Progress->AddMoney(Amount);
-		Ar.Logf(TEXT("돈 %.0f"), Progress->GetMoney());
+		Ar.Logf(TEXT("돈 %.2f"), Progress->GetMoney());
 	}
 
 	static void ForceWeather(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
@@ -223,6 +224,72 @@ namespace StreamDebugCommands
 		}
 
 		Ar.Log(Station->Refill(0, static_cast<float>(Percent / 100.0)) ? TEXT("보충 완료") : TEXT("보충할 수 없음"));
+	}
+
+	static void Channel(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>(World, Ar);
+		const UBroadcastSimSubsystem* Simulation = Progress ? FindSubsystem<UBroadcastSimSubsystem>(World, Ar) : nullptr;
+		const AChannelStation* Station = Simulation && Args.Num() >= 2 ? Simulation->FindStation(FName(*Args[0])) : nullptr;
+		FChannelState* State = Station ? Progress->FindChannel(Station->GetDefinition()->ChannelId) : nullptr;
+		double Value = 0.0;
+		bool bDone = false;
+
+		if (Station && Args[1].Equals(TEXT("Close"), ESearchCase::IgnoreCase))
+		{
+			bDone = Progress->CloseChannel(Station->GetDefinition()->ChannelId);
+		}
+		else if (Station && Args[1].Equals(TEXT("Reopen"), ESearchCase::IgnoreCase))
+		{
+			bDone = Progress->ReopenChannel(*Station->GetDefinition());
+		}
+		else if (State && Args.Num() == 3 && LexTryParseString(Value, *Args[2]))
+		{
+			if (Args[1].Equals(TEXT("Freshness"), ESearchCase::IgnoreCase))
+			{
+				State->Freshness = FMath::Clamp(Value / 100.0, 0.0, 1.0);
+				bDone = true;
+			}
+		}
+
+		Ar.Log(bDone ? TEXT("완료") : TEXT("할 수 없음. 사용법: Stream.Channel <채널 ID> <Close|Reopen|Freshness 퍼센트>"));
+	}
+
+	static void Loan(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
+	{
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>(World, Ar);
+		const UGameClockSubsystem* Clock = Progress ? FindSubsystem<UGameClockSubsystem>(World, Ar) : nullptr;
+		const TArray<double>& Payments = UStreamTuningData::Get()->LoanPayments;
+
+		if (!Clock || Args.Num() != 1 || Payments.IsEmpty())
+		{
+			Ar.Log(TEXT("사용법: Stream.Loan <Due|Overdue|Last>"));
+			return;
+		}
+
+		//다 갚았거나 집을 잃은 뒤에도 다시 시험할 수 있도록 처음 상태에서 만듦
+		FLoanState State;
+		State.PassedPayments = FMath::Min(Progress->GetLoan().PassedPayments, Payments.Num() - 1);
+		State.NextPaymentMinutes = (Clock->GetTotalMinutes() / GameTime::MinutesPerDay + 1) * GameTime::MinutesPerDay;
+
+		if (Args[0].Equals(TEXT("Overdue"), ESearchCase::IgnoreCase))
+		{
+			State.PassedPayments = FMath::Max(State.PassedPayments, 1);
+			State.Overdue = Payments[State.PassedPayments - 1];
+		}
+		else if (Args[0].Equals(TEXT("Last"), ESearchCase::IgnoreCase))
+		{
+			State.PassedPayments = Payments.Num() - 1;
+		}
+
+		if (Progress->GetMissions().bTutorial)
+		{
+			Ar.Log(TEXT("튜토리얼 중에는 상환하지 않고 정산할 때 상환일이 미뤄짐"));
+		}
+
+		Progress->SetLoan(State);
+		const FLoanPayment Payment = Progress->GetNextPayment();
+		Ar.Logf(TEXT("다음 상환: %d일차 0시 %.2f (연체 %.2f), 남은 횟수 %d"), Payment.TotalMinutes / GameTime::MinutesPerDay + 1, Payment.Amount, Payment.Overdue, Payment.RemainingCount);
 	}
 
 	static void RecordDeck(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
@@ -416,6 +483,8 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SeasonCommand(TEXT("Stream.Season"), TEXT("계절 강제: <Spring|Summer|Autumn|Winter|Auto>"), FCommandDelegate::CreateStatic(&ForceSeason));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RefillCommand(TEXT("Stream.Refill"), TEXT("첫 게이지 보충: <채널 ID> [퍼센트]"), FCommandDelegate::CreateStatic(&Refill));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ChannelCommand(TEXT("Stream.Channel"), TEXT("채널 폐쇄·재개설, 신선도 지정: <채널 ID> <Close|Reopen|Freshness 퍼센트>"), FCommandDelegate::CreateStatic(&Channel));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice LoanCommand(TEXT("Stream.Loan"), TEXT("다음 0시를 상환일로 지정: <Due|Overdue|Last>"), FCommandDelegate::CreateStatic(&Loan));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RecordDeckCommand(TEXT("Stream.RecordDeck"), TEXT("레코드판 튐·뒤집기·면 끝내기·먼지: <채널 ID> <Skip|TurnOver|EndSide|Dust 퍼센트>"), FCommandDelegate::CreateStatic(&RecordDeck));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice CampfireFireCommand(TEXT("Stream.CampfireFire"), TEXT("모닥불 붙이기·끄기(비 무시), 비에 젖은 정도: <채널 ID> <Toggle|Damp 퍼센트>"), FCommandDelegate::CreateStatic(&CampfireFire));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ClipEventCommand(TEXT("Stream.ClipEvent"), TEXT("클립 이벤트 강제 발생: <채널 ID> [이벤트 ID]"), FCommandDelegate::CreateStatic(&ForceClipEvent));

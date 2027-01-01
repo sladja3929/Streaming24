@@ -25,7 +25,7 @@ void UWeatherSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Progress = Collection.InitializeDependency<UStreamProgressSubsystem>();
 
 	Clock->OnMinuteStep.AddUObject(this, &UWeatherSubsystem::HandleMinuteStep);
-	Progress->OnProgressLoaded.AddUObject(this, &UWeatherSubsystem::HandleProgressLoaded);
+	Progress->OnProgressLoaded.AddUObject(this, &UWeatherSubsystem::RefreshSchedule);
 
 	Surface = MakeSchedule().CalculateSurface(Clock->GetTotalMinutes());
 	NotifiedWeather = GetWeather();
@@ -39,7 +39,7 @@ bool UWeatherSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) c
 FWeatherSchedule UWeatherSubsystem::MakeSchedule() const
 {
 	const UStreamTuningData& Tuning = Clock->GetTuning();
-	return FWeatherSchedule{ Tuning.Weather, Tuning.PhaseSchedule, Progress->GetWeatherSeed(), ForcedSeason };
+	return FWeatherSchedule{ Tuning.Weather, Tuning.PhaseSchedule, Progress->GetWeatherSeed(), ForcedSeason, Progress->GetWeatherOverrides() };
 }
 
 EStreamWeather UWeatherSubsystem::GetWeather() const
@@ -86,6 +86,18 @@ TArray<FWeatherPeriod> UWeatherSubsystem::GetForecast(int32 Hours) const
 	return MakeSchedule().GetPeriods(Now, Now + Hours * GameTime::MinutesPerHour);
 }
 
+void UWeatherSubsystem::SetScheduleOverrides(TArray<FWeatherPeriod> Overrides)
+{
+	Progress->SetWeatherOverrides(MoveTemp(Overrides));
+	RefreshSchedule();
+}
+
+int32 UWeatherSubsystem::GetNextBlockMinutes() const
+{
+	const int32 BlockMinutes = FMath::Max(Clock->GetTuning().Weather.BlockHours, 1) * GameTime::MinutesPerHour;
+	return (Clock->GetTotalMinutes() / BlockMinutes + 1) * BlockMinutes;
+}
+
 void UWeatherSubsystem::SetForcedWeather(TOptional<EStreamWeather> InWeather)
 {
 	ForcedWeather = InWeather;
@@ -107,7 +119,7 @@ void UWeatherSubsystem::HandleMinuteStep(int32 TotalMinutes)
 	NotifyIfChanged();
 }
 
-void UWeatherSubsystem::HandleProgressLoaded()
+void UWeatherSubsystem::RefreshSchedule()
 {
 	//지면 상태는 저장하지 않고 일정에서 복원
 	Surface = MakeSchedule().CalculateSurface(Clock->GetTotalMinutes());

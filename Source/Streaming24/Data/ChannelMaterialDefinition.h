@@ -59,6 +59,9 @@ public:
 	//재고가 Stock일 때 Count개를 더 넣을 수 있는지 여부
 	bool HasRoom(int32 Stock, int32 Count) const { return MaxStock <= 0 || Stock + Count <= MaxStock; }
 
+	//보관함에서 꺼내는 행동의 이름 (StreamAction). 임무가 강조할 조작을 고를 때 사용
+	virtual FName GetTakeOutAction() const;
+
 	//화면에 수량을 적는 공통 양식. 최대 수량이 있으면 "3/12개", 없으면 "3개"
 	FText GetStockText(int32 Stock) const;
 

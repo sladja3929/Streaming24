@@ -17,7 +17,6 @@ class UGameClockSubsystem;
 class UMaterialInterface;
 class UNiagaraComponent;
 class UPointLightComponent;
-class UMaterialShopItem;
 class UShopItemDefinition;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -116,6 +115,7 @@ public:
 	virtual FText GetBareHandBlockReason() const override;
 	virtual float GetBareHandHoldTime() const override;
 	virtual FName GetBareHandSubject() const override;
+	virtual FName GetBareHandAction() const override { return GetBareHandSubject(); }
 	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) override;
 
 	//지금 시간대의 불빛 배율
@@ -126,9 +126,6 @@ public:
 
 	//다 팬 절단목 1개를 쪼갬목 재고로 바꿈. 절단목이 없으면 false 반환
 	bool FinishBlock(const UFirewoodBlockDefinition& Block);
-
-	//불이 꺼졌는데 땔 것도, PackPrice짜리 묶음을 살 돈도 없어 더 진행할 수 없는 상태인지 여부
-	static bool NeedsFreePack(const UChannelDefinition& Channel, const FChannelState& State, int32 FuelGauge, double Money, double PackPrice);
 
 	//게이지가 OldFuel에서 NewFuel로 오를 때 새 장작을 놓을 자리. 다 타서 빈 자리를 먼저 고르고, 없으면 가장 많이 되살아나는 자리
 	//Busy에 있는 자리는 제외하며, 남은 자리가 없으면 INDEX_NONE
@@ -188,10 +185,6 @@ protected:
 	//그루터기 윗면 가운데에 두는 조준 영역
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire|Chop")
 	TObjectPtr<UChoppingBlockComponent> ChoppingBlock;
-
-	//돈도 땔 것도 없이 불이 꺼지면 거저 주는 묶음. 비우면 주지 않음
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire|Chop")
-	TObjectPtr<UMaterialShopItem> FreePack;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Campfire")
 	TArray<FCampfirePitStage> PitStages;
@@ -390,8 +383,10 @@ private:
 	//Flame은 타고 있는 불, CatchFlame은 불을 붙이는 동안 옮겨붙는 불꽃. 소리는 타고 있는 불에서만 남
 	void UpdateEffects(float Flame, float CatchFlame);
 
-	//더 진행할 수 없는 상태면 FreePack 지급
-	void GiveFreePack(const FChannelState& State);
+	//장작 패기로 열리는 상점 항목을 알림. bReachedNow면 이번에 횟수를 채운 것만, 아니면 이미 채운 것도 알림
+	void AnnounceFirewood(bool bReachedNow) const;
+
+	void HandleTutorialFinished() { AnnounceFirewood(false); }
 
 	void ShowMessage(const FText& Text) const;
 

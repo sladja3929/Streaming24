@@ -23,6 +23,7 @@
 namespace
 {
 	TAutoConsoleVariable<bool> CVarShowTitleInEditor(TEXT("Stream.ShowTitleInEditor"), false, TEXT("에디터 플레이도 타이틀 화면부터 시작"));
+	TAutoConsoleVariable<bool> CVarStartWithTutorial(TEXT("Stream.StartWithTutorial"), false, TEXT("타이틀 없이 시작하는 에디터 플레이를 튜토리얼부터 시작"));
 }
 
 void UStreamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -52,6 +53,11 @@ bool UStreamSessionSubsystem::ShouldShowTitle() const
 	}
 
 	return !GetWorld()->IsPlayInEditor() || CVarShowTitleInEditor.GetValueOnGameThread();
+}
+
+bool UStreamSessionSubsystem::ShouldStartWithTutorial() const
+{
+	return CVarStartWithTutorial.GetValueOnGameThread();
 }
 
 void UStreamSessionSubsystem::ReturnToTitle()

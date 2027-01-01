@@ -22,7 +22,7 @@ public:
 
 	FName GetChannelId() const { return ChannelId; }
 
-	void SetState(EBroadcastState InState);
+	void SetState(const FChannelState& InState);
 #pragma endregion
 
 protected:

@@ -45,6 +45,9 @@ struct STREAMING24_API FChannelModifiers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier|Record", meta = (ClampMin = "1"))
 	int32 RecordSlots = 1;
 
+	//합친 업그레이드·꾸미기의 수. 구독자 상한을 늘리며, 항목마다 정하지 않고 상점이 셈
+	int32 UpgradeCount = 0;
+
 	//배율은 곱하고 유입은 더함
 	void Combine(const FChannelModifiers& Other)
 	{

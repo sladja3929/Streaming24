@@ -114,6 +114,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Clean", meta = (ClampMin = "0", ClampMax = "1"))
 	float CleanDust = 0.02f;
 
+	//어느 한 면의 먼지가 이만큼 이상인 판을 들면 먼지 쌓인 판을 든 것으로 셈
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Clean", meta = (ClampMin = "0", ClampMax = "1"))
+	float DustyLevel = 0.4f;
+
 	//다 닦은 뒤 반짝임이 이어지는 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Record|Clean", meta = (ClampMin = "0.1", Units = "s"))
 	float ShineTime = 0.9f;

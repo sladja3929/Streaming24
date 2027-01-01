@@ -22,7 +22,7 @@ void UMissionEntryWidget::SetLine(const FMissionLine& Line, bool bAnimate)
 	bDone = bNowDone;
 
 	Mark->SetFill(bDone ? EStreamUIColor::Positive : EStreamUIColor::Background, bDone ? 1.f : 0.f);
-	Mark->SetOutline(EStreamUIColor::TextMuted, bDone ? 0.f : 2.f);
+	Mark->SetOutline(EStreamUIColor::Mission, bDone ? 0.f : 2.f);
 	CheckIcon->SetVisibility(bDone ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 
 	const EStreamUIColor TextColor = bDone ? EStreamUIColor::TextMuted : EStreamUIColor::Text;

@@ -9,6 +9,7 @@
 
 class UChannelDefinition;
 class UChannelShopItem;
+class UMissionCatalog;
 class UShopCatalog;
 
 //상점 목록과 구매 진입점. 구매 기록은 UStreamProgressSubsystem에 보관
@@ -29,7 +30,11 @@ public:
 	//채널을 여는 초기 세트. 처음부터 열려 있어 팔지 않는 채널이면 nullptr
 	const UChannelShopItem* FindChannelSet(const UChannelDefinition& Channel) const;
 
+	//튜토리얼 동안의 제한도 포함
 	EPurchaseResult CheckPurchase(const UShopItemDefinition& Item) const;
+
+	//튜토리얼 동안 값을 남겨 두어야 하는 항목. 없으면 nullptr
+	const UShopItemDefinition* GetReservedItem() const;
 
 	EPurchaseResult Purchase(const UShopItemDefinition& Item);
 
@@ -49,5 +54,8 @@ private:
 	//프로젝트 설정에 지정이 없으면 nullptr
 	UPROPERTY(Transient)
 	TObjectPtr<const UShopCatalog> Catalog;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const UMissionCatalog> Missions;
 #pragma endregion
 };

@@ -57,7 +57,8 @@ void UPipHandheldWidget::NativeOnInitialized()
 
 	if (Progress)
 	{
-		Progress->OnChannelOpened.AddUObject(this, &UPipHandheldWidget::HandleChannelOpened);
+		Progress->OnChannelOpened.AddUObject(this, &UPipHandheldWidget::HandleChannelChanged);
+		Progress->OnChannelClosed.AddUObject(this, &UPipHandheldWidget::HandleChannelChanged);
 		Progress->OnProgressLoaded.AddUObject(this, &UPipHandheldWidget::HandleProgressLoaded);
 	}
 }
@@ -155,7 +156,7 @@ void UPipHandheldWidget::RefreshHints()
 	}
 
 	Groups.Add({ LOCTEXT("Close", "[Tab] 닫기").ToString(), true });
-	KeyHints->SetHints(Groups);
+	KeyHints->SetHints(Groups, MissionKeys);
 }
 
 void UPipHandheldWidget::SaveClips()
@@ -203,7 +204,7 @@ void UPipHandheldWidget::SelectNextView()
 	}
 }
 
-void UPipHandheldWidget::HandleChannelOpened(FName ChannelId)
+void UPipHandheldWidget::HandleChannelChanged(FName ChannelId)
 {
 	HandleProgressLoaded();
 }
@@ -223,6 +224,7 @@ void UPipHandheldWidget::NativeDestruct()
 	if (Progress)
 	{
 		Progress->OnChannelOpened.RemoveAll(this);
+		Progress->OnChannelClosed.RemoveAll(this);
 		Progress->OnProgressLoaded.RemoveAll(this);
 	}
 

@@ -6,6 +6,7 @@
 #include "Data/StreamTuningData.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "Interaction/StreamAction.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Weather/WeatherSubsystem.h"
 
@@ -91,7 +92,8 @@ void USleepSubsystem::Tick(float DeltaTime)
 
 bool USleepSubsystem::StartSleep()
 {
-	if (State != ESleepState::Awake)
+	//0시 정산으로 게임 오버가 된 프레임에 상한 수면이 겹칠 수 있음
+	if (State != ESleepState::Awake || Progress->IsGameOver())
 	{
 		return false;
 	}
@@ -106,6 +108,7 @@ bool USleepSubsystem::StartSleep()
 	Recorder.Begin(Clock->GetTotalMinutes(), Weather->GetWeather(), Progress->GetChannels());
 
 	DEBUG_LOG(TEXT("수면 시작: %d일차 %02d:%02d, 깨어 있던 시간 %.1f"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), GetAwakeHours());
+	Progress->RecordAction(StreamAction::Sleep);
 	OnSleepStarted.Broadcast();
 	return true;
 }
@@ -134,8 +137,17 @@ void USleepSubsystem::WakeUp()
 	State = ESleepState::Report;
 	Simulation->SetSleepStart(INDEX_NONE);
 	Report = Recorder.Finish(Progress->GetChannels());
+
+	//0시에 잠들었으면 그날 정산은 잠들기 전에 이미 끝남
+	if (const FDailySettlement& Settlement = Progress->GetLastSettlement(); Settlement.IsValid() && Settlement.TotalMinutes > Report.StartMinutes)
+	{
+		Report.Settlement = Settlement;
+	}
+
 	Progress->SetWakeMinutes(Clock->GetTotalMinutes());
+	Report.bGameOver = Progress->IsGameOver();
 	Report.bSaved = Progress->SaveProgress();
+	Progress->SaveWake();
 
 	DEBUG_LOG(TEXT("기상: %d일차 %02d:%02d, 수면 중 수익 %.1f"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), Report.GetRevenue());
 	OnReportReady.Broadcast();
@@ -145,6 +157,7 @@ void USleepSubsystem::DismissReport()
 {
 	if (State == ESleepState::Report)
 	{
+		Progress->RecordAction(StreamAction::DismissReport);
 		EndSleep();
 	}
 }
@@ -216,5 +229,11 @@ void USleepSubsystem::HandleProgressLoaded()
 	if (State != ESleepState::Awake)
 	{
 		EndSleep();
+	}
+
+	//자동 저장은 리포트를 닫기 전에 일어남. 불러오면 리포트가 다시 뜨지 않으므로 본 것으로 맞춤
+	if (Progress->GetActionCount(StreamAction::DismissReport) < Progress->GetActionCount(StreamAction::Sleep))
+	{
+		Progress->RecordAction(StreamAction::DismissReport);
 	}
 }

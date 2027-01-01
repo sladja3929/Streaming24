@@ -113,16 +113,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sleep", meta = (ClampMin = "0.1", Units = "s"))
 	float WakeFadeSeconds = 1.f;
 
+	//시청자 1명이 게임 1시간 동안 내는 수익 (달러)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
-	double NewGameMoney = 0.0;
+	float RevenuePerViewerHour = 0.015f;
 
-	//시청자 1명이 게임 1시간 동안 내는 수익
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
-	float RevenuePerViewerHour = 1.f;
+	//상환일마다 갚을 대출금 (달러). 모두 갚으면 목표 달성이고, 비우면 대출 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loan", meta = (ClampMin = "0"))
+	TArray<double> LoanPayments = { 100.0, 100.0, 150.0, 200.0, 250.0, 300.0, 350.0, 400.0 };
 
-	//모든 채널의 누적 수익이 이 값에 닿으면 목표 달성. 0이면 목표 없음
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (ClampMin = "0"))
-	double TargetRevenue = 5000.0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loan", meta = (ClampMin = "1"))
+	int32 LoanIntervalDays = 5;
+
+	//첫 상환일. 튜토리얼이 길어지면 그만큼 미뤄짐
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loan", meta = (ClampMin = "2"))
+	int32 LoanFirstPaymentDay = 7;
 
 	//시청자가 목표보다 적을 때 차이가 절반으로 줄어드는 게임 시간
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Minutes"))
@@ -139,6 +143,42 @@ public:
 	//방송 사고 중 구독자가 절반으로 줄어드는 게임 시간
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadcast", meta = (ClampMin = "1", Units = "Hours"))
 	float AccidentSubscriberHalfLifeHours = 48.f;
+
+	//신선도와 채널이 버티는 정도의 차이가 절반으로 줄어드는 게임 시간
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "1", Units = "Hours"))
+	float FreshnessHalfLifeHours = 72.f;
+
+	//업그레이드나 꾸미기를 살 때 오르는 신선도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0", ClampMax = "1"))
+	float UpgradeFreshnessGain = 0.5f;
+
+	//새로운 것이 없어도 절반을 버티는 구독자 수. 채널이 클수록 신선도가 덜 내려가고 방송 사고의 손해가 커짐
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "1"))
+	double EstablishedSubscribers = 500.0;
+
+	//신선도가 0일 때 남는 기본 유입의 비율
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0", ClampMax = "1"))
+	float StaleInflowRatio = 0.2f;
+
+	//신선도가 0이고 버티는 힘이 없는 채널에서 하루에 떠나는 구독자의 비율
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0", ClampMax = "1"))
+	float StaleChurnPerDay = 0.12f;
+
+	//구독자가 이 수에 가까워질수록 새 구독자가 줄어듦
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "1"))
+	double SubscriberCap = 600.0;
+
+	//산 업그레이드·꾸미기 하나마다 늘어나는 구독자 상한
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0"))
+	double SubscriberCapPerUpgrade = 250.0;
+
+	//신선도가 이보다 낮고 내려가는 중이면 정산에서 시청자가 줄고 있다고 알림
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0", ClampMax = "1"))
+	float StaleNoticeFreshness = 0.6f;
+
+	//폐쇄한 채널을 다시 열 때의 초반 유입. 처음 열 때를 1로 본 세기
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Growth", meta = (ClampMin = "0", ClampMax = "1"))
+	float ReopenLaunchScale = 0.333f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky", meta = (ClampMin = "0", ClampMax = "12", Units = "Hours"))
 	float SunriseHour = 5.f;

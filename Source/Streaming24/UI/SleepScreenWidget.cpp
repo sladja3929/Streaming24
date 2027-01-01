@@ -9,6 +9,8 @@
 #include "Engine/World.h"
 #include "Sleep/SleepSubsystem.h"
 #include "UI/GameTimeText.h"
+#include "UI/MoneyFormat.h"
+#include "UI/SettlementText.h"
 #include "UI/SleepReportEntryWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -73,9 +75,18 @@ void USleepScreenWidget::ShowReport()
 	ReportPanel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	PeriodText->SetText(FText::Format(LOCTEXT("Period", "{0} ~ {1} ({2})"), GameTimeText::DayAndClock(Report.StartMinutes), GameTimeText::DayAndClock(Report.EndMinutes), GameTimeText::Duration(Report.EndMinutes - Report.StartMinutes)));
-	TotalText->SetText(FText::Format(LOCTEXT("Total", "자는 동안 수익 {0}"), FText::AsNumber(FMath::RoundToInt64(Report.GetRevenue()))));
+	TotalText->SetText(FText::Format(LOCTEXT("Total", "자는 동안 수익 {0}"), MoneyFormat::Text(Report.GetRevenue())));
+
+	if (SettlementText)
+	{
+		SettlementText->SetText(DescribeSettlement(Report));
+		SettlementText->SetVisibility(Report.Settlement ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
 	WeatherText->SetText(DescribeWeathers(Report));
 	SaveText->SetText(Report.bSaved ? LOCTEXT("Saved", "자동 저장됨") : LOCTEXT("SaveFailed", "자동 저장에 실패했습니다"));
+	//게임 오버에서는 일부러 저장하지 않음
+	SaveText->SetVisibility(Report.bGameOver ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	ChannelList->ClearChildren();
 
 	if (!EntryClass)
@@ -98,10 +109,22 @@ void USleepScreenWidget::ShowReport()
 
 		if (USleepReportEntryWidget* Entry = CreateWidget<USleepReportEntryWidget>(this, EntryClass))
 		{
-			Entry->SetReport(*Station->GetDefinition(), Channel);
+			Entry->SetReport(*Station->GetDefinition(), Channel, Report.Settlement && Report.Settlement->StaleChannels.Contains(Channel.ChannelId));
 			ChannelList->AddChild(Entry);
 		}
 	}
+}
+
+FText USleepScreenWidget::DescribeSettlement(const FSleepReport& Report)
+{
+	if (!Report.Settlement)
+	{
+		return FText::GetEmpty();
+	}
+
+	const FText Revenue = FText::Format(LOCTEXT("Settlement", "0시 정산: {0}"), SettlementText::Revenue(*Report.Settlement));
+	const FText Loan = SettlementText::Loan(*Report.Settlement);
+	return Loan.IsEmpty() ? Revenue : FText::Format(LOCTEXT("SettlementWithLoan", "{0}\n{1}"), Revenue, Loan);
 }
 
 FText USleepScreenWidget::DescribeWeathers(const FSleepReport& Report)

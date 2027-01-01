@@ -16,6 +16,7 @@
 #include "Data/ChannelMaterialDefinition.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
+#include "Interaction/StreamAction.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/DecorShopItem.h"
 #include "Shop/ShopSubsystem.h"
@@ -474,8 +475,17 @@ bool AChannelStation::UseMaterial(const UChannelMaterialDefinition& Material)
 
 	BroadcastSimulation::RefreshBroadcastState(Context, *State);
 	DEBUG_LOG(TEXT("%s 보충: %s, 남은 재고 %d"), *Definition->ChannelId.ToString(), *Material.MaterialId.ToString(), *Stock);
+	RecordAction(StreamAction::UseMaterial);
 	OnMaterialUsed(Material);
 	return true;
+}
+
+void AChannelStation::RecordAction(FName Action)
+{
+	if (FChannelState* State = FindState())
+	{
+		++State->ActionCounts.FindOrAdd(Action);
+	}
 }
 
 void AChannelStation::DiscardTakenMaterials()

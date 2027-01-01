@@ -259,9 +259,11 @@ bool FClipEventsSaveTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("오프라인"), Save() == EClipResult::Offline);
 	TestEqual(TEXT("실패하면 보너스 없음"), Fixture.State.ClipInflow, 0.0);
 
-	//유입 20 + 구독자 100 × 0.1 = 30
+	//유입 20 + 구독자 100 × 0.1 = 30. 신선도는 저장하면서 가득 차 유입을 줄이지 않음
 	Fixture.State.BroadcastState = EBroadcastState::Live;
+	Fixture.State.Freshness = 0.9;
 	TestTrue(TEXT("저장"), Save() == EClipResult::Saved);
+	TestEqual(TEXT("신선도가 오름"), Fixture.State.Freshness, 1.0, 0.0001);
 	TestEqual(TEXT("일반 이벤트 보너스"), Fixture.State.ClipInflow, 15.0, 0.001);
 	TestEqual(TEXT("목표 시청자에 더함"), Target(), 45.0, 0.001);
 	TestTrue(TEXT("같은 이벤트는 한 번만"), Save() == EClipResult::AlreadySaved);

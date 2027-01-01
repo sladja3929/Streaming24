@@ -5,10 +5,12 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/SizeBoxSlot.h"
 #include "Components/StackBoxSlot.h"
 #include "Engine/Texture2D.h"
+#include "Misc/App.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -21,9 +23,6 @@
 
 namespace
 {
-	//조작 목록에서 임무에 필요한 줄을 감싸는 바탕의 여백
-	const FMargin MissionRowPadding(9.f, 5.f, 11.f, 5.f);
-
 	FLinearColor GetThemeColor(EStreamUIColor Role, float Opacity = 1.f)
 	{
 		return UStreamUITheme::Get()->GetColor(Role).CopyWithNewOpacity(Opacity);
@@ -261,6 +260,12 @@ void UThemeSlider::SynchronizeProperties()
 	Super::SynchronizeProperties();
 }
 
+float GetMissionBeat()
+{
+	constexpr double Period = 0.9;
+	return static_cast<float>(0.5 + 0.5 * FMath::Cos(FMath::Fmod(FApp::GetCurrentTime(), Period) / Period * UE_DOUBLE_TWO_PI));
+}
+
 UKeyHintBox::UKeyHintBox()
 {
 	SetOrientation(Orient_Vertical);
@@ -271,11 +276,15 @@ void UKeyHintBox::SetHints(TConstArrayView<FKeyHintGroup> Groups, TConstArrayVie
 	//매 프레임 불리므로 바뀌었을 때만 다시 만듦
 	if (ShownGroups == Groups && ShownMissionKeys == MissionKeys)
 	{
+		AnimateMissionRows();
 		return;
 	}
 
 	ShownGroups = Groups;
 	ShownMissionKeys = MissionKeys;
+	MissionRows.Reset();
+	MissionGlows.Reset();
+	MissionArrows.Reset();
 	ClearChildren();
 
 	for (const FKeyHintGroup& Group : ShownGroups)
@@ -287,6 +296,16 @@ void UKeyHintBox::SetHints(TConstArrayView<FKeyHintGroup> Groups, TConstArrayVie
 
 		AddRows(Group.Hint, Group.bEnabled);
 	}
+
+	if (!MissionRows.IsEmpty())
+	{
+		for (UWidget* Child : GetAllChildren())
+		{
+			Child->SetRenderOpacity(MissionRows.Contains(Child) ? 1.f : 0.45f);
+		}
+	}
+
+	AnimateMissionRows();
 }
 
 void UKeyHintBox::AddRows(const FString& Source, bool bEnabled)
@@ -333,6 +352,8 @@ void UKeyHintBox::AddRow(const FString& Key, const FString& Label, bool bEnabled
 		KeySpace->SetMinDesiredWidth(34.f);
 	}
 
+	const bool bMission = bEnabled && ShownMissionKeys.Contains(FName(*Key));
+	const EStreamUIColor Color = bEnabled ? EStreamUIColor::Text : EStreamUIColor::TextDisabled;
 	CastChecked<USizeBoxSlot>(KeySpace->SetContent(MakeKeycap(Key, bEnabled)))->SetHorizontalAlignment(HAlign_Center);
 
 	UHorizontalBoxSlot* KeySlot = Row->AddChildToHorizontalBox(KeySpace);
@@ -341,50 +362,79 @@ void UKeyHintBox::AddRow(const FString& Key, const FString& Label, bool bEnabled
 
 	UThemeTextBlock* TextBlock = NewObject<UThemeTextBlock>(this);
 	TextBlock->TextStyle = TextStyle;
-	TextBlock->ColorRole = bEnabled ? EStreamUIColor::Text : EStreamUIColor::TextDisabled;
+	TextBlock->ColorRole = Color;
 	TextBlock->SetText(FText::FromString(Label.TrimStartAndEnd()));
 	Row->AddChildToHorizontalBox(TextBlock)->SetVerticalAlignment(VAlign_Center);
 
-	FMargin Padding = bFirst ? FMargin(0.f) : bVertical ? FMargin(0.f, 9.f, 0.f, 0.f) : FMargin(18.f, 0.f, 0.f, 0.f);
-	UWidget* Content = Row;
-
-	if (bEnabled && ShownMissionKeys.Contains(FName(*Key)))
-	{
-		Content = MakeMissionRow(*Row);
-
-		//바탕만큼 바깥으로 넓혀 다른 줄과 키캡 위치를 맞춤
-		Padding = Padding - MissionRowPadding;
-	}
-
-	UStackBoxSlot* RowSlot = AddChildToStackBox(Content);
+	UStackBoxSlot* RowSlot = AddChildToStackBox(bMission ? MakeMissionRow(*Row) : Row);
 	RowSlot->SetVerticalAlignment(VAlign_Center);
-	RowSlot->SetPadding(Padding);
+	RowSlot->SetPadding(bFirst ? FMargin(0.f) : bVertical ? FMargin(0.f, 9.f, 0.f, 0.f) : FMargin(18.f, 0.f, 0.f, 0.f));
 }
 
-UWidget* UKeyHintBox::MakeMissionRow(UHorizontalBox& Row)
+UWidget* UKeyHintBox::MakeMissionRow(UWidget& Row)
 {
-	UThemeBorder* Ring = NewObject<UThemeBorder>(this);
-	Ring->FillOpacity = 0.f;
-	Ring->CornerRadius = -1.f;
-	Ring->OutlineRole = EStreamUIColor::Text;
-	Ring->OutlineWidth = 2.f;
+	UOverlay* Stack = NewObject<UOverlay>(this);
 
-	USizeBox* RingSize = NewObject<USizeBox>(this);
-	RingSize->SetWidthOverride(16.f);
-	RingSize->SetHeightOverride(16.f);
-	RingSize->SetContent(Ring);
+	//다른 줄과 키·글의 위치가 어긋나지 않게 외곽선만 줄 밖으로 넓힘
+	const auto AddFrame = [this, Stack](float FillOpacity, float OutlineWidth, float Spread)
+	{
+		UThemeBorder* Frame = NewObject<UThemeBorder>(this);
+		Frame->FillRole = EStreamUIColor::Mission;
+		Frame->FillOpacity = FillOpacity;
+		Frame->CornerRadius = 9.f + Spread;
+		Frame->OutlineRole = EStreamUIColor::Mission;
+		Frame->OutlineWidth = OutlineWidth;
 
-	UHorizontalBoxSlot* RingSlot = Row.AddChildToHorizontalBox(RingSize);
-	RingSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
-	RingSlot->SetVerticalAlignment(VAlign_Center);
+		UOverlaySlot* FrameSlot = Stack->AddChildToOverlay(Frame);
+		FrameSlot->SetHorizontalAlignment(HAlign_Fill);
+		FrameSlot->SetVerticalAlignment(VAlign_Fill);
+		FrameSlot->SetPadding(FMargin(-10.f - Spread, -6.f - Spread, -12.f - Spread, -6.f - Spread));
+		return Frame;
+	};
 
-	UThemeBorder* Highlight = NewObject<UThemeBorder>(this);
-	Highlight->FillRole = EStreamUIColor::Text;
-	Highlight->FillOpacity = 0.16f;
-	Highlight->CornerRadius = 9.f;
-	Highlight->SetPadding(MissionRowPadding);
-	Highlight->SetContent(&Row);
-	return Highlight;
+	MissionGlows.Add(AddFrame(0.25f, 5.f, 5.f));
+	AddFrame(0.12f, 3.f, 0.f);
+	Stack->AddChildToOverlay(&Row)->SetVerticalAlignment(VAlign_Center);
+
+	//가로 목록에서는 화살표가 옆 조작을 가리키는 것처럼 보여 외곽선만 씀
+	if (!IsVertical())
+	{
+		MissionRows.Add(Stack);
+		return Stack;
+	}
+
+	UThemeIcon* Arrow = NewObject<UThemeIcon>(this);
+	Arrow->IconName = TEXT("Play");
+	Arrow->ColorRole = EStreamUIColor::Mission;
+	Arrow->IconSize = 46.f;
+	//왼쪽의 줄을 가리킴
+	Arrow->SetRenderTransformAngle(180.f);
+	MissionArrows.Add(Arrow);
+
+	UHorizontalBox* Line = NewObject<UHorizontalBox>(this);
+	Line->AddChildToHorizontalBox(Stack)->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* ArrowSlot = Line->AddChildToHorizontalBox(Arrow);
+	//화살표가 줄보다 커서 줄 높이가 늘지 않게 위아래를 줄임
+	ArrowSlot->SetPadding(FMargin(18.f, -10.f, 6.f, -10.f));
+	ArrowSlot->SetVerticalAlignment(VAlign_Center);
+	MissionRows.Add(Line);
+	return Line;
+}
+
+void UKeyHintBox::AnimateMissionRows()
+{
+	const float Beat = GetMissionBeat();
+
+	for (UWidget* Glow : MissionGlows)
+	{
+		Glow->SetRenderOpacity(Beat);
+	}
+
+	for (UWidget* Arrow : MissionArrows)
+	{
+		//밝아질 때 줄 쪽으로 다가감
+		Arrow->SetRenderTranslation(FVector2D(FMath::Lerp(14.0, 0.0, static_cast<double>(Beat)), 0.0));
+	}
 }
 
 void UKeyHintBox::AddDivider()

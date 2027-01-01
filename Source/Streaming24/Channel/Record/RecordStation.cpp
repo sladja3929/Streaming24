@@ -20,6 +20,7 @@
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/Texture2D.h"
+#include "Interaction/StreamAction.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
@@ -493,6 +494,12 @@ FName ARecordStation::GetBareHandSubject() const
 	return Record ? Record->MaterialId : FName();
 }
 
+FName ARecordStation::GetBareHandAction() const
+{
+	const FChannelState* State = GetChannelState();
+	return State && State->Record.bSkipping ? StreamAction::FixSkip : StreamAction::TakeOffRecord;
+}
+
 void ARecordStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
 {
 	FChannelState* State = FindState();
@@ -506,6 +513,7 @@ void ARecordStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
 	{
 		//바늘을 들었다 놓는 모습
 		ArmLift = 1.f;
+		RecordAction(StreamAction::FixSkip);
 		return;
 	}
 
@@ -551,6 +559,8 @@ void ARecordStation::TakeOffRecord(AStreamPlayerCharacter& Interactor, int32 Slo
 	{
 		return;
 	}
+
+	RecordAction(StreamAction::TakeOffRecord);
 
 	//오던 판은 그 판이 있는 자리에서, 플래터의 판은 플래터에서, 기계 안에서 기다리던 판은 들어간 자리에서 꺼냄
 	const ARecordItem* Arriving = ArrivingDisc.Get();

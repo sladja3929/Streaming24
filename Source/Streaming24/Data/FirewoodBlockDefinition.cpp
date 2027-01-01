@@ -2,6 +2,7 @@
 
 #include "Data/FirewoodBlockDefinition.h"
 #include "Data/FirewoodDefinition.h"
+#include "Interaction/StreamAction.h"
 #include "Misc/DataValidation.h"
 #include "Progress/ChannelState.h"
 
@@ -23,6 +24,11 @@ UFirewoodBlockDefinition::UFirewoodBlockDefinition()
 	InitialStock = 0;
 	UsePrompt = NSLOCTEXT("FirewoodBlock", "Use", "절단목 넣기");
 	BlockReason = NSLOCTEXT("FirewoodBlock", "ChopFirst", "그루터기에서 패 주세요");
+}
+
+FName UFirewoodBlockDefinition::GetTakeOutAction() const
+{
+	return StreamAction::TakeOutBlock;
 }
 
 bool UFirewoodBlockDefinition::HasRoomForPieces(const FChannelState& State) const

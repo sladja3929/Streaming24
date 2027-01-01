@@ -226,6 +226,7 @@ public:
 	virtual FText GetBareHandPrompt() const override;
 	virtual float GetBareHandHoldTime() const override;
 	virtual FName GetBareHandSubject() const override;
+	virtual FName GetBareHandAction() const override;
 	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) override;
 
 	bool IsJacketOnStand(const UChannelMaterialDefinition& Material) const;

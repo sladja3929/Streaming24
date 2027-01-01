@@ -152,6 +152,9 @@ public:
 #pragma region "Public Functions"
 	UModifierShopItem();
 
+	//보정은 구매 횟수로 계산하므로 채널의 신선도만 올림
+	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
+
 	virtual const FChannelModifiers* GetModifiers() const override { return &Modifiers; }
 
 #if WITH_EDITOR

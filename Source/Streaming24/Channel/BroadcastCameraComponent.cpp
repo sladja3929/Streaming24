@@ -3,6 +3,7 @@
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelStation.h"
 #include "Engine/CollisionProfile.h"
+#include "Interaction/StreamAction.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -35,6 +36,12 @@ float UBroadcastCameraComponent::GetInteractionHoldTime_Implementation(const ASt
 	const AChannelStation* Station = GetStation();
 	//끄면 시청자가 0이 되므로 실수로 누르지 않게 함
 	return Station && Station->IsBroadcasting() ? StreamInteraction::Confirm : StreamInteraction::Press;
+}
+
+FName UBroadcastCameraComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Station->IsBroadcasting() ? StreamAction::BroadcastOff : StreamAction::BroadcastOn;
 }
 
 void UBroadcastCameraComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)

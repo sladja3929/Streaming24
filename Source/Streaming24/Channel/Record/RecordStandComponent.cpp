@@ -5,6 +5,7 @@
 #include "Channel/Record/RecordStation.h"
 #include "Data/RecordDefinition.h"
 #include "Engine/CollisionProfile.h"
+#include "Interaction/StreamAction.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
 
@@ -89,15 +90,27 @@ FName URecordStandComponent::GetInteractionSubject_Implementation(const AStreamP
 	return Disc ? Disc->MaterialId : FName();
 }
 
+FName URecordStandComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	if (FindJacketItem(Interactor))
+	{
+		return StreamAction::PlaceJacket;
+	}
+
+	return FindBareItem(Interactor) ? StreamAction::CoverRecord : StreamAction::TakeOffRecord;
+}
+
 void URecordStandComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)
 {
 	if (ARecordItem* Item = FindJacketItem(Interactor))
 	{
 		GetStation()->PlaceJacket(*Item, Slot);
+		GetStation()->RecordAction(StreamAction::PlaceJacket);
 	}
 	else if (const ARecordItem* BareItem = FindBareItem(Interactor))
 	{
 		GetStation()->CoverRecord(*BareItem->GetMaterial());
+		GetStation()->RecordAction(StreamAction::CoverRecord);
 	}
 	else if (FindTakeOutDisc(Interactor))
 	{

@@ -39,6 +39,10 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> TotalText;
 
+	//자는 동안 이루어진 하루 정산. 없었으면 숨김
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> SettlementText;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> WeatherText;
 
@@ -66,6 +70,8 @@ private:
 
 #pragma region "Private Functions"
 	void ShowReport();
+
+	static FText DescribeSettlement(const FSleepReport& Report);
 
 	static FText DescribeWeathers(const FSleepReport& Report);
 #pragma endregion

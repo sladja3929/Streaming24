@@ -23,6 +23,9 @@ public:
 	//레벨이 시작될 때 타이틀을 열지 여부. 에디터 플레이는 바로 게임으로 시작 (콘솔 변수 Stream.ShowTitleInEditor)
 	bool ShouldShowTitle() const;
 
+	//타이틀 없이 시작하는 에디터 플레이가 튜토리얼부터 할지 여부 (콘솔 변수 Stream.StartWithTutorial)
+	bool ShouldStartWithTutorial() const;
+
 	void MarkTitleClosed() { bShowTitle = false; }
 
 	//저장하지 않은 진행을 버리고 타이틀로 이동

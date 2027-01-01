@@ -50,6 +50,23 @@ EPurchaseResult ShopTransaction::Check(const UShopItemDefinition& Item, const US
 	return Progress.GetMoney() >= Item.Price ? EPurchaseResult::Available : EPurchaseResult::NotEnoughMoney;
 }
 
+EPurchaseResult ShopTransaction::ApplyTutorialLimit(EPurchaseResult Result, const UShopItemDefinition& Item, TConstArrayView<FName> Allowed, const UShopItemDefinition* Reserved, const UStreamProgressSubsystem& Progress)
+{
+	if (Result == EPurchaseResult::SoldOut || Result == EPurchaseResult::NotUsable)
+	{
+		return Result;
+	}
+
+	if (!Allowed.Contains(Item.ItemId))
+	{
+		return EPurchaseResult::TutorialLocked;
+	}
+
+	//이미 살 수 없는 금액이면 막아도 남겨 둘 것이 없으므로 땔감은 살 수 있게 둠
+	const bool bNeedsReserve = Reserved && Reserved != &Item && !Reserved->IsSoldOut(Progress) && Progress.GetMoney() >= Reserved->Price;
+	return Result == EPurchaseResult::Available && bNeedsReserve && Progress.GetMoney() - Item.Price < Reserved->Price ? EPurchaseResult::MoneyReserved : Result;
+}
+
 EPurchaseResult ShopTransaction::Purchase(const UShopItemDefinition& Item, UStreamProgressSubsystem& Progress)
 {
 	const EPurchaseResult Result = Check(Item, Progress);
@@ -60,7 +77,7 @@ EPurchaseResult ShopTransaction::Purchase(const UShopItemDefinition& Item, UStre
 		Item.Apply(Progress);
 		//돈 변경 알림을 받는 화면이 효과까지 반영된 상태를 읽도록 마지막에 차감
 		Progress.AddMoney(-Item.Price);
-		DEBUG_LOG(TEXT("구매: %s, 남은 돈 %.0f"), *Item.ItemId.ToString(), Progress.GetMoney());
+		DEBUG_LOG(TEXT("구매: %s, 남은 돈 %.2f"), *Item.ItemId.ToString(), Progress.GetMoney());
 	}
 
 	return Result;
@@ -86,6 +103,7 @@ FChannelModifiers ShopTransaction::CollectModifiers(TConstArrayView<TObjectPtr<U
 		for (int32 Count = 0; Count < Applied; ++Count)
 		{
 			Result.Combine(*Modifiers);
+			++Result.UpgradeCount;
 		}
 	}
 

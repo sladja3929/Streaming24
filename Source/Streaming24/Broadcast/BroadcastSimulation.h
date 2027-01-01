@@ -27,8 +27,14 @@ namespace BroadcastSimulation
 	//차이가 HalfLifeMinutes 동안 절반으로 줄어드는 1분 유지 비율
 	STREAMING24_API double GetKeepRatioPerMinute(double HalfLifeMinutes);
 
-	//클립 보너스를 뺀 채널 고유 유입. 기본 유입 + 업그레이드 + 구독자 시청
-	STREAMING24_API double CalculateChannelInflow(const FChannelContext& Context, const FChannelState& State);
+	//구독자가 많을수록 1에 가까워지는, 새로운 것이 없어도 버티는 정도(0~1)
+	STREAMING24_API double CalculateEstablishment(const UStreamTuningData& Tuning, double Subscribers);
+
+	//클립·업그레이드로 신선도를 올림. 1을 넘지 않음
+	STREAMING24_API void RaiseFreshness(FChannelState& State, float Gain);
+
+	//클립 보너스를 뺀 채널 고유 유입. 신선도에 따라 줄어드는 기본 유입·업그레이드 + 구독자 시청. bWithLaunch가 false면 개설 직후의 배율을 뺌
+	STREAMING24_API double CalculateChannelInflow(const FChannelContext& Context, const FChannelState& State, bool bWithLaunch = true);
 
 	//방송이 정상일 때 시청자가 수렴하는 값
 	STREAMING24_API FViewerTarget CalculateViewerTarget(const FChannelContext& Context, const FChannelState& State);
@@ -41,4 +47,7 @@ namespace BroadcastSimulation
 
 	//게임 1분 진행. 이번 1분의 수익 반환
 	STREAMING24_API double AdvanceMinute(const FChannelContext& Context, const UStreamTuningData& Tuning, FChannelState& State);
+
+	//새로운 것이 없어 신선도가 알릴 만큼 낮고 더 내려가는 중인지 여부
+	STREAMING24_API bool IsGoingStale(const UStreamTuningData& Tuning, const FChannelState& State);
 }

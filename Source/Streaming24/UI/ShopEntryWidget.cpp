@@ -3,10 +3,12 @@
 #include "UI/ShopEntryWidget.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Data/ChannelDefinition.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/DecorShopItem.h"
 #include "Shop/ShopSubsystem.h"
+#include "UI/MoneyFormat.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -72,9 +74,21 @@ void UShopEntryWidget::Refresh()
 	case EPurchaseResult::StorageFull:
 		BuyText->SetText(LOCTEXT("StorageFull", "자리 부족"));
 		break;
+	case EPurchaseResult::TutorialLocked:
+		OwnedText->SetText(LOCTEXT("TutorialLockedReason", "튜토리얼을 마치면 살 수 있습니다"));
+		BuyText->SetText(LOCTEXT("TutorialLocked", "잠김"));
+		break;
+	case EPurchaseResult::MoneyReserved:
+		OwnedText->SetText(FText::Format(LOCTEXT("MoneyReservedReason", "{0} 살 돈을 남겨 주세요"), Shop->GetReservedItem()->DisplayName));
+		BuyText->SetText(MoneyFormat::Text(Item->Price));
+		break;
 	case EPurchaseResult::NotUsable:
+		if (Item->Channel && Progress->IsChannelClosed(Item->Channel->ChannelId))
+		{
+			OwnedText->SetText(LOCTEXT("ClosedReason", "방송 화면에서 채널을 다시 열면 살 수 있습니다"));
+		}
 		//채널을 여는 세트를 사야 그 채널의 나머지 항목이 풀림
-		if (const UChannelShopItem* Set = Item->Channel ? Shop->FindChannelSet(*Item->Channel) : nullptr; Set && Set != Item)
+		else if (const UChannelShopItem* Set = Item->Channel ? Shop->FindChannelSet(*Item->Channel) : nullptr; Set && Set != Item)
 		{
 			OwnedText->SetText(FText::Format(LOCTEXT("RequiredSet", "{0}|hpp(을,를) 먼저 구매해 주세요"), Set->DisplayName));
 		}
@@ -82,7 +96,7 @@ void UShopEntryWidget::Refresh()
 		BuyText->SetText(LOCTEXT("NotUsable", "채널 필요"));
 		break;
 	default:
-		BuyText->SetText(FText::Format(LOCTEXT("Price", "{0}원"), FText::AsNumber(FMath::CeilToInt64(Item->Price))));
+		BuyText->SetText(MoneyFormat::Text(Item->Price));
 		break;
 	}
 }

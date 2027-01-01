@@ -9,7 +9,6 @@
 #include "Data/FirewoodDefinition.h"
 #include "Misc/AutomationTest.h"
 #include "Progress/ChannelState.h"
-#include "Shop/ShopItemDefinition.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -121,27 +120,6 @@ bool FFirewoodBlockStockTest::RunTest(const FString& Parameters)
 	const FChannelContext Context{ *Fixture.Channel, Weights, EStreamWeather::Clear, FChannelModifiers() };
 	TestFalse(TEXT("절단목은 불에 넣을 수 없음"), Fixture.Channel->GetBehavior().UseMaterial(Context, State, Block));
 	TestTrue(TEXT("쪼갬목은 넣을 수 있음"), Fixture.Channel->GetBehavior().UseMaterial(Context, State, *Fixture.Firewood));
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCampfireFreePackTest, "Streaming24.Campfire.FreePack", WoodChopTestFlags)
-
-bool FCampfireFreePackTest::RunTest(const FString& Parameters)
-{
-	FFirewoodFixture Fixture;
-	FChannelState& State = Fixture.State;
-	State.MaterialStock.Add(TEXT("Firewood"), 0);
-	State.Gauges[0] = 0.f;
-
-	TestTrue(TEXT("돈도 장작도 없이 꺼지면 받음"), ACampfireStation::NeedsFreePack(*Fixture.Channel, State, 0, 39.0, 40.0));
-	TestFalse(TEXT("살 돈이 있으면 받지 않음"), ACampfireStation::NeedsFreePack(*Fixture.Channel, State, 0, 40.0, 40.0));
-
-	State.Gauges[0] = 0.1f;
-	TestFalse(TEXT("불이 남아 있으면 받지 않음"), ACampfireStation::NeedsFreePack(*Fixture.Channel, State, 0, 0.0, 40.0));
-
-	State.Gauges[0] = 0.f;
-	State.MaterialStock.Add(TEXT("Block"), 1);
-	TestFalse(TEXT("절단목이 있으면 받지 않음"), ACampfireStation::NeedsFreePack(*Fixture.Channel, State, 0, 0.0, 40.0));
 	return true;
 }
 

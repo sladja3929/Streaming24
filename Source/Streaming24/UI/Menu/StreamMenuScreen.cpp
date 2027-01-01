@@ -2,8 +2,11 @@
 
 #include "UI/Menu/StreamMenuScreen.h"
 #include "Components/TextBlock.h"
-#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Mission/MissionSubsystem.h"
+#include "Player/StreamPlayerController.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "UI/Menu/ConfirmDialogWidget.h"
 #include "UI/Menu/SettingsPanelWidget.h"
 
@@ -15,6 +18,8 @@
 #else
 #define DEBUG_LOG(Format, ...)
 #endif
+
+#define LOCTEXT_NAMESPACE "StreamMenuScreen"
 
 UStreamMenuScreen::UStreamMenuScreen(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -70,3 +75,36 @@ void UStreamMenuScreen::QuitGame()
 {
 	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
+
+void UStreamMenuScreen::AskNewGame()
+{
+	FText Body = LOCTEXT("SkipInfo", "건너뛰면 모닥불과 레코드판 채널을 모두 갖춘 2일차부터 시작합니다.");
+
+	//저장 파일은 다음에 저장할 때까지 그대로 둠
+	if (GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->HasSavedProgress())
+	{
+		Body = FText::Format(LOCTEXT("OverwriteFormat", "{0}\n다음에 저장하거나 잠들면 지금 저장된 진행을 덮어씁니다."), Body);
+	}
+
+	ConfirmDialog->OpenChoice(LOCTEXT("NewConfirm", "새로 시작할까요?"), Body,
+		LOCTEXT("TutorialAction", "튜토리얼부터"), FSimpleDelegate::CreateUObject(this, &UStreamMenuScreen::StartNewGame, true),
+		LOCTEXT("SkipAction", "튜토리얼 건너뛰기"), FSimpleDelegate::CreateUObject(this, &UStreamMenuScreen::StartNewGame, false));
+}
+
+void UStreamMenuScreen::StartNewGame(bool bTutorial)
+{
+	//새 게임이 시작되며 여는 편지를 닫지 않도록 메뉴를 먼저 닫음
+	UMissionSubsystem* Missions = GetWorld()->GetSubsystem<UMissionSubsystem>();
+	EnterGame();
+	Missions->StartNewGame(bTutorial);
+}
+
+void UStreamMenuScreen::EnterGame()
+{
+	if (AStreamPlayerController* Controller = GetOwningPlayer<AStreamPlayerController>())
+	{
+		Controller->CloseScreen();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

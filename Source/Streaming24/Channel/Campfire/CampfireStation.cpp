@@ -17,7 +17,9 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Interaction/StreamAction.h"
 #include "Materials/MaterialInterface.h"
+#include "Mission/MissionSubsystem.h"
 #include "NiagaraComponent.h"
 #include "Progress/ChannelState.h"
 #include "Progress/StreamProgressSubsystem.h"
@@ -198,6 +200,12 @@ void ACampfireStation::BeginPlay()
 	Super::BeginPlay();
 
 	GameClock = GetWorld()->GetSubsystem<UGameClockSubsystem>();
+
+	if (UMissionSubsystem* Missions = GetWorld()->GetSubsystem<UMissionSubsystem>())
+	{
+		Missions->OnTutorialFinished.AddUObject(this, &ACampfireStation::HandleTutorialFinished);
+	}
+
 	BaseCameraHeight = BroadcastCamera->GetRelativeLocation().Z;
 	BaseLightRadius = FireLight->AttenuationRadius;
 	LogMeshes.Reserve(LogSlots.Num());
@@ -271,8 +279,6 @@ void ACampfireStation::Tick(float DeltaSeconds)
 			Fuel = FMath::Min(Fuel, Log.OldFuel);
 		}
 	}
-
-	GiveFreePack(*State);
 
 	//처음에는 지금 상태에서 바로 시작하고, 그 뒤로는 따라가며 바뀜
 	const bool bFirst = ShownFuel < 0.f;
@@ -598,7 +604,7 @@ float ACampfireStation::GetBareHandHoldTime() const
 FName ACampfireStation::GetBareHandSubject() const
 {
 	const FChannelState* State = GetChannelState();
-	return State && !UCampfireBehavior::IsOut(*State) ? FName(TEXT("PutOut")) : FName(TEXT("Ignite"));
+	return State && !UCampfireBehavior::IsOut(*State) ? StreamAction::PutOut : StreamAction::Ignite;
 }
 
 void ACampfireStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
@@ -617,6 +623,7 @@ void ACampfireStation::InteractBareHand(AStreamPlayerCharacter& Interactor)
 			//옮겨붙으며 달아오른 숯불이 이어지게 함
 			EmberHeat = FMath::Max(EmberHeat, FireStarter->GetGlow());
 			DEBUG_LOG(TEXT("직접 불을 붙임"));
+			RecordAction(StreamAction::Ignite);
 			RefreshBroadcastState();
 		}
 
@@ -745,53 +752,38 @@ bool ACampfireStation::FinishBlock(const UFirewoodBlockDefinition& Block)
 		return false;
 	}
 
-	const FName Action = UFirewoodBlockDefinition::ChopActionName;
-	const int32 Count = State->ActionCounts.FindRef(Action);
-	DEBUG_LOG(TEXT("장작 패기: %s, 누적 %d개"), *Block.MaterialId.ToString(), Count);
-
-	//이번에 조건을 채운 상점 항목이 있으면 알림
-	const UShopSubsystem* Shop = GetWorld()->GetSubsystem<UShopSubsystem>();
-
-	for (const UShopItemDefinition* Item : Shop ? Shop->GetItems() : TConstArrayView<TObjectPtr<UShopItemDefinition>>())
-	{
-		if (Item && Item->Channel == Definition && Item->RequiredAction == Action && Item->RequiredActionCount == Count)
-		{
-			ShowMessage(NSLOCTEXT("CampfireStation", "FirewoodUnlocked", "이제 장작 묶음을 살 수 있습니다"));
-			break;
-		}
-	}
-
+	DEBUG_LOG(TEXT("장작 패기: %s, 누적 %d개"), *Block.MaterialId.ToString(), State->ActionCounts.FindRef(UFirewoodBlockDefinition::ChopActionName));
+	AnnounceFirewood(true);
 	return true;
 }
 
-bool ACampfireStation::NeedsFreePack(const UChannelDefinition& Channel, const FChannelState& State, int32 FuelGauge, double Money, double PackPrice)
+void ACampfireStation::AnnounceFirewood(bool bReachedNow) const
 {
-	if (Money >= PackPrice || !State.Gauges.IsValidIndex(FuelGauge) || State.Gauges[FuelGauge] > 0.f)
-	{
-		return false;
-	}
+	const FChannelState* State = GetChannelState();
+	const UShopSubsystem* Shop = GetWorld()->GetSubsystem<UShopSubsystem>();
 
-	//장작과 절단목 어느 것이든 하나라도 있으면 다시 불을 피울 수 있음
-	return !Channel.Materials.ContainsByPredicate([&State](const UChannelMaterialDefinition* Material)
-	{
-		return Material && State.MaterialStock.FindRef(Material->MaterialId) > 0;
-	});
-}
-
-void ACampfireStation::GiveFreePack(const FChannelState& State)
-{
-	UStreamProgressSubsystem* Wallet = GetProgress();
-
-	if (!FreePack || !Wallet || !FreePack->IsUsable(*Wallet) || !NeedsFreePack(*Definition, State, FuelGaugeIndex, Wallet->GetMoney(), FreePack->Price))
+	if (!State || !Shop)
 	{
 		return;
 	}
 
-	FreePack->Apply(*Wallet);
-	//상점 화면은 돈 알림을 받을 때 항목을 갱신
-	Wallet->AddMoney(0.0);
-	DEBUG_LOG(TEXT("무료 묶음 지급: %s"), *FreePack->ItemId.ToString());
-	ShowMessage(FText::Format(NSLOCTEXT("CampfireStation", "FreePack", "땔감이 떨어져 {0}|hpp(을,를) 무료로 받았습니다"), FreePack->DisplayName));
+	const FName Action = UFirewoodBlockDefinition::ChopActionName;
+	const int32 Count = State->ActionCounts.FindRef(Action);
+
+	for (const UShopItemDefinition* Item : Shop->GetItems())
+	{
+		if (!Item || Item->Channel != Definition || Item->RequiredAction != Action || (bReachedNow ? Item->RequiredActionCount != Count : Item->RequiredActionCount > Count))
+		{
+			continue;
+		}
+
+		//튜토리얼 동안 잠긴 항목은 튜토리얼이 끝날 때 알림
+		if (Shop->CheckPurchase(*Item) != EPurchaseResult::TutorialLocked)
+		{
+			ShowMessage(NSLOCTEXT("CampfireStation", "FirewoodUnlocked", "이제 장작 묶음을 살 수 있습니다"));
+			return;
+		}
+	}
 }
 
 void ACampfireStation::ShowMessage(const FText& Text) const

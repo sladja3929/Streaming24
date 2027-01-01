@@ -8,6 +8,7 @@
 #include "Interaction/StreamCarryableItem.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "UI/MissionKey.h"
 #include "UI/Theme/ThemeWidgets.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -40,7 +41,7 @@ void UInteractionPromptWidget::Refresh(const AStreamPlayerCharacter& Player, TCo
 	if (!bUsing)
 	{
 		const UInteractionComponent& Interaction = *Player.GetInteractionComponent();
-		RefreshCrosshair(Interaction);
+		RefreshCrosshair(Interaction, MissionKeys.Contains(MissionKey::Interact));
 		RefreshHold(Interaction);
 		RefreshStatus(Interaction);
 	}
@@ -89,13 +90,13 @@ void UInteractionPromptWidget::RefreshHeldName(const AStreamPlayerCharacter& Pla
 	HeldNameText->SetText(Name);
 }
 
-void UInteractionPromptWidget::RefreshCrosshair(const UInteractionComponent& Interaction)
+void UInteractionPromptWidget::RefreshCrosshair(const UInteractionComponent& Interaction, bool bMission)
 {
 	const bool bCanAct = Interaction.CanInteractNow();
 	const float Size = bCanAct ? ActiveCrosshairSize : IdleCrosshairSize;
 	CrosshairSize->SetWidthOverride(Size);
 	CrosshairSize->SetHeightOverride(Size);
-	Crosshair->SetFill(bCanAct ? EStreamUIColor::Brand : EStreamUIColor::Text);
+	Crosshair->SetFill(!bCanAct ? EStreamUIColor::Text : bMission ? EStreamUIColor::Mission : EStreamUIColor::Brand);
 	Crosshair->SetOutline(bCanAct ? EStreamUIColor::Text : EStreamUIColor::Background, bCanAct ? 2.f : 1.f);
 }
 

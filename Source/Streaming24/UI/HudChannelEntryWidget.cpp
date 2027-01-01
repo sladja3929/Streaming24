@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "UI/HudChannelEntryWidget.h"
+#include "Progress/ChannelState.h"
 #include "UI/BroadcastBadgeWidget.h"
 #include "UI/Theme/ThemeWidgets.h"
 
@@ -22,8 +23,8 @@ void UHudChannelEntryWidget::SetChannel(FName InChannelId)
 	ChannelIcon->SetIcon(UStreamUITheme::Get()->FindIcon(IconName) ? IconName : FName(TEXT("Live")));
 }
 
-void UHudChannelEntryWidget::SetState(EBroadcastState InState)
+void UHudChannelEntryWidget::SetState(const FChannelState& InState)
 {
-	ChannelIcon->SetColorRole(InState == EBroadcastState::Offline ? EStreamUIColor::TextDisabled : EStreamUIColor::Text);
-	StateBadge->SetState(InState);
+	ChannelIcon->SetColorRole(InState.BroadcastState == EBroadcastState::Offline ? EStreamUIColor::TextDisabled : EStreamUIColor::Text);
+	StateBadge->SetState(InState.BroadcastState);
 }

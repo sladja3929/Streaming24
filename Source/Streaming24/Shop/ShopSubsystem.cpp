@@ -5,6 +5,7 @@
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamSettings.h"
 #include "Engine/World.h"
+#include "Mission/MissionCatalog.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/ShopCatalog.h"
 #include "Shop/ShopItemDefinition.h"
@@ -25,6 +26,7 @@ void UShopSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Progress = Collection.InitializeDependency<UStreamProgressSubsystem>();
 	const TSoftObjectPtr<UShopCatalog>& Asset = GetDefault<UStreamSettings>()->ShopCatalog;
 	Catalog = Asset.LoadSynchronous();
+	Missions = UMissionCatalog::Get();
 
 	if (!Catalog)
 	{
@@ -73,7 +75,13 @@ EPurchaseResult UShopSubsystem::CheckPurchase(const UShopItemDefinition& Item) c
 		return EPurchaseResult::NotUsable;
 	}
 
-	return ShopTransaction::Check(Item, *Progress);
+	const EPurchaseResult Result = ShopTransaction::Check(Item, *Progress);
+	return Missions && Progress->GetMissions().bTutorial ? ShopTransaction::ApplyTutorialLimit(Result, Item, Missions->TutorialItems, GetReservedItem(), *Progress) : Result;
+}
+
+const UShopItemDefinition* UShopSubsystem::GetReservedItem() const
+{
+	return Missions ? FindItem(Missions->ReservedItem) : nullptr;
 }
 
 EPurchaseResult UShopSubsystem::Purchase(const UShopItemDefinition& Item)

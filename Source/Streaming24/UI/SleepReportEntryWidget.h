@@ -19,7 +19,8 @@ class STREAMING24_API USleepReportEntryWidget : public UUserWidget
 
 public:
 #pragma region "Public Functions"
-	void SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
+	//bStale은 자는 동안의 정산에서 새로운 것이 없어 시청자가 줄고 있었는지 여부
+	void SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report, bool bStale);
 #pragma endregion
 
 protected:
@@ -43,6 +44,10 @@ protected:
 	//방송 사고 시간 또는 방송을 끄고 잔 사실
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> BroadcastText;
+
+	//정산 때 알릴 말. 없으면 숨김
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> NoticeText;
 
 	//놓친 이벤트가 없으면 숨김
 	UPROPERTY(meta = (BindWidget))

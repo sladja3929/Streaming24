@@ -57,6 +57,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	FName GetInteractionSubject(const AStreamPlayerCharacter* Interactor) const;
 
+	//지금 할 행동의 이름 (StreamAction). 임무가 강조할 조작을 고를 때 사용. 임무에 쓰이지 않는 행동이면 비움
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	FName GetInteractionAction(const AStreamPlayerCharacter* Interactor) const;
+
 	//꾹 누름형을 시간을 채운 뒤 키를 떼는 순간에 실행할지 여부. 다 채우기 전에 떼면 취소
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	bool ExecutesOnRelease(const AStreamPlayerCharacter* Interactor) const;

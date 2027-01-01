@@ -120,7 +120,7 @@ void ClipEvents::AdvanceMinute(const FChannelContext& Context, const FClipTuning
 		State.ActiveClipEvent = FActiveClipEvent();
 	}
 
-	if (State.BroadcastState != EBroadcastState::Live || Context.TotalMinutes < State.NextClipEventMinutes)
+	if (Context.bScriptedEvents || State.BroadcastState != EBroadcastState::Live || Context.TotalMinutes < State.NextClipEventMinutes)
 	{
 		return;
 	}
@@ -157,7 +157,8 @@ EClipResult ClipEvents::Save(const FChannelContext& Context, const FClipTuning& 
 
 	State.ActiveClipEvent.bSaved = true;
 	++State.ClipCounts.FindOrAdd(Event->EventId);
-	//앞선 클립의 보너스를 기준에서 빼 보너스가 보너스를 키우지 않게 함
-	State.ClipInflow += BroadcastSimulation::CalculateChannelInflow(Context, State) * Tuning.GetInflowRatio(Event->Rarity);
+	BroadcastSimulation::RaiseFreshness(State, Tuning.FreshnessGain);
+	//앞선 클립의 보너스와 개설 직후의 배율을 기준에서 빼 보너스가 겹쳐 커지지 않게 함
+	State.ClipInflow += BroadcastSimulation::CalculateChannelInflow(Context, State, false) * Tuning.GetInflowRatio(Event->Rarity);
 	return EClipResult::Saved;
 }

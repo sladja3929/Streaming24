@@ -25,7 +25,7 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
-static TAutoConsoleVariable<bool> CVarStreamDebugOverlay(TEXT("Stream.DebugOverlay"), true, TEXT("시각·기후·돈·채널 상태 표시 (0/1)"));
+static TAutoConsoleVariable<bool> CVarStreamDebugOverlay(TEXT("Stream.DebugOverlay"), false, TEXT("시각·기후·돈·채널 상태 표시 (0/1)"));
 
 namespace
 {
@@ -95,8 +95,8 @@ namespace
 
 		const FString ClipEvent = Channel.ActiveClipEvent.IsActive() ? FString::Printf(TEXT("%s%s"), *Channel.ActiveClipEvent.EventId.ToString(), Channel.ActiveClipEvent.bSaved ? TEXT(" 저장됨") : TEXT("")) : FString(TEXT("없음"));
 
-		return FString::Printf(TEXT("%s [%s] 게이지%s | 재고%s | 시청자 %.1f%s | 구독자 %.1f | 시간당 %.1f | 누적 %.0f | 클립 이벤트 %s, 유입 보너스 %.1f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
-			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Stock.IsEmpty() ? TEXT(" 없음") : *Stock, Channel.Viewers, *Target, Channel.Subscribers, Channel.RevenuePerHour, Channel.TotalRevenue, *ClipEvent, Channel.ClipInflow);
+		return FString::Printf(TEXT("%s [%s] 게이지%s | 재고%s | 시청자 %.1f%s | 구독자 %.1f | 신선도 %.0f%% | 시간당 %.2f | 누적 %.2f | 클립 이벤트 %s, 유입 보너스 %.1f"), *Channel.ChannelId.ToString(), *EnumText(Channel.BroadcastState),
+			Gauges.IsEmpty() ? TEXT(" 없음") : *Gauges, Stock.IsEmpty() ? TEXT(" 없음") : *Stock, Channel.Viewers, *Target, Channel.Subscribers, Channel.Freshness * 100.0, Channel.RevenuePerHour, Channel.TotalRevenue, *ClipEvent, Channel.ClipInflow);
 	}
 }
 
@@ -113,15 +113,22 @@ void StreamDebugOverlay::Draw(UCanvas& Canvas, const UWorld& World)
 		return;
 	}
 
+	const FLoanPayment Payment = Progress->GetNextPayment();
+	const FString LoanText = Payment.IsValid() ? FString::Printf(TEXT("%d일차 %.0f (연체 %.0f, %d번 남음)"), Payment.TotalMinutes / GameTime::MinutesPerDay + 1, Payment.Amount, Payment.Overdue, Payment.RemainingCount) : FString(TEXT("없음"));
 	TArray<FString> Lines;
 	Lines.Add(FString::Printf(TEXT("%d일차 %02d:%02d %s | 배속 x%g%s | 깨어 있은 시간 %.1f / %.0f, 졸음 %.0f%%"), Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()), Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" (정지)") : TEXT(""),
 		Sleep->GetAwakeHours(), Clock->GetTuning().MaxAwakeHours, Sleep->GetDrowsiness() * 100.f));
-	Lines.Add(FString::Printf(TEXT("%s%s %s%s (젖음 %.0f%%, 눈 %.0f%%%s) | 돈 %.0f | 누적 수익 %.0f / %.0f%s"), *EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT(" (강제)") : TEXT(""), *EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT(" (강제)") : TEXT(""),
-		Weather->GetSurface().Wetness * 100.f, Weather->GetSurface().SnowCover * 100.f, AWeatherVisuals::IsSurfaceOverridden() ? TEXT(", 화면만 강제") : TEXT(""), Progress->GetMoney(), Progress->GetTotalRevenue(), Clock->GetTuning().TargetRevenue, Progress->IsGoalReached() ? TEXT(" (달성)") : TEXT("")));
+	Lines.Add(FString::Printf(TEXT("%s%s %s%s (젖음 %.0f%%, 눈 %.0f%%%s) | 돈 %.2f, 정산 예정 %.2f | 누적 수익 %.2f | 다음 상환 %s"), *EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT(" (강제)") : TEXT(""), *EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT(" (강제)") : TEXT(""),
+		Weather->GetSurface().Wetness * 100.f, Weather->GetSurface().SnowCover * 100.f, AWeatherVisuals::IsSurfaceOverridden() ? TEXT(", 화면만 강제") : TEXT(""), Progress->GetMoney(), Progress->GetPendingRevenue(), Progress->GetTotalRevenue(), *LoanText));
 
 	for (const FChannelState& Channel : Progress->GetChannels())
 	{
 		Lines.Add(DescribeChannel(Channel, *Simulation));
+	}
+
+	for (const FChannelState& Channel : Progress->GetClosedChannels())
+	{
+		Lines.Add(FString::Printf(TEXT("%s [폐쇄됨]"), *Channel.ChannelId.ToString()));
 	}
 
 	if (Progress->GetChannels().IsEmpty())

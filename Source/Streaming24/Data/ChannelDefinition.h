@@ -110,6 +110,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Viewers", meta = (ClampMin = "0"))
 	float SubscribersPerViewerHour = 0.05f;
 
+	//처음 개설한 직후 새 채널에 관심이 몰리는 기간. 0이면 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0", Units = "Days"))
+	int32 LaunchDays = 3;
+
+	//그 기간 동안 기본 유입에 곱하는 배율. 업그레이드와 구독자 시청에는 곱하지 않음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "1"))
+	float LaunchInflowMultiplier = 4.f;
+
+	//그 기간 동안 시청자가 구독자로 바뀌는 속도에 곱하는 배율
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "1"))
+	float LaunchSubscriberMultiplier = 2.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Viewers")
 	FDayPhaseMultipliers PhaseMultipliers;
 

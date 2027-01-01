@@ -3,6 +3,7 @@
 #include "Interaction/StreamBed.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
+#include "Interaction/StreamAction.h"
 #include "Player/StreamPlayerCharacter.h"
 #include "Sleep/SleepSubsystem.h"
 #include "UI/GameTimeText.h"
@@ -50,6 +51,11 @@ float AStreamBed::GetInteractionHoldTime_Implementation(const AStreamPlayerChara
 {
 	//잠들면 되돌릴 수 없으므로 잘못 누르지 않게 함
 	return StreamInteraction::Confirm;
+}
+
+FName AStreamBed::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	return StreamAction::Sleep;
 }
 
 void AStreamBed::Interact_Implementation(AStreamPlayerCharacter* Interactor)

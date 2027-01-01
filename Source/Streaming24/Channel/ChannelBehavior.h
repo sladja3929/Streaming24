@@ -37,6 +37,12 @@ struct FChannelContext
 	//지금 내리는 비의 세기 (0~1). 비가 시작하고 그칠 때는 서서히 바뀜
 	float RainStrength = 0.f;
 
+	//튜토리얼처럼 사건이 정해진 대로만 일어나는 동안. 무작위로 새 사건을 일으키지 않음
+	bool bScriptedEvents = false;
+
+	//신선도가 0일 때 남는 기본 유입의 비율
+	float StaleInflowRatio = 0.2f;
+
 	bool IsAsleep() const { return SleepStartMinutes != INDEX_NONE; }
 };
 
@@ -70,5 +76,8 @@ public:
 
 	//클립 이벤트 조건에 적힌 선택지(튼 장르, 진열한 장식 등)가 지금 적용 중인지 여부. 기본은 항상 false
 	virtual bool HasChoice(const FChannelContext& Context, const FChannelState& State, FName Choice) const;
+
+	//임무 조건에 쓰는 채널 고유 상태의 값. 모르는 이름이면 0
+	virtual int32 GetStatusCount(const FChannelContext& Context, const FChannelState& State, FName Status) const;
 #pragma endregion
 };

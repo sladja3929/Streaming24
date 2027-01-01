@@ -183,6 +183,18 @@ struct FChannelState
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double Subscribers = 0.0;
 
+	//채널의 신선도(0~1). 클립·업그레이드로 오르고 시간이 지나며 내려감. 플레이어에게는 숫자로 보이지 않는 값
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	double Freshness = 1.0;
+
+	//개설 직후 유입이 몰리는 기간이 끝나는 시각 (1일차 0시부터 누적한 게임 분). 0이면 그런 기간이 없음
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	int32 LaunchEndMinutes = 0;
+
+	//그 기간의 세기. 처음 열면 1이고 다시 열면 더 약함
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	double LaunchScale = 1.0;
+
 	//게임 1시간당 수익
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double RevenuePerHour = 0.0;

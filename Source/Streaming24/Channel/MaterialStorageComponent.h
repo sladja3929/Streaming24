@@ -26,6 +26,7 @@ public:
 	virtual FText GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FName GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 
 	//스테이션이 재료 목록으로 보관함을 직접 만들 때 사용

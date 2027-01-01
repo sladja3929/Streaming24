@@ -5,6 +5,7 @@
 #include "Channel/ChannelStation.h"
 #include "Data/ChannelMaterialDefinition.h"
 #include "Engine/CollisionProfile.h"
+#include "Interaction/StreamAction.h"
 #include "Player/CarryComponent.h"
 #include "Player/StreamPlayerCharacter.h"
 
@@ -56,6 +57,16 @@ float UMaterialRefillComponent::GetInteractionHoldTime_Implementation(const AStr
 FName UMaterialRefillComponent::GetInteractionSubject_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandSubject() : FName();
+}
+
+FName UMaterialRefillComponent::GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	if (GetUsableItem(Interactor))
+	{
+		return StreamAction::UseMaterial;
+	}
+
+	return CanUseBareHand(Interactor) ? GetStation()->GetBareHandAction() : FName();
 }
 
 void UMaterialRefillComponent::Interact_Implementation(AStreamPlayerCharacter* Interactor)

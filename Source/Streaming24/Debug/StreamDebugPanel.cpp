@@ -22,6 +22,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Mission/MissionSubsystem.h"
 #include "Player/StreamPlayerController.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
@@ -30,7 +31,9 @@
 #include "Shop/ShopSubsystem.h"
 #include "Sleep/SleepSubsystem.h"
 #include "Styling/CoreStyle.h"
+#include "UI/MissionKey.h"
 #include "UI/MissionListWidget.h"
+#include "UI/MoneyFormat.h"
 #include "UI/StreamInteractionHUD.h"
 #include "Weather/WeatherSubsystem.h"
 #include "Widgets/Input/SButton.h"
@@ -168,6 +171,9 @@ namespace
 		bool IsChannelOpened(FName ChannelId) const;
 
 		//돈을 쓰거나 구매 기록을 남기지 않고 개설
+		bool IsChannelClosed(FName ChannelId) const;
+
+		//폐쇄된 채널이면 다시 엶
 		void OpenChannel(FName ChannelId) const;
 		void AddStock(FName ChannelId) const;
 		int32 GetChopCount(FName ChannelId) const;
@@ -182,6 +188,12 @@ namespace
 		ACampfireStation* FindCampfireStation(FName ChannelId) const;
 		FText GetDecorText(TWeakObjectPtr<const UDecorShopItem> Decor) const;
 		void ToggleDecor(const UDecorShopItem* Decor) const;
+		void StartNewGame(bool bTutorial) const;
+		void ExecuteCommand(const TCHAR* Command) const;
+
+		//개설 전이면 nullptr
+		FChannelState* FindChannelState(FName ChannelId) const;
+
 		//임무 목록의 모습만 확인. 실제 임무는 가려질 뿐 바뀌지 않고, 지우면 다시 보임
 		void ShowMissionSample(int32 LineCount) const;
 		void AdvanceMissionSample() const;
@@ -407,13 +419,42 @@ namespace
 
 		const TSharedRef<SWrapBox> MoneyButtons = MakeButtonBox();
 
-		for (const int32 Amount : { 1000, 10000, 100000, 1000000 })
+		for (const int32 Amount : { 10, 100, 1000, -100, -1000 })
 		{
-			AddButton(MoneyButtons, FText::Format(INVTEXT("+{0}원"), FText::AsNumber(Amount)), [this, Amount]() { AddMoney(Amount); });
+			AddButton(MoneyButtons, MoneyFormat::Text(Amount, true), [this, Amount]() { AddMoney(Amount); });
 		}
 
 		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		AddButton(MoneyButtons, INVTEXT("지금 정산"), [this]()
+		{
+			const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>();
+			UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+
+			if (Clock && Progress)
+			{
+				Progress->Settle(Clock->GetTotalMinutes());
+			}
+		});
+
+		const TSharedRef<SWrapBox> MissionButtons = MakeButtonBox();
+		AddButton(MissionButtons, INVTEXT("튜토리얼부터 새로 시작"), [this]() { StartNewGame(true); });
+		AddButton(MissionButtons, INVTEXT("건너뛰고 새로 시작"), [this]() { StartNewGame(false); });
+		AddButton(MissionButtons, INVTEXT("지금 묶음 넘기기"), [this]()
+		{
+			if (UMissionSubsystem* Missions = FindSubsystem<UMissionSubsystem>())
+			{
+				Missions->CompleteActiveGroup();
+			}
+		});
+
+		const TSharedRef<SWrapBox> LoanButtons = MakeButtonBox();
+		AddButton(LoanButtons, INVTEXT("다음 0시에 상환"), [this]() { ExecuteCommand(TEXT("Stream.Loan Due")); });
+		AddButton(LoanButtons, INVTEXT("연체한 채 다음 0시에 상환"), [this]() { ExecuteCommand(TEXT("Stream.Loan Overdue")); });
+		AddButton(LoanButtons, INVTEXT("다음 0시에 마지막 상환"), [this]() { ExecuteCommand(TEXT("Stream.Loan Last")); });
+
 		AddRow(Rows, INVTEXT("돈"), MoneyButtons);
+		AddRow(Rows, INVTEXT("대출"), LoanButtons);
+		AddRow(Rows, INVTEXT("임무"), MissionButtons);
 		AddRow(Rows, INVTEXT("시각"), TimeButtons);
 		AddRow(Rows, INVTEXT("배속"), ScaleButtons);
 		AddRow(Rows, INVTEXT("수면"), SleepButtons);
@@ -427,6 +468,22 @@ namespace
 		AddRow(Rows, INVTEXT("휴대 화면"), HandheldButtons);
 		AddRow(Rows, INVTEXT("임무 예시"), MakeMissionButtons());
 		return Rows;
+	}
+
+	void SStreamDebugPanel::StartNewGame(bool bTutorial) const
+	{
+		if (UMissionSubsystem* Missions = FindSubsystem<UMissionSubsystem>())
+		{
+			Missions->StartNewGame(bTutorial);
+		}
+	}
+
+	void SStreamDebugPanel::ExecuteCommand(const TCHAR* Command) const
+	{
+		if (Owner.IsValid())
+		{
+			GEngine->Exec(Owner->GetWorld(), Command);
+		}
 	}
 
 	TSharedRef<SWidget> SStreamDebugPanel::MakeMissionButtons() const
@@ -495,7 +552,7 @@ namespace
 	{
 		if (AStreamInteractionHUD* HUD = FindHUD())
 		{
-			HUD->SetMissionKeysOverride(HUD->HasMissionKeysOverride() ? TOptional<TArray<FName>>() : TArray<FName>{ FName(TEXT("LMB")) });
+			HUD->SetMissionKeysOverride(HUD->HasMissionKeysOverride() ? TOptional<TArray<FName>>() : TArray<FName>{ MissionKey::Interact, MissionKey::Clip, MissionKey::Handheld });
 		}
 	}
 
@@ -510,12 +567,65 @@ namespace
 		const TSharedRef<SWrapBox> OpenButtons = MakeButtonBox();
 		AddButton(OpenButtons, TAttribute<FText>::CreateLambda([this, ChannelId]()
 		{
-			return IsChannelOpened(ChannelId) ? INVTEXT("개설됨") : INVTEXT("무료로 개설 (지금은 숨겨져 있음)");
+			if (IsChannelOpened(ChannelId))
+			{
+				return INVTEXT("개설됨");
+			}
+
+			return IsChannelClosed(ChannelId) ? INVTEXT("다시 열기 (폐쇄됨)") : INVTEXT("무료로 개설 (지금은 숨겨져 있음)");
 		}), [this, ChannelId]() { OpenChannel(ChannelId); });
 
 		const TSharedRef<SWrapBox> BroadcastButtons = MakeButtonBox();
 		AddButton(BroadcastButtons, TAttribute<FText>::CreateLambda([this, ChannelId]() { return GetBroadcastText(ChannelId); }), [this, ChannelId]() { ToggleBroadcasting(ChannelId); });
 		AddRow(Rows, INVTEXT("방송"), BroadcastButtons);
+
+		const TSharedRef<SWrapBox> GrowthButtons = MakeButtonBox();
+
+		for (const int32 Amount : { 100, 500 })
+		{
+			AddButton(GrowthButtons, FText::Format(INVTEXT("구독자 +{0}"), Amount), [this, ChannelId, Amount]()
+			{
+				if (FChannelState* State = FindChannelState(ChannelId))
+				{
+					State->Subscribers += Amount;
+				}
+			});
+		}
+
+		AddButton(GrowthButtons, INVTEXT("초반 유입 끝내기"), [this, ChannelId]()
+		{
+			if (FChannelState* State = FindChannelState(ChannelId))
+			{
+				State->LaunchEndMinutes = 0;
+			}
+		});
+
+		AddRow(Rows, INVTEXT("성장"), GrowthButtons);
+
+		const TSharedRef<SWrapBox> FreshnessButtons = MakeButtonBox();
+
+		for (const int32 Percent : { 0, 50, 100 })
+		{
+			AddButton(FreshnessButtons, FText::Format(INVTEXT("{0}%"), Percent), [this, ChannelId, Percent]()
+			{
+				if (FChannelState* State = FindChannelState(ChannelId))
+				{
+					State->Freshness = Percent / 100.0;
+				}
+			});
+		}
+
+		AddRow(Rows, INVTEXT("신선도"), FreshnessButtons);
+
+		const TSharedRef<SWrapBox> ClosureButtons = MakeButtonBox();
+		AddButton(ClosureButtons, INVTEXT("지금 폐쇄"), [this, ChannelId]()
+		{
+			if (UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>())
+			{
+				Progress->CloseChannel(ChannelId);
+			}
+		});
+		AddRow(Rows, INVTEXT("폐쇄"), ClosureButtons);
 
 		if (!Definition.Materials.IsEmpty())
 		{
@@ -916,11 +1026,11 @@ namespace
 			return INVTEXT("플레이 중에만 사용할 수 있음");
 		}
 
-		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | %s원 | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s%s"),
+		return FText::FromString(FString::Printf(TEXT("%d일차 %02d:%02d %s | %s | 배속 x%g%s | 계절 %s (%s) | 기후 %s (%s) | 그래픽 %s | FPS 제한 %s%s"),
 			Clock->GetDay(), Clock->GetHour(), Clock->GetMinute(), *EnumText(Clock->GetPhase()),
 
 			//패널이 HUD의 소유금액을 가림
-			*FText::AsNumber(FMath::FloorToInt64(Progress->GetMoney())).ToString(),
+			*MoneyFormat::Text(Progress->GetMoney()).ToString(),
 			Clock->GetTimeScale(), Clock->IsClockPaused() ? TEXT(" 정지") : TEXT(""),
 			*EnumText(Weather->GetSeason()), Weather->IsSeasonForced() ? TEXT("강제") : TEXT("자동"),
 			*EnumText(Weather->GetWeather()), Weather->IsWeatherForced() ? TEXT("강제") : TEXT("자동"),
@@ -1063,10 +1173,22 @@ namespace
 		}
 	}
 
+	bool SStreamDebugPanel::IsChannelClosed(FName ChannelId) const
+	{
+		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		return Progress && Progress->IsChannelClosed(ChannelId);
+	}
+
 	bool SStreamDebugPanel::IsChannelOpened(FName ChannelId) const
 	{
 		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
 		return Progress && Progress->FindChannel(ChannelId);
+	}
+
+	FChannelState* SStreamDebugPanel::FindChannelState(FName ChannelId) const
+	{
+		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
+		return Progress ? Progress->FindChannel(ChannelId) : nullptr;
 	}
 
 	void SStreamDebugPanel::OpenChannel(FName ChannelId) const
@@ -1076,7 +1198,10 @@ namespace
 
 		if (const AChannelStation* Station = Simulation && Progress ? Simulation->FindStation(ChannelId) : nullptr)
 		{
-			Progress->OpenChannel(*Station->GetDefinition());
+			if (!Progress->ReopenChannel(*Station->GetDefinition()))
+			{
+				Progress->OpenChannel(*Station->GetDefinition());
+			}
 
 			//상점 화면은 돈 알림을 받을 때 항목을 갱신
 			Progress->AddMoney(0.0);

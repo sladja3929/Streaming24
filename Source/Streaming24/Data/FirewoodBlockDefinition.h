@@ -53,6 +53,8 @@ public:
 #pragma region "Public Functions"
 	UFirewoodBlockDefinition();
 
+	virtual FName GetTakeOutAction() const override;
+
 	//나올 쪼갬목을 모두 보관할 자리가 있는지 여부
 	bool HasRoomForPieces(const FChannelState& State) const;
 

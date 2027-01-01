@@ -26,6 +26,7 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FName GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 
 	//선택 화면에서 고를 수 있는지 여부. 밖에 나온 판이 기계의 자리 수만큼 있으면 모두 불가

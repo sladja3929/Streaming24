@@ -112,7 +112,13 @@ public:
 	//그 일이 다루는 물건의 이름. 누르는 동안 바뀌면 취소됨
 	virtual FName GetBareHandSubject() const { return FName(); }
 
+	//그 일의 이름 (StreamAction). 임무가 강조할 조작을 고를 때 사용
+	virtual FName GetBareHandAction() const { return FName(); }
+
 	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) {}
+
+	//이 채널에서 한 행동을 셈 (StreamAction의 이름). 개설되지 않았으면 무시
+	void RecordAction(FName Action);
 #pragma endregion
 
 protected:

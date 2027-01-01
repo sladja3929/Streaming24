@@ -4,6 +4,7 @@
 #include "Channel/ChannelBehavior.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/ChannelMaterialDefinition.h"
+#include "Data/StreamTuningData.h"
 #include "Misc/AutomationTest.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/DecorShopItem.h"
@@ -135,19 +136,23 @@ bool FShopModifierTest::RunTest(const FString& Parameters)
 	const TArray<TObjectPtr<UShopItemDefinition>> Items = { Upgrade, nullptr };
 
 	TestEqual(TEXT("사기 전에는 효과 없음"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test")).DrainTimeMultiplier, 1.f);
+	Progress.FindChannel(TEXT("Test"))->Freshness = 0.2;
 	ShopTransaction::Purchase(*Upgrade, Progress);
+	TestEqual(TEXT("업그레이드하면 신선도가 오름"), Progress.FindChannel(TEXT("Test"))->Freshness, 0.2 + UStreamTuningData::Get()->UpgradeFreshnessGain, 0.0001);
 	ShopTransaction::Purchase(*Upgrade, Progress);
 	TestTrue(TEXT("최대 횟수"), ShopTransaction::Purchase(*Upgrade, Progress) == EPurchaseResult::SoldOut);
 
 	const FChannelModifiers Modifiers = ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test"));
 	TestEqual(TEXT("감소 시간 중첩"), Modifiers.DrainTimeMultiplier, 4.f);
 	TestEqual(TEXT("유입 중첩"), Modifiers.BaseInflowBonus, 10.f);
+	TestEqual(TEXT("업그레이드 수"), Modifiers.UpgradeCount, 2);
 	TestEqual(TEXT("다른 채널에는 효과 없음"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Other")).BaseInflowBonus, 0.f);
 
 	Upgrade->MaxPurchases = 1;
 	TestEqual(TEXT("한도를 줄이면 한도까지만 적용"), ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test")).DrainTimeMultiplier, 2.f);
 
 	Fixture.Channel->BaseInflow = 20.f;
+	Fixture.Channel->LaunchInflowMultiplier = 1.f;
 	FDayPhaseWeights Weights;
 	Weights[EDayPhase::Day] = 1.f;
 	const FChannelContext Context{ *Fixture.Channel, Weights, EStreamWeather::Clear, Modifiers };
@@ -218,6 +223,37 @@ bool FShopRequiredActionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopTutorialTest, "Streaming24.Shop.TutorialLimit", ShopTestFlags)
+
+bool FShopTutorialTest::RunTest(const FString& Parameters)
+{
+	const FShopFixture Fixture;
+	UStreamProgressSubsystem& Progress = *Fixture.Progress;
+	Progress.OpenChannel(*Fixture.Channel);
+	const UModifierShopItem* Set = Fixture.MakeItem<UModifierShopItem>(TEXT("Set"), 120.0);
+	const UModifierShopItem* Other = Fixture.MakeItem<UModifierShopItem>(TEXT("Other"), 10.0);
+	UMaterialShopItem* Wood = Fixture.MakeItem<UMaterialShopItem>(TEXT("WoodPack"), 8.0);
+	Wood->Material = Fixture.Material;
+	const TArray<FName> Allowed = { TEXT("Set"), TEXT("WoodPack") };
+	const auto Check = [&](const UShopItemDefinition& Item) { return ShopTransaction::ApplyTutorialLimit(ShopTransaction::Check(Item, Progress), Item, Allowed, Set, Progress); };
+
+	Progress.AddMoney(128.0);
+	TestTrue(TEXT("목록에 없으면 잠김"), Check(*Other) == EPurchaseResult::TutorialLocked);
+	TestTrue(TEXT("값이 남으면 구매"), Check(*Wood) == EPurchaseResult::Available);
+	Progress.AddMoney(-1.0);
+	TestTrue(TEXT("값이 모자라게 되면 막음"), Check(*Wood) == EPurchaseResult::MoneyReserved);
+	TestTrue(TEXT("남겨 둔 항목은 구매 가능"), Check(*Set) == EPurchaseResult::Available);
+	Progress.AddMoney(-8.0);
+	TestTrue(TEXT("이미 모자라면 막지 않음"), Check(*Wood) == EPurchaseResult::Available);
+	Progress.AddMoney(8.0);
+
+	ShopTransaction::Purchase(*Set, Progress);
+	Progress.AddMoney(1.0);
+	TestTrue(TEXT("산 뒤에는 값을 남기지 않음"), Check(*Wood) == EPurchaseResult::Available);
+	TestTrue(TEXT("산 항목은 구매 완료로 표시"), Check(*Set) == EPurchaseResult::SoldOut);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShopStorageRoomTest, "Streaming24.Shop.StorageRoom", ShopTestFlags)
 
 bool FShopStorageRoomTest::RunTest(const FString& Parameters)
@@ -282,6 +318,7 @@ bool FShopDecorTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("산 물건의 유입"), CandleModifiers.BaseInflowBonus, 5.f);
 
 	Fixture.Channel->BaseInflow = 20.f;
+	Fixture.Channel->LaunchInflowMultiplier = 1.f;
 	FDayPhaseWeights Weights;
 	Weights[EDayPhase::Night] = 1.f;
 	const FChannelContext Context{ *Fixture.Channel, Weights, EStreamWeather::Clear, CandleModifiers };
@@ -301,31 +338,6 @@ bool FShopDecorTest::RunTest(const FString& Parameters)
 
 	Candle->SetPlaced(Progress, true);
 	TestTrue(TEXT("다시 놓기"), Candle->IsPlaced(Progress));
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRevenueGoalTest, "Streaming24.Progress.RevenueGoal", ShopTestFlags)
-
-bool FRevenueGoalTest::RunTest(const FString& Parameters)
-{
-	const FShopFixture Fixture;
-	UStreamProgressSubsystem& Progress = *Fixture.Progress;
-	Progress.OpenChannel(*Fixture.Channel);
-	int32 Reached = 0;
-	Progress.OnGoalReached.AddLambda([&Reached] { ++Reached; });
-
-	//벌어들인 수익만 목표에 포함
-	Progress.AddMoney(1000.0);
-	Progress.UpdateGoal(100.0);
-	TestEqual(TEXT("도달 전"), Reached, 0);
-
-	Progress.FindChannel(TEXT("Test"))->TotalRevenue = 100.0;
-	Progress.UpdateGoal(0.0);
-	TestFalse(TEXT("목표 없음"), Progress.IsGoalReached());
-	Progress.UpdateGoal(100.0);
-	Progress.UpdateGoal(100.0);
-	TestTrue(TEXT("달성"), Progress.IsGoalReached());
-	TestEqual(TEXT("한 번만 알림"), Reached, 1);
 	return true;
 }
 

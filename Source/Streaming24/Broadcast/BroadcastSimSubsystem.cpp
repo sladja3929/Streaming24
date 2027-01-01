@@ -31,6 +31,7 @@ void UBroadcastSimSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Clock->OnMinuteStep.AddUObject(this, &UBroadcastSimSubsystem::HandleMinuteStep);
 	Progress->OnProgressLoaded.AddUObject(this, &UBroadcastSimSubsystem::HandleProgressLoaded);
 	Progress->OnChannelOpened.AddUObject(this, &UBroadcastSimSubsystem::HandleChannelOpened);
+	Progress->OnChannelClosed.AddUObject(this, &UBroadcastSimSubsystem::HandleChannelClosed);
 }
 
 bool UBroadcastSimSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -78,7 +79,8 @@ AChannelStation* UBroadcastSimSubsystem::FindStation(FName ChannelId) const
 FChannelContext UBroadcastSimSubsystem::MakeContext(const UChannelDefinition& Definition) const
 {
 	return FChannelContext{ Definition, Clock->GetPhaseWeights(), Weather->GetWeather(), Shop->GetModifiers(Definition.ChannelId), Weather->GetSeason(), Clock->GetPhase(), Clock->GetTotalMinutes(),
-		Progress->GetWeatherSeed(), SleepStartMinutes, Clock->GetTuning().RealSecondsPerGameHour, Weather->GetRainStrength() };
+		Progress->GetWeatherSeed(), SleepStartMinutes, Clock->GetTuning().RealSecondsPerGameHour, Weather->GetRainStrength(), Progress->GetMissions().bTutorial,
+		Clock->GetTuning().StaleInflowRatio };
 }
 
 TOptional<FViewerTarget> UBroadcastSimSubsystem::GetViewerTarget(FName ChannelId) const
@@ -165,11 +167,12 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 		}
 	}
 
-	if (Revenue > 0.0)
+	Progress->AddPendingRevenue(Revenue);
+
+	//방금 계산한 1분은 끝난 날에 속하므로 더한 뒤 정산
+	if (TotalMinutes % GameTime::MinutesPerDay == 0)
 	{
-		//돈 변경 알림을 받는 화면이 달성 여부까지 읽도록 먼저 확인
-		Progress->UpdateGoal(Clock->GetTuning().TargetRevenue);
-		Progress->AddMoney(Revenue);
+		Progress->Settle(TotalMinutes);
 	}
 
 	RefreshClipEvents();
@@ -206,18 +209,32 @@ void UBroadcastSimSubsystem::HandleProgressLoaded()
 			Progress->OpenChannel(Definition);
 		}
 
-		Station->DiscardTakenMaterials();
-		Station->RefreshOpened();
-		Station->NotifyProgressLoaded();
+		ResetStation(*Station);
 	}
 
 	RefreshClipEvents();
+}
+
+void UBroadcastSimSubsystem::ResetStation(AChannelStation& Station)
+{
+	Station.DiscardTakenMaterials();
+	Station.RefreshOpened();
+	Station.NotifyProgressLoaded();
 }
 
 void UBroadcastSimSubsystem::HandleChannelOpened(FName ChannelId)
 {
 	if (AChannelStation* Station = FindStation(ChannelId))
 	{
-		Station->RefreshOpened();
+		ResetStation(*Station);
+	}
+}
+
+void UBroadcastSimSubsystem::HandleChannelClosed(FName ChannelId)
+{
+	if (AChannelStation* Station = FindStation(ChannelId))
+	{
+		ResetStation(*Station);
+		Station->RefreshClipEvent();
 	}
 }

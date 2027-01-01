@@ -85,5 +85,9 @@ struct STREAMING24_API FClipTuning
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip", meta = (ClampMin = "0.1", Units = "Hours"))
 	float InflowHalfLifeHours = 2.f;
 
+	//클립을 저장할 때 오르는 신선도
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip", meta = (ClampMin = "0", ClampMax = "1"))
+	float FreshnessGain = 0.25f;
+
 	float GetInflowRatio(EClipRarity Rarity) const { return Rarity == EClipRarity::Rare ? RareInflowRatio : CommonInflowRatio; }
 };

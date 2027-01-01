@@ -6,6 +6,8 @@
 #include "Data/ChannelDefinition.h"
 #include "Sleep/SleepReport.h"
 #include "UI/GameTimeText.h"
+#include "UI/MoneyFormat.h"
+#include "UI/SettlementText.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -32,10 +34,10 @@ namespace
 	}
 }
 
-void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report)
+void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report, bool bStale)
 {
 	NameText->SetText(Definition.DisplayName);
-	RevenueText->SetText(FText::Format(LOCTEXT("Revenue", "수익 {0}"), CountText(Report.Revenue)));
+	RevenueText->SetText(FText::Format(LOCTEXT("Revenue", "수익 {0}"), MoneyFormat::Text(Report.Revenue)));
 	ViewersText->SetText(FText::Format(LOCTEXT("Viewers", "시청자 {0} → {1} (평균 {2})"), CountText(Report.StartViewers), CountText(Report.EndViewers), CountText(Report.AverageViewers)));
 
 	//표시한 두 수의 차이와 어긋나지 않도록 반올림한 값끼리 뺌
@@ -43,6 +45,7 @@ void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, co
 	const FText Change = FText::AsNumber(SubscriberChange, &FNumberFormattingOptions().SetAlwaysSign(SubscriberChange != 0));
 	SubscribersText->SetText(FText::Format(LOCTEXT("Subscribers", "구독자 {0} → {1} ({2})"), CountText(Report.StartSubscribers), CountText(Report.EndSubscribers), Change));
 
+	SetTextOrHide(*NoticeText, bStale ? SettlementText::Stale() : FText::GetEmpty());
 	SetTextOrHide(*GaugeText, DescribeGauges(Definition, Report));
 	BroadcastText->SetText(DescribeBroadcast(Report));
 	BroadcastText->SetColorAndOpacity(UStreamUITheme::Get()->GetColor(Report.AccidentMinutes > 0 ? AccidentColor : NormalColor));

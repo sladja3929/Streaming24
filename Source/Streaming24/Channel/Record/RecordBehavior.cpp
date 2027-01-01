@@ -26,6 +26,24 @@ namespace
 void URecordBehavior::PrepareState(const UChannelDefinition& Definition, FChannelState& State) const
 {
 	FRecordDeckState& Deck = State.Record;
+
+	//첫 판을 직접 올리게 하고, 그전에 방송을 켜면 바로 방송 사고
+	if (Deck.Slots.IsEmpty() && State.LoadedMaterialId.IsNone() && !Deck.bEmpty)
+	{
+		Deck.bEmpty = true;
+		Deck.EmptyMinutes = EmptyGraceMinutes;
+
+		const auto IsRecord = [](const UChannelMaterialDefinition* Material) { return Material && Material->IsA<URecordDefinition>(); };
+		const bool bHasRecord = Definition.Materials.ContainsByPredicate([&State, IsRecord](const UChannelMaterialDefinition* Material) { return IsRecord(Material) && State.MaterialStock.FindRef(Material->MaterialId) > 0; });
+		const TObjectPtr<UChannelMaterialDefinition>* First = Definition.Materials.FindByPredicate(IsRecord);
+
+		//처음부터 가진 판이 없는 데이터에서도 틀 것이 있게 함
+		if (!bHasRecord && First)
+		{
+			State.MaterialStock.Add((*First)->MaterialId, 1);
+		}
+	}
+
 	const URecordDefinition* Record = FindLoadedRecord(Definition, State);
 
 	if (Record)
@@ -204,7 +222,7 @@ void URecordBehavior::AdvanceSkip(const FChannelContext& Context, FChannelState&
 
 	const float Dust = Deck.Dust.FindRef(Record.MaterialId).Get(Deck.bBackSide);
 
-	if (Context.TotalMinutes < Deck.NextSkipMinutes || IsSafeWhileAsleep(Context, Dust))
+	if (Context.bScriptedEvents || Context.TotalMinutes < Deck.NextSkipMinutes || IsSafeWhileAsleep(Context, Dust))
 	{
 		return;
 	}
@@ -439,6 +457,33 @@ bool URecordBehavior::HasChoice(const FChannelContext& Context, const FChannelSt
 	//멈춘 판은 트는 중이 아님
 	const URecordDefinition* Record = IsMainOff(Context, State) ? nullptr : FindLoadedRecord(Context.Definition, State);
 	return Record && Record->MaterialId == Choice;
+}
+
+int32 URecordBehavior::GetStatusCount(const FChannelContext& Context, const FChannelState& State, FName Status) const
+{
+	const FRecordDeckState& Deck = State.Record;
+
+	if (Status == RecordStatus::Finished)
+	{
+		return !Deck.bEmpty && IsMainOff(Context, State) ? 1 : 0;
+	}
+
+	if (Status == RecordStatus::Skipping)
+	{
+		return Deck.bSkipping ? 1 : 0;
+	}
+
+	if (Status == RecordStatus::LoadedRecords)
+	{
+		return Algo::CountIf(Deck.Slots, [](const FRecordSlot& Slot) { return !Slot.DiscId.IsNone(); });
+	}
+
+	if (Status == RecordStatus::OwnedRecords)
+	{
+		return Algo::CountIf(Context.Definition.Materials, [&State](const UChannelMaterialDefinition* Material) { return Cast<URecordDefinition>(Material) && State.MaterialStock.FindRef(Material->MaterialId) > 0; });
+	}
+
+	return 0;
 }
 
 float URecordBehavior::GetLeadInSeconds(const FRecordDeckState& Deck) const

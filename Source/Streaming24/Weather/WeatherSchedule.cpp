@@ -55,47 +55,78 @@ EStreamWeather FWeatherSchedule::GetBlockWeather(int32 Block) const
 	return Tuning.GetChances(GetSeason(StartMinutes)).Pick(Roll, FogMultiplier);
 }
 
+FWeatherPeriod FWeatherSchedule::GetSpan(int32 TotalMinutes) const
+{
+	const int32 BlockMinutes = GetBlockMinutes();
+	const int32 Block = TotalMinutes / BlockMinutes;
+	FWeatherPeriod Span{ GetBlockWeather(Block), Block * BlockMinutes, (Block + 1) * BlockMinutes };
+
+	for (const FWeatherPeriod& Override : Overrides)
+	{
+		if (Override.Contains(TotalMinutes))
+		{
+			Span.Weather = Override.Weather;
+			Span.StartMinutes = FMath::Max(Span.StartMinutes, Override.StartMinutes);
+			Span.EndMinutes = FMath::Min(Span.EndMinutes, Override.EndMinutes);
+		}
+		else if (Override.StartMinutes < Override.EndMinutes && TotalMinutes < Override.StartMinutes)
+		{
+			Span.EndMinutes = FMath::Min(Span.EndMinutes, Override.StartMinutes);
+		}
+		else if (Override.StartMinutes < Override.EndMinutes)
+		{
+			Span.StartMinutes = FMath::Max(Span.StartMinutes, Override.EndMinutes);
+		}
+	}
+
+	return Span;
+}
+
 EStreamWeather FWeatherSchedule::GetWeather(int32 TotalMinutes) const
 {
-	return GetBlockWeather(TotalMinutes / GetBlockMinutes());
+	return GetSpan(TotalMinutes).Weather;
 }
 
 FWeatherWeights FWeatherSchedule::GetWeights(double TotalMinutes) const
 {
-	const int32 BlockMinutes = GetBlockMinutes();
-	const int32 Block = FMath::FloorToInt32(TotalMinutes / BlockMinutes);
-	const float Elapsed = static_cast<float>(TotalMinutes - static_cast<double>(Block) * BlockMinutes);
-	const float Blend = FMath::Clamp(Tuning.BlendMinutes, 0.f, static_cast<float>(BlockMinutes));
-	const float Alpha = Block > 0 && Blend > 0.f ? FMath::SmoothStep(0.f, Blend, Elapsed) : 1.f;
+	const float Blend = FMath::Clamp(Tuning.BlendMinutes, 0.f, static_cast<float>(GetBlockMinutes()));
+	const FWeatherPeriod Current = GetSpan(FMath::FloorToInt32(TotalMinutes));
+	int32 StartMinutes = Current.StartMinutes;
 	FWeatherWeights Weights;
-	Weights[GetBlockWeather(Block)] = Alpha;
 
-	if (Alpha < 1.f)
+	//기후가 같은 채로 나뉜 구간은 이어진 것으로 보고 실제로 바뀐 시각까지 거슬러 올라감
+	while (StartMinutes > 0 && TotalMinutes - StartMinutes < Blend)
 	{
-		//앞뒤 기후가 같으면 합이 1
-		Weights[GetBlockWeather(Block - 1)] += 1.f - Alpha;
+		const FWeatherPeriod Previous = GetSpan(StartMinutes - 1);
+
+		if (Previous.Weather != Current.Weather)
+		{
+			const float Alpha = FMath::SmoothStep(0.f, Blend, static_cast<float>(TotalMinutes - StartMinutes));
+			Weights[Current.Weather] = Alpha;
+			Weights[Previous.Weather] = 1.f - Alpha;
+			return Weights;
+		}
+
+		StartMinutes = Previous.StartMinutes;
 	}
 
+	Weights[Current.Weather] = 1.f;
 	return Weights;
 }
 
 TArray<FWeatherPeriod> FWeatherSchedule::GetPeriods(int32 FromMinutes, int32 UntilMinutes) const
 {
-	const int32 BlockMinutes = GetBlockMinutes();
 	TArray<FWeatherPeriod> Periods;
 
-	for (int32 Block = FromMinutes / BlockMinutes; Block * BlockMinutes < UntilMinutes; ++Block)
+	for (FWeatherPeriod Span = GetSpan(FromMinutes); Span.StartMinutes < UntilMinutes; Span = GetSpan(Span.EndMinutes))
 	{
-		const EStreamWeather Weather = GetBlockWeather(Block);
-		const int32 EndMinutes = (Block + 1) * BlockMinutes;
-
-		if (!Periods.IsEmpty() && Periods.Last().Weather == Weather)
+		if (!Periods.IsEmpty() && Periods.Last().Weather == Span.Weather)
 		{
-			Periods.Last().EndMinutes = EndMinutes;
+			Periods.Last().EndMinutes = Span.EndMinutes;
 			continue;
 		}
 
-		Periods.Add({ Weather, Block * BlockMinutes, EndMinutes });
+		Periods.Add(Span);
 	}
 
 	return Periods;

@@ -23,6 +23,7 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionStatus_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FName GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 #pragma endregion
 

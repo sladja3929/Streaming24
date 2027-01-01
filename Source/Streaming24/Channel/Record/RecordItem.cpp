@@ -7,6 +7,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Interaction/StreamAction.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -116,6 +117,13 @@ void ARecordItem::OnPickedUp()
 	Super::OnPickedUp();
 	PlaceDisc();
 	RefreshDust();
+
+	ARecordStation* RecordStation = GetRecordStation();
+
+	if (FMath::Max(RecordStation->GetDust(*GetMaterial(), false), RecordStation->GetDust(*GetMaterial(), true)) >= DustyLevel)
+	{
+		RecordStation->RecordAction(StreamAction::TakeDustyRecord);
+	}
 }
 
 void ARecordItem::OnLeavingHand()
@@ -267,6 +275,7 @@ void ARecordItem::MoveBrush(const FVector2D& Delta)
 	{
 		bFinished = true;
 		StartShine();
+		RecordStation->RecordAction(StreamAction::CleanRecord);
 	}
 }
 

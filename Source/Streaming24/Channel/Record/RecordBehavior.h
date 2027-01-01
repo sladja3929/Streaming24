@@ -9,6 +9,21 @@
 class URecordDefinition;
 struct FRecordDeckState;
 
+//GetStatusCount로 읽는 레코드판 상태의 이름
+namespace RecordStatus
+{
+	//플래터의 면이 다 끝나 멈췄으면 1
+	inline const FName Finished(TEXT("Finished"));
+
+	//튀고 있으면 1
+	inline const FName Skipping(TEXT("Skipping"));
+
+	//기계에 넣은 판의 수
+	inline const FName LoadedRecords(TEXT("LoadedRecords"));
+
+	inline const FName OwnedRecords(TEXT("OwnedRecords"));
+}
+
 //레코드판 채널 규칙. 게이지는 지금 면의 남은 재생 시간이고, 판을 올리면 보이는 면을 처음부터 재생
 //면이 끝나면 기계가 뒤집거나 멈추고, 먼지가 쌓인 면일수록 자주 튐
 UCLASS()
@@ -60,7 +75,7 @@ public:
 #pragma endregion
 
 #pragma region "Public Functions"
-	//장르 목록의 순서가 바뀌어도 이미 튼 판이 달라지지 않도록 처음 올려 둔 장르도 기록
+	//처음 연 채널은 첫 장르를 가진 채 빈 플래터로 시작. 장르 목록의 순서가 바뀌어도 이미 튼 판이 달라지지 않도록 올려 둔 장르도 기록
 	virtual void PrepareState(const UChannelDefinition& Definition, FChannelState& State) const override;
 
 	virtual void AdvanceMinute(const FChannelContext& Context, FChannelState& State) const override;
@@ -75,6 +90,9 @@ public:
 
 	//클립 이벤트 조건의 선택지는 장르의 MaterialId
 	virtual bool HasChoice(const FChannelContext& Context, const FChannelState& State, FName Choice) const override;
+
+	//이름은 RecordStatus
+	virtual int32 GetStatusCount(const FChannelContext& Context, const FChannelState& State, FName Status) const override;
 
 	//그 자리의 판을 꺼냄. 트는 판이면 차례를 기다리던 판으로 넘어감. 판이 없으면 false 반환
 	bool TakeOffRecord(const FChannelContext& Context, FChannelState& State, int32 Slot) const;

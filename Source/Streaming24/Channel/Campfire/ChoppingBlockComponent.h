@@ -60,6 +60,7 @@ public:
 	virtual float GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual FText GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual bool ExecutesOnRelease_Implementation(const AStreamPlayerCharacter* Interactor) const override;
+	virtual FName GetInteractionAction_Implementation(const AStreamPlayerCharacter* Interactor) const override;
 	virtual void Interact_Implementation(AStreamPlayerCharacter* Interactor) override;
 
 	//올려 두고 아직 다 패지 않은 절단목. 없으면 nullptr

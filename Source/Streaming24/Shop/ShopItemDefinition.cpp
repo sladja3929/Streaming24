@@ -1,8 +1,10 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Shop/ShopItemDefinition.h"
+#include "Broadcast/BroadcastSimulation.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/ChannelMaterialDefinition.h"
+#include "Data/StreamTuningData.h"
 #include "Misc/DataValidation.h"
 #include "Progress/StreamProgressSubsystem.h"
 
@@ -172,7 +174,8 @@ EDataValidationResult UMaterialShopItem::IsDataValid(FDataValidationContext& Con
 
 bool UChannelShopItem::IsSoldOut(const UStreamProgressSubsystem& Progress) const
 {
-	return Channel && Progress.FindChannel(Channel->ChannelId);
+	//폐쇄된 채널은 장비가 남아 있어 다시 사지 않고 재개설함
+	return Channel && (Progress.FindChannel(Channel->ChannelId) || Progress.IsChannelClosed(Channel->ChannelId));
 }
 
 bool UChannelShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
@@ -190,7 +193,20 @@ void UChannelShopItem::Apply(UStreamProgressSubsystem& Progress) const
 
 FText UChannelShopItem::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
+	if (Channel && Progress.IsChannelClosed(Channel->ChannelId))
+	{
+		return LOCTEXT("Closed", "폐쇄됨");
+	}
+
 	return Channel && Progress.FindChannel(Channel->ChannelId) ? LOCTEXT("Opened", "개설됨") : FText::GetEmpty();
+}
+
+void UModifierShopItem::Apply(UStreamProgressSubsystem& Progress) const
+{
+	if (FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr)
+	{
+		BroadcastSimulation::RaiseFreshness(*State, UStreamTuningData::Get()->UpgradeFreshnessGain);
+	}
 }
 
 #if WITH_EDITOR

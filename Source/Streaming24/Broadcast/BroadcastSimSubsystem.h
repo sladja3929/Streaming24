@@ -16,7 +16,7 @@ class UShopSubsystem;
 class UStreamProgressSubsystem;
 class UWeatherSubsystem;
 
-//등록된 스테이션 전체를 시계 스텝마다 한 번씩 계산하고 수익을 계정에 더함
+//등록된 스테이션 전체를 시계 스텝마다 한 번씩 계산하고 수익을 모아 매일 0시에 정산
 UCLASS()
 class STREAMING24_API UBroadcastSimSubsystem : public UWorldSubsystem
 {
@@ -92,5 +92,10 @@ private:
 
 	void HandleProgressLoaded();
 	void HandleChannelOpened(FName ChannelId);
+
+	void HandleChannelClosed(FName ChannelId);
+
+	//들고 있던 재료와 연출을 정리하고 지금 상태에서 다시 시작
+	static void ResetStation(AChannelStation& Station);
 #pragma endregion
 };

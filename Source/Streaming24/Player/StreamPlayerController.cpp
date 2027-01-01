@@ -9,9 +9,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Interaction/InteractionComponent.h"
+#include "Interaction/StreamAction.h"
+#include "Mission/MissionSubsystem.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "Progress/StreamSessionSubsystem.h"
 #include "Settings/StreamGameUserSettings.h"
+#include "Sleep/SleepSubsystem.h"
 #include "UI/PipHandheldWidget.h"
 #include "UI/StreamScreenWidget.h"
 #include "UI/Theme/StreamUITheme.h"
@@ -50,9 +54,20 @@ void AStreamPlayerController::BeginPlay()
 			Settings->SetOutputResolution(ViewportClient->Viewport->GetSizeXY());
 		}
 
-		if (GetGameInstance()->GetSubsystem<UStreamSessionSubsystem>()->ShouldShowTitle())
+		GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->OnGameOver.AddUObject(this, &AStreamPlayerController::ShowGameOver);
+
+		UMissionSubsystem* Missions = GetWorld()->GetSubsystem<UMissionSubsystem>();
+		Missions->OnNewGameStarted.AddUObject(this, &AStreamPlayerController::ShowLoanLetter);
+
+		const UStreamSessionSubsystem* Session = GetGameInstance()->GetSubsystem<UStreamSessionSubsystem>();
+
+		if (Session->ShouldShowTitle())
 		{
 			OpenTitleScreen();
+		}
+		else
+		{
+			Missions->StartNewGame(Session->ShouldStartWithTutorial());
 		}
 	}
 }
@@ -123,18 +138,43 @@ void AStreamPlayerController::CloseScreen()
 
 void AStreamPlayerController::OpenPauseMenu()
 {
-	const TSubclassOf<UStreamScreenWidget> MenuClass = UStreamUITheme::Get()->PauseMenuClass.LoadSynchronous();
+	OpenPausedScreen(UStreamUITheme::Get()->PauseMenuClass);
+}
 
-	if (!MenuClass)
+void AStreamPlayerController::ShowGameOver()
+{
+	const UWorld* World = GetWorld();
+
+	if (World->GetSubsystem<USleepSubsystem>()->GetState() == ESleepState::Awake && World->GetSubsystem<UStreamProgressSubsystem>()->IsGameOver())
 	{
-		DEBUG_LOG(TEXT("UI 테마에 PauseMenuClass가 없음"));
-		return;
+		CloseScreen();
+		OpenPausedScreen(UStreamUITheme::Get()->GameOverClass);
+	}
+}
+
+void AStreamPlayerController::ShowLoanLetter()
+{
+	CloseScreen();
+	OpenPausedScreen(UStreamUITheme::Get()->LoanLetterClass);
+}
+
+bool AStreamPlayerController::OpenPausedScreen(const TSoftClassPtr<UStreamScreenWidget>& ScreenClass)
+{
+	const TSubclassOf<UStreamScreenWidget> LoadedClass = ScreenClass.LoadSynchronous();
+
+	if (!LoadedClass)
+	{
+		DEBUG_LOG(TEXT("UI 테마에 화면 클래스가 없음: %s"), *ScreenClass.ToString());
+		return false;
 	}
 
-	if (OpenScreen(MenuClass))
+	if (!OpenScreen(LoadedClass))
 	{
-		bScreenPausedGame = SetPause(true);
+		return false;
 	}
+
+	bScreenPausedGame = SetPause(true);
+	return true;
 }
 
 void AStreamPlayerController::OpenTitleScreen()
@@ -196,6 +236,11 @@ void AStreamPlayerController::ToggleHandheld(TSubclassOf<UPipHandheldWidget> Han
 
 	bHandheldOut = Handheld && !bHandheldOut;
 	RefreshHandheld();
+
+	if (bHandheldOut)
+	{
+		GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->RecordAction(StreamAction::OpenHandheld);
+	}
 }
 
 void AStreamPlayerController::RefreshHandheld()

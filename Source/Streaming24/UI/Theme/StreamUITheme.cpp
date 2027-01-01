@@ -69,6 +69,8 @@ FLinearColor UStreamUITheme::GetColor(EStreamUIColor Role) const
 		return Positive;
 	case EStreamUIColor::Hold:
 		return Hold;
+	case EStreamUIColor::Mission:
+		return Mission;
 	case EStreamUIColor::Custom:
 		break;
 	}

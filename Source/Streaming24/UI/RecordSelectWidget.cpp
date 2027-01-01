@@ -7,7 +7,9 @@
 #include "Components/TextBlock.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/RecordDefinition.h"
+#include "Engine/World.h"
 #include "Player/StreamPlayerCharacter.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "UI/RecordEntryWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -118,6 +120,24 @@ FText URecordSelectWidget::GetStatusText(const ARecordStation& Station, const UR
 	}
 }
 
+void URecordSelectWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	GetWorld()->GetSubsystem<UStreamProgressSubsystem>()->OnChannelClosed.AddUObject(this, &URecordSelectWidget::HandleChannelClosed);
+}
+
+void URecordSelectWidget::HandleChannelClosed(FName ChannelId)
+{
+	const ARecordStation* Station = Shelf.IsValid() ? Shelf->GetStation() : nullptr;
+
+	if (Station && Station->GetDefinition()->ChannelId == ChannelId)
+	{
+		Selected = nullptr;
+		RequestClose();
+	}
+}
+
 void URecordSelectWidget::RequestClose()
 {
 	//강제 수면처럼 이 함수를 거치지 않고 닫히면 고른 판은 꺼내지 않음
@@ -127,6 +147,16 @@ void URecordSelectWidget::RequestClose()
 	}
 
 	Super::RequestClose();
+}
+
+void URecordSelectWidget::NativeDestruct()
+{
+	if (UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>())
+	{
+		Progress->OnChannelClosed.RemoveAll(this);
+	}
+
+	Super::NativeDestruct();
 }
 
 #undef LOCTEXT_NAMESPACE

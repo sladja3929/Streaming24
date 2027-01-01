@@ -89,7 +89,7 @@ private:
 
 	void RefreshHeldName(const AStreamPlayerCharacter& Player);
 
-	void RefreshCrosshair(const UInteractionComponent& Interaction);
+	void RefreshCrosshair(const UInteractionComponent& Interaction, bool bMission);
 
 	void RefreshHold(const UInteractionComponent& Interaction);
 

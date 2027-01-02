@@ -44,7 +44,6 @@ void FSleepReportRecorder::AddChannel(const FChannelState& State)
 	Channel.ChannelId = State.ChannelId;
 	Channel.StartViewers = State.Viewers;
 	Channel.StartSubscribers = State.Subscribers;
-	Channel.StartGauges = State.Gauges;
 
 	FChannelProgress& Progress = Progresses.AddDefaulted_GetRef();
 	Progress.StartRevenue = State.TotalRevenue;
@@ -118,7 +117,6 @@ FSleepReport FSleepReportRecorder::Finish(TConstArrayView<FChannelState> Channel
 
 		Channel.EndViewers = State->Viewers;
 		Channel.EndSubscribers = State->Subscribers;
-		Channel.EndGauges = State->Gauges;
 		Channel.Revenue = State->TotalRevenue - Progresses[Index].StartRevenue;
 		Channel.AverageViewers = Minutes > 0 ? Progresses[Index].ViewerMinutes / Minutes : State->Viewers;
 

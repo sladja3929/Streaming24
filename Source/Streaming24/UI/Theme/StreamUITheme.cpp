@@ -3,6 +3,7 @@
 #include "UI/Theme/StreamUITheme.h"
 #include "Data/StreamSettings.h"
 #include "Engine/Texture2D.h"
+#include "Progress/ChannelState.h"
 #include "UI/StreamHudWidget.h"
 #include "UI/StreamScreenWidget.h"
 
@@ -33,6 +34,26 @@ const UStreamUITheme* UStreamUITheme::Get()
 	}
 
 	return GetDefault<UStreamUITheme>();
+}
+
+FChannelIcon UStreamUITheme::ResolveChannelIcon(FName ChannelId, const FChannelIcon& Chosen) const
+{
+	FChannelIcon Icon = Chosen;
+
+	if (!ChannelPictures.Contains(Icon.Picture))
+	{
+		//전용 아이콘이 없는 채널은 방송 아이콘으로 대신함
+		const FName DefaultPicture(TEXT("Channel_") + ChannelId.ToString());
+		Icon.Picture = FindIcon(DefaultPicture) ? DefaultPicture : FName(TEXT("Live"));
+	}
+
+	if (!ChannelIconColors.Contains(Icon.Color))
+	{
+		const FName* DefaultColor = DefaultChannelColors.Find(ChannelId);
+		Icon.Color = DefaultColor ? *DefaultColor : FName(TEXT("Gray"));
+	}
+
+	return Icon;
 }
 
 FLinearColor UStreamUITheme::GetColor(EStreamUIColor Role) const
@@ -71,9 +92,58 @@ FLinearColor UStreamUITheme::GetColor(EStreamUIColor Role) const
 		return Hold;
 	case EStreamUIColor::Mission:
 		return Mission;
+	case EStreamUIColor::SiteText:
+		return SiteText;
+	case EStreamUIColor::SiteTextMuted:
+		return SiteTextMuted;
+	case EStreamUIColor::SiteCard:
+		return SiteCard;
+	case EStreamUIColor::SiteLine:
+		return SiteLine;
+	case EStreamUIColor::ShopBackground:
+		return ShopBackground;
+	case EStreamUIColor::ShopAccent:
+		return ShopAccent;
+	case EStreamUIColor::ShopAccentHover:
+		return ShopAccentHover;
+	case EStreamUIColor::ShopAccentPressed:
+		return ShopAccentPressed;
+	case EStreamUIColor::ForecastBackground:
+		return ForecastBackground;
+	case EStreamUIColor::ForecastAccent:
+		return ForecastAccent;
+	case EStreamUIColor::ForecastWet:
+		return ForecastWet;
+	case EStreamUIColor::ChartSubscribers:
+		return ChartSubscribers;
+	case EStreamUIColor::ChartRevenue:
+		return ChartRevenue;
 	case EStreamUIColor::Custom:
 		break;
 	}
 
 	return FLinearColor::White;
+}
+
+EStreamUIColor UStreamUITheme::GetContentColor(EStreamButtonStyle Style)
+{
+	switch (Style)
+	{
+	case EStreamButtonStyle::Selected:
+		return EStreamUIColor::TextInverse;
+	case EStreamButtonStyle::ShopPrimary:
+	case EStreamButtonStyle::SiteSelected:
+		return EStreamUIColor::SiteCard;
+	case EStreamButtonStyle::SiteSecondary:
+	case EStreamButtonStyle::SiteGhost:
+		return EStreamUIColor::SiteText;
+	case EStreamButtonStyle::Danger:
+		return EStreamUIColor::BrandText;
+	case EStreamButtonStyle::Primary:
+	case EStreamButtonStyle::Secondary:
+	case EStreamButtonStyle::Ghost:
+		break;
+	}
+
+	return EStreamUIColor::Text;
 }

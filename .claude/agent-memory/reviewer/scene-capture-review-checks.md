@@ -29,4 +29,4 @@ metadata:
 
 2026-12-31 낮음 방송 화면 간추리기(`FullDetail`) 검수에서 추가 (이후 고쳐졌을 수 있음):
 - 캡처의 숨김 목록은 컴포넌트의 약참조라, 월드 파티션 구역이 다시 들어오면 새 컴포넌트는 보인다. 갱신 조건이 레벨 "개수"뿐이면 한 간격 안에 하나 빠지고 하나 들어올 때 놓친다
-- 방송 화면 품질을 낮추는 값은 휴대 화면과 PC 전체 화면(`bWorldViewCovered`, 본 화면을 안 그려 GPU가 빔)에 함께 걸린다. 플랜이 휴대 화면 비용이면 PC 전체 화면에서도 낮추는 것이 맞는지, 캡처가 둘 다 있는지 본다
+- (2027-01-01부터) PC 방송 탭은 캡처가 아니라 본 화면 렌더러로 그려 `Stream.BroadcastView.*` 중 PCResolutionScale만 적용된다. `bWorldViewCovered`는 없어졌다. [[pc-broadcast-tab-review-checks]]

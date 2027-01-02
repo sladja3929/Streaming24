@@ -174,6 +174,8 @@ bool FMissionClosedChannelTest::RunTest(const FString& Parameters)
 {
 	FMissionFixture Fixture;
 	Fixture.AddGroup(Fixture.Catalog->OnceGroups, TEXT("Flip"), { MakeLine(MakeCondition(EMissionConditionType::Action, TestChannelId, TEXT("Take")), true), MakeLine(MakeCondition(EMissionConditionType::Action, TestChannelId, TEXT("Place")), true) });
+	Fixture.AddGroup(Fixture.Catalog->OnceGroups, TEXT("NoEquipment"), { MakeLine(MakeCondition(EMissionConditionType::Broadcasting, TEXT("Missing"))) });
+	Fixture.AddGroup(Fixture.Catalog->OnceGroups, TEXT("Show"), { MakeLine(MakeCondition(EMissionConditionType::Action, TestChannelId, TEXT("Clean")), true), MakeLine(MakeCondition(EMissionConditionType::Broadcasting, TestChannelId)) });
 	Fixture.AddGroup(Fixture.Catalog->OnceGroups, TEXT("Other"), { MakeLine(MakeCondition(EMissionConditionType::Action, NAME_None, TEXT("Buy"))) });
 
 	Fixture.Advance();
@@ -181,12 +183,23 @@ bool FMissionClosedChannelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("하던 묶음"), Fixture.Advance().Id == TEXT("Flip"));
 
 	Fixture.Progress->CloseChannel(TestChannelId);
-	TestTrue(TEXT("폐쇄되면 하던 중이라도 거두고 다른 묶음을 띄움"), Fixture.Advance().Id == TEXT("Other"));
-	TestFalse(TEXT("거둔 묶음은 끝난 것이 아님"), Fixture.Missions().CompletedGroups.Contains(TEXT("Flip")));
+	TestTrue(TEXT("장비로 하는 일은 폐쇄해도 이어짐"), Fixture.Advance().Id == TEXT("Flip"));
+	Fixture.Progress->FindOpenOrClosedChannel(TestChannelId)->ActionCounts.Add(TEXT("Place"), 1);
+	Fixture.Advance();
+	TestTrue(TEXT("방송해야 하는 묶음은 개설하기 전에 띄우지 않음"), Fixture.Advance().Id == TEXT("Other") && Fixture.Missions().CompletedGroups.Contains(TEXT("Flip")));
 
-	TestTrue(TEXT("다시 열기"), Fixture.Progress->ReopenChannel(*Fixture.Channel));
+	TestTrue(TEXT("개설"), Fixture.Progress->OpenChannel(*Fixture.Channel));
+	TestTrue(TEXT("개설하면 뜸"), Fixture.Advance().Id == TEXT("Show"));
+	Fixture.State().ActionCounts.Add(TEXT("Clean"), 1);
+	TestTrue(TEXT("하던 방송 묶음"), Fixture.Advance().Id == TEXT("Show"));
+
+	Fixture.Progress->CloseChannel(TestChannelId);
+	TestTrue(TEXT("방송할 채널이 폐쇄되면 하던 중이라도 거두고 다른 묶음을 띄움"), Fixture.Advance().Id == TEXT("Other"));
+	TestFalse(TEXT("거둔 묶음은 끝난 것이 아님"), Fixture.Missions().CompletedGroups.Contains(TEXT("Show")));
+
+	TestTrue(TEXT("다시 열기"), Fixture.Progress->OpenChannel(*Fixture.Channel));
 	const FMissionGroup Display = Fixture.Advance();
-	TestTrue(TEXT("다시 열면 처음부터 다시 뜸"), Display.Id == TEXT("Flip") && Display.Lines[0].Count == 0);
+	TestTrue(TEXT("다시 열면 처음부터 다시 뜸"), Display.Id == TEXT("Show") && Display.Lines[0].Count == 0);
 	return true;
 }
 

@@ -50,10 +50,15 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 
 	FChannelState& Channel = Source->Channels.AddDefaulted_GetRef();
 	Channel.ChannelId = TEXT("Test");
+	Channel.ChannelName = TEXT("내 채널");
+	Channel.BroadcastTitle = TEXT("내 방송");
+	Channel.Icon = { TEXT("Picture_Cat"), TEXT("Blue") };
 	Channel.BroadcastState = EBroadcastState::Live;
 	Channel.ActionCounts.Add(TEXT("Action"), 7);
 	Channel.Gauges = { 0.75f, 0.2f };
 	Channel.Subscribers = 321.0;
+	Channel.PastDays = { { 7, 300.0, 1.5, 2880.0, 1440 }, { 8, 310.0, 2.5, 4320.0, 1440, 30 } };
+	Channel.Today = { 0, 0.0, 0.5, 90.0, 60 };
 	Channel.TotalRevenue = 55.5;
 	Channel.MaterialStock.Add(TEXT("Wood"), 4);
 	Channel.LoadedMaterialId = TEXT("Wood");
@@ -86,7 +91,9 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	Channel.LaunchEndMinutes = 13000;
 	Channel.LaunchScale = 0.25;
 	Channel.Freshness = 0.35;
-	Source->ClosedChannels.AddDefaulted_GetRef().ChannelId = TEXT("Closed");
+	FChannelState& Closed = Source->ClosedChannels.AddDefaulted_GetRef();
+	Closed.ChannelId = TEXT("Closed");
+	Closed.bNeverOpened = true;
 	Source->ActionCounts.Add(TEXT("Sleep"), 3);
 	Source->WeatherOverrides.Add({ EStreamWeather::Rain, 100, 280 });
 	Source->Missions.bTutorial = true;
@@ -111,9 +118,13 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("시각"), Loaded->TotalMinutes, Source->TotalMinutes);
 	TestEqual(TEXT("돈"), Loaded->Money, Source->Money);
 	TestEqual(TEXT("채널 ID"), LoadedChannel.ChannelId, FName(TEXT("Test")));
+	TestTrue(TEXT("지은 이름"), LoadedChannel.ChannelName == TEXT("내 채널") && LoadedChannel.BroadcastTitle == TEXT("내 방송"));
+	TestTrue(TEXT("고른 아이콘"), LoadedChannel.Icon == Channel.Icon);
 	TestTrue(TEXT("방송 상태"), LoadedChannel.BroadcastState == EBroadcastState::Live);
 	TestEqual(TEXT("게이지"), LoadedChannel.Gauges, TArray<float>({ 0.75f, 0.2f }));
 	TestEqual(TEXT("구독자"), LoadedChannel.Subscribers, 321.0);
+	TestTrue(TEXT("자정마다 남긴 기록"), LoadedChannel.PastDays.Num() == 2 && LoadedChannel.PastDays[1].Day == 8 && LoadedChannel.PastDays[1].Subscribers == 310.0 && LoadedChannel.PastDays[1].Revenue == 2.5 && LoadedChannel.PastDays[1].GetAverageViewers() == 3.0 && LoadedChannel.PastDays[1].AccidentMinutes == 30);
+	TestTrue(TEXT("오늘의 기록"), LoadedChannel.Today.Revenue == 0.5 && LoadedChannel.Today.GetAverageViewers() == 1.5);
 	TestEqual(TEXT("누적 수익"), LoadedChannel.TotalRevenue, 55.5);
 	TestEqual(TEXT("재고"), LoadedChannel.MaterialStock.FindRef(TEXT("Wood")), 4);
 	TestEqual(TEXT("해 본 행동 횟수"), LoadedChannel.ActionCounts.FindRef(TEXT("Action")), 7);
@@ -146,7 +157,7 @@ bool FStreamSaveGameTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("깨어난 시각"), Loaded->GetWakeMinutes(), 12000);
 	TestTrue(TEXT("정산 예정액과 지난 정산"), Loaded->PendingRevenue == 12.5 && Loaded->LastSettlement.Revenue == 7.25);
 	TestTrue(TEXT("초반 유입과 신선도"), LoadedChannel.LaunchEndMinutes == 13000 && LoadedChannel.LaunchScale == 0.25 && LoadedChannel.Freshness == 0.35);
-	TestTrue(TEXT("폐쇄된 채널"), Loaded->ClosedChannels.Num() == 1 && Loaded->ClosedChannels[0].ChannelId == TEXT("Closed"));
+	TestTrue(TEXT("열려 있지 않은 채널의 장비"), Loaded->ClosedChannels.Num() == 1 && Loaded->ClosedChannels[0].ChannelId == TEXT("Closed") && Loaded->ClosedChannels[0].bNeverOpened);
 	TestEqual(TEXT("채널과 관계없는 행동"), Loaded->ActionCounts.FindRef(TEXT("Sleep")), 3);
 
 	if (TestEqual(TEXT("정해 둔 날씨 수"), Loaded->WeatherOverrides.Num(), 1))

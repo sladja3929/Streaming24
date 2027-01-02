@@ -239,9 +239,21 @@ namespace StreamDebugCommands
 		{
 			bDone = Progress->CloseChannel(Station->GetDefinition()->ChannelId);
 		}
-		else if (Station && Args[1].Equals(TEXT("Reopen"), ESearchCase::IgnoreCase))
+		else if (Station && Args[1].Equals(TEXT("Open"), ESearchCase::IgnoreCase))
 		{
-			bDone = Progress->ReopenChannel(*Station->GetDefinition());
+			const UChannelDefinition& Definition = *Station->GetDefinition();
+			const UShopSubsystem* Shop = World->GetSubsystem<UShopSubsystem>();
+
+			//방송 화면에서 다시 개설하거나 임무를 이어 갈 수 있도록 시작 장비까지 산 것으로 기록
+			if (!Shop->HasChannelSet(Definition))
+			{
+				if (const UChannelShopItem* Set = Shop->FindChannelSet(Definition))
+				{
+					Progress->AddPurchase(Set->ItemId);
+				}
+			}
+
+			bDone = Progress->OpenChannel(Definition);
 		}
 		else if (State && Args.Num() == 3 && LexTryParseString(Value, *Args[2]))
 		{
@@ -252,7 +264,7 @@ namespace StreamDebugCommands
 			}
 		}
 
-		Ar.Log(bDone ? TEXT("완료") : TEXT("할 수 없음. 사용법: Stream.Channel <채널 ID> <Close|Reopen|Freshness 퍼센트>"));
+		Ar.Log(bDone ? TEXT("완료") : TEXT("할 수 없음. 사용법: Stream.Channel <채널 ID> <Open|Close|Freshness 퍼센트>"));
 	}
 
 	static void Loan(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
@@ -483,7 +495,7 @@ namespace StreamDebugCommands
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice WeatherCommand(TEXT("Stream.Weather"), TEXT("기후 강제: <Clear|Cloudy|Rain|Snow|Fog|Auto>"), FCommandDelegate::CreateStatic(&ForceWeather));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice SeasonCommand(TEXT("Stream.Season"), TEXT("계절 강제: <Spring|Summer|Autumn|Winter|Auto>"), FCommandDelegate::CreateStatic(&ForceSeason));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RefillCommand(TEXT("Stream.Refill"), TEXT("첫 게이지 보충: <채널 ID> [퍼센트]"), FCommandDelegate::CreateStatic(&Refill));
-	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ChannelCommand(TEXT("Stream.Channel"), TEXT("채널 폐쇄·재개설, 신선도 지정: <채널 ID> <Close|Reopen|Freshness 퍼센트>"), FCommandDelegate::CreateStatic(&Channel));
+	static FAutoConsoleCommandWithWorldArgsAndOutputDevice ChannelCommand(TEXT("Stream.Channel"), TEXT("채널을 시작 장비까지 무료로 개설·폐쇄, 신선도 지정: <채널 ID> <Open|Close|Freshness 퍼센트>"), FCommandDelegate::CreateStatic(&Channel));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice LoanCommand(TEXT("Stream.Loan"), TEXT("다음 0시를 상환일로 지정: <Due|Overdue|Last>"), FCommandDelegate::CreateStatic(&Loan));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice RecordDeckCommand(TEXT("Stream.RecordDeck"), TEXT("레코드판 튐·뒤집기·면 끝내기·먼지: <채널 ID> <Skip|TurnOver|EndSide|Dust 퍼센트>"), FCommandDelegate::CreateStatic(&RecordDeck));
 	static FAutoConsoleCommandWithWorldArgsAndOutputDevice CampfireFireCommand(TEXT("Stream.CampfireFire"), TEXT("모닥불 붙이기·끄기(비 무시), 비에 젖은 정도: <채널 ID> <Toggle|Damp 퍼센트>"), FCommandDelegate::CreateStatic(&CampfireFire));

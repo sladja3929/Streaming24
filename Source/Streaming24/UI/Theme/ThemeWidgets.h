@@ -4,6 +4,7 @@
 
 #include "Components/Border.h"
 #include "Components/Button.h"
+#include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/Image.h"
 #include "Components/ProgressBar.h"
@@ -11,6 +12,7 @@
 #include "Components/StackBox.h"
 #include "Components/TextBlock.h"
 #include "CoreMinimal.h"
+#include "Progress/ChannelState.h"
 #include "UI/Theme/StreamUITheme.h"
 #include "ThemeWidgets.generated.h"
 
@@ -113,6 +115,46 @@ private:
 #pragma endregion
 };
 
+//플레이어가 고른 배경색의 원 위에 흰 그림을 놓은 채널 아이콘
+UCLASS(meta = (DisplayName = "Theme Channel Icon"))
+class STREAMING24_API UThemeChannelIcon : public UBorder
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	UPROPERTY(EditAnywhere, Category = "Theme", meta = (ClampMin = "1"))
+	float Diameter = 44.f;
+#pragma endregion
+
+#pragma region "Public Functions"
+	//색이 None이면 회색 원, 그림이 None이면 색만 있는 원
+	void SetIcon(const FChannelIcon& InIcon);
+
+	//고르지 않은 값을 채널의 기본 아이콘으로 채워 표시
+	void SetChannelIcon(FName ChannelId, const FChannelIcon& Chosen);
+
+	virtual void SynchronizeProperties() override;
+#pragma endregion
+
+private:
+#pragma region "Private Variables"
+	FChannelIcon Icon;
+
+	//SetChannelIcon으로 마지막에 표시한 값. 매 프레임 불러도 바뀔 때만 계산
+	FName ShownChannelId;
+
+	FChannelIcon ShownChoice;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UThemeIcon> Picture;
+#pragma endregion
+
+#pragma region "Private Functions"
+	void ApplyTheme();
+#pragma endregion
+};
+
 UCLASS(meta = (DisplayName = "Theme Button"))
 class STREAMING24_API UThemeButton : public UButton
 {
@@ -174,6 +216,27 @@ public:
 #pragma region "Public Variables"
 	UPROPERTY(EditAnywhere, Category = "Theme", meta = (ClampMin = "1"))
 	float ThumbSize = 20.f;
+#pragma endregion
+
+#pragma region "Public Functions"
+	virtual void SynchronizeProperties() override;
+#pragma endregion
+};
+
+//글 한 줄을 쓰는 칸
+UCLASS(meta = (DisplayName = "Theme Editable Text Box"))
+class STREAMING24_API UThemeEditableTextBox : public UEditableTextBox
+{
+	GENERATED_BODY()
+
+public:
+#pragma region "Public Variables"
+	//0이면 테마의 본문 크기 사용
+	UPROPERTY(EditAnywhere, Category = "Theme", meta = (ClampMin = "0"))
+	float SizeOverride = 0.f;
+
+	UPROPERTY(EditAnywhere, Category = "Theme")
+	float CornerRadius = 10.f;
 #pragma endregion
 
 #pragma region "Public Functions"

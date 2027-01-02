@@ -10,6 +10,7 @@
 class UChannelDefinition;
 class UChannelMaterialDefinition;
 class UStreamProgressSubsystem;
+class UTexture2D;
 
 //PC에서 파는 항목 하나. 산 뒤의 효과는 종류별 하위 클래스가 처리
 UCLASS(Abstract, BlueprintType)
@@ -28,6 +29,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shop", meta = (MultiLine = true))
 	FText Description;
+
+	//상점 카드의 상품 사진. 가로세로 660x400 비율에 밝은 바탕. 없으면 사진 자리를 비워 둠
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	TSoftObjectPtr<UTexture2D> Photo;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop", meta = (ClampMin = "0"))
 	double Price = 10.0;
@@ -60,7 +65,7 @@ public:
 	//더 살 수 없는 상태인지 여부. 기본은 구매 횟수가 MaxPurchases에 도달한 상태
 	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const;
 
-	//항목이 효과를 낼 수 있는 상태인지 여부. 기본은 채널이 개설된 상태
+	//항목이 효과를 낼 수 있는 상태인지 여부. 기본은 채널의 장비를 가진 상태
 	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const;
 
 	//구매 직후 한 번 적용하는 효과
@@ -83,6 +88,9 @@ public:
 
 	//목록에 표시할 현재 보유 상태. 표시할 것이 없으면 빈 텍스트
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const;
+
+	//GetOwnedText가 플레이어가 이어서 할 일이면 true. 목록에서 강조해 표시
+	virtual bool IsOwnedTextNextStep(const UStreamProgressSubsystem& Progress) const { return false; }
 
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
@@ -120,7 +128,7 @@ public:
 #pragma endregion
 };
 
-//새 채널을 여는 초기 장비
+//채널의 시작 장비. 사면 바로 집에서 쓸 수 있고, 방송하려면 방송 화면에서 따로 무료로 개설
 UCLASS()
 class STREAMING24_API UChannelShopItem : public UShopItemDefinition
 {
@@ -130,10 +138,16 @@ public:
 #pragma region "Public Functions"
 	UChannelShopItem();
 
+	//구매 기록 없이 들인 장비(디버그 개설 등)도 가진 것으로 봄
 	virtual bool IsSoldOut(const UStreamProgressSubsystem& Progress) const override;
 	virtual bool IsUsable(const UStreamProgressSubsystem& Progress) const override;
 	virtual void Apply(UStreamProgressSubsystem& Progress) const override;
 	virtual FText GetOwnedText(const UStreamProgressSubsystem& Progress) const override;
+	virtual bool IsOwnedTextNextStep(const UStreamProgressSubsystem& Progress) const override;
+
+#if WITH_EDITOR
+	virtual EDataValidationResult IsDataValid(FDataValidationContext& Context) const override;
+#endif
 #pragma endregion
 };
 

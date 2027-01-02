@@ -24,6 +24,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Mission/MissionSubsystem.h"
 #include "Player/StreamPlayerController.h"
+#include "Progress/ChannelTrend.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Scalability.h"
 #include "Settings/StreamGameUserSettings.h"
@@ -77,6 +78,9 @@ namespace
 
 	//방송 화면을 휴대 화면에 나눠 보여 주는 수
 	const TCHAR* const HandheldViewsName = TEXT("Stream.BroadcastView.HandheldViews");
+
+	//LiveChatSubsystem.cpp의 강제 값
+	const TCHAR* const ChatViewersOverrideName = TEXT("Stream.Chat.ViewersOverride");
 
 	//SleepSubsystem.cpp의 상한 수면 여부
 	const TCHAR* const ForcedSleepName = TEXT("Stream.ForcedSleep");
@@ -170,12 +174,14 @@ namespace
 		void ForceSeason(TOptional<EStreamSeason> Season) const;
 		bool IsChannelOpened(FName ChannelId) const;
 
-		//돈을 쓰거나 구매 기록을 남기지 않고 개설
 		bool IsChannelClosed(FName ChannelId) const;
 
-		//폐쇄된 채널이면 다시 엶
+		//돈을 쓰지 않고 시작 장비까지 산 것으로 기록하며 개설. 폐쇄된 채널이면 다시 엶
 		void OpenChannel(FName ChannelId) const;
 		void AddStock(FName ChannelId) const;
+
+		//지난 Days일(오늘 포함) 동안 하루에 DailyChange명씩 바뀐 것처럼 자정 기록을 다시 만듦
+		void MakeSubscriberTrend(FName ChannelId, int32 Days, double DailyChange) const;
 		int32 GetChopCount(FName ChannelId) const;
 		void SetChopCount(FName ChannelId, int32 Count) const;
 		FText GetBroadcastText(FName ChannelId) const;
@@ -564,6 +570,9 @@ namespace
 		//개설해야 쓸 수 있는 줄. 개설 전에는 누를 수 없음
 		const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox).IsEnabled_Lambda([this, ChannelId]() { return IsChannelOpened(ChannelId); });
 
+		//장비의 상태를 바꾸는 줄. 채널을 열지 않아도 장비가 있으면 누를 수 있음
+		const TSharedRef<SVerticalBox> Equipment = SNew(SVerticalBox).IsEnabled_Lambda([this, ChannelId]() { return IsChannelOpened(ChannelId) || IsChannelClosed(ChannelId); });
+
 		const TSharedRef<SWrapBox> OpenButtons = MakeButtonBox();
 		AddButton(OpenButtons, TAttribute<FText>::CreateLambda([this, ChannelId]()
 		{
@@ -572,7 +581,7 @@ namespace
 				return INVTEXT("개설됨");
 			}
 
-			return IsChannelClosed(ChannelId) ? INVTEXT("다시 열기 (폐쇄됨)") : INVTEXT("무료로 개설 (지금은 숨겨져 있음)");
+			return IsChannelClosed(ChannelId) ? INVTEXT("개설 (장비 있음)") : INVTEXT("개설 (세트가 없으면 가진 것으로 함)");
 		}), [this, ChannelId]() { OpenChannel(ChannelId); });
 
 		const TSharedRef<SWrapBox> BroadcastButtons = MakeButtonBox();
@@ -617,6 +626,26 @@ namespace
 
 		AddRow(Rows, INVTEXT("신선도"), FreshnessButtons);
 
+		//채널 분석의 안내와 그래프를 확인하기 위한 추이. 지금 구독자 수에 맞춰 지난 날들의 기록을 다시 만듦
+		const TSharedRef<SWrapBox> TrendButtons = MakeButtonBox();
+		AddButton(TrendButtons, INVTEXT("오늘 줄어듦"), [this, ChannelId]() { MakeSubscriberTrend(ChannelId, 1, -5.0); });
+		AddButton(TrendButtons, INVTEXT("나흘째 줄어듦"), [this, ChannelId]() { MakeSubscriberTrend(ChannelId, 4, -5.0); });
+		AddButton(TrendButtons, INVTEXT("늘어남"), [this, ChannelId]() { MakeSubscriberTrend(ChannelId, 4, 5.0); });
+		AddButton(TrendButtons, INVTEXT("열흘 넘게 늘어남"), [this, ChannelId]() { MakeSubscriberTrend(ChannelId, ChannelTrend::HistoryDays, 5.0); });
+		AddButton(TrendButtons, INVTEXT("제자리"), [this, ChannelId]() { MakeSubscriberTrend(ChannelId, 4, 0.0); });
+		AddRow(Rows, INVTEXT("구독자 추이"), TrendButtons);
+
+		//모든 채널에 함께 적용
+		const TSharedRef<SWrapBox> ChatButtons = MakeButtonBox();
+
+		for (const int32 Viewers : { 1, 10, 100, 1000 })
+		{
+			AddConsoleButton(ChatButtons, FText::Format(INVTEXT("시청자 {0}명"), Viewers), ChatViewersOverrideName, Viewers);
+		}
+
+		AddConsoleButton(ChatButtons, INVTEXT("실제 시청자"), ChatViewersOverrideName, -1);
+		AddRow(Rows, INVTEXT("채팅 속도"), ChatButtons);
+
 		const TSharedRef<SWrapBox> ClosureButtons = MakeButtonBox();
 		AddButton(ClosureButtons, INVTEXT("지금 폐쇄"), [this, ChannelId]()
 		{
@@ -631,7 +660,7 @@ namespace
 		{
 			const TSharedRef<SWrapBox> StockButtons = MakeButtonBox();
 			AddButton(StockButtons, FText::Format(INVTEXT("모든 종류 +{0} (레코드는 모두 갖기)"), DebugStockAmount), [this, ChannelId]() { AddStock(ChannelId); });
-			AddRow(Rows, INVTEXT("재고"), StockButtons);
+			AddRow(Equipment, INVTEXT("재고"), StockButtons);
 		}
 
 		if (!Definition.ClipEvents.IsEmpty())
@@ -663,7 +692,7 @@ namespace
 
 		if (DecorButtons->GetChildren()->Num() > 0)
 		{
-			AddRow(Rows, INVTEXT("꾸미기"), DecorButtons);
+			AddRow(Equipment, INVTEXT("꾸미기"), DecorButtons);
 		}
 
 		if (Station.IsA<ACampfireStation>())
@@ -691,8 +720,8 @@ namespace
 				});
 			}
 
-			AddRow(Rows, INVTEXT("불"), FireButtons);
-			AddRow(Rows, INVTEXT("비에 젖음"), DampButtons);
+			AddRow(Equipment, INVTEXT("불"), FireButtons);
+			AddRow(Equipment, INVTEXT("비에 젖음"), DampButtons);
 
 			//아래 두 줄은 화면만 바꿈. 게이지, 구매 기록, 시청자 배율은 그대로
 			const TSharedRef<SWrapBox> PitButtons = MakeButtonBox();
@@ -704,15 +733,15 @@ namespace
 				++PitStage;
 			}
 
-			AddRow(Rows, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
-			AddRow(Rows, INVTEXT("화로 모습"), PitButtons);
+			AddRow(Equipment, INVTEXT("연료 모습"), MakeConsoleSlider(CampfireFuelOverrideName));
+			AddRow(Equipment, INVTEXT("화로 모습"), PitButtons);
 
 			//쪼갬목 구매가 풀리는 조건. 누르면 저장되는 횟수가 바뀜
 			const TSharedRef<SWrapBox> ChopButtons = MakeButtonBox();
 			AddButton(ChopButtons, TAttribute<FText>::CreateLambda([this, ChannelId]() { return FText::Format(INVTEXT("팬 절단목 {0}개 (+1)"), GetChopCount(ChannelId)); }),
 				[this, ChannelId]() { SetChopCount(ChannelId, GetChopCount(ChannelId) + 1); });
 			AddButton(ChopButtons, INVTEXT("0개로"), [this, ChannelId]() { SetChopCount(ChannelId, 0); });
-			AddRow(Rows, INVTEXT("장작 패기"), ChopButtons);
+			AddRow(Equipment, INVTEXT("장작 패기"), ChopButtons);
 		}
 		else if (Station.IsA<ARecordStation>())
 		{
@@ -761,16 +790,17 @@ namespace
 				AddRecordButton(DustButtons, FText::FromString(FString::Printf(TEXT("%d%%"), Percent)), [Percent](ARecordStation& Record) { Record.DebugSetDust(Percent / 100.f); });
 			}
 
-			AddRow(Rows, INVTEXT("재생 상태"), DeckButtons);
-			AddRow(Rows, INVTEXT("판 먼지"), DustButtons);
-			AddRow(Rows, INVTEXT("기계 모습"), MachineButtons);
-			AddRow(Rows, INVTEXT("재생 모습"), MakeConsoleSlider(RecordGaugeOverrideName));
-			AddRow(Rows, INVTEXT("판 모습"), GenreButtons);
+			AddRow(Equipment, INVTEXT("재생 상태"), DeckButtons);
+			AddRow(Equipment, INVTEXT("판 먼지"), DustButtons);
+			AddRow(Equipment, INVTEXT("기계 모습"), MachineButtons);
+			AddRow(Equipment, INVTEXT("재생 모습"), MakeConsoleSlider(RecordGaugeOverrideName));
+			AddRow(Equipment, INVTEXT("판 모습"), GenreButtons);
 		}
 
 		const TSharedRef<SVerticalBox> Page = SNew(SVerticalBox);
 		AddRow(Page, INVTEXT("채널"), OpenButtons);
 		Page->AddSlot().AutoHeight()[Rows];
+		Page->AddSlot().AutoHeight()[Equipment];
 		return Page;
 	}
 
@@ -1059,6 +1089,7 @@ namespace
 			{ RecordGaugeOverrideName, TEXT("재생 모습"), 0.f },
 			{ RecordGenreOverrideName, TEXT("판 모습"), 1.f },
 			{ RecordMachineOverrideName, TEXT("기계 모습"), 1.f },
+			{ ChatViewersOverrideName, TEXT("채팅 시청자 수"), 0.f },
 		};
 
 		TArray<FString> Labels;
@@ -1193,25 +1224,13 @@ namespace
 
 	void SStreamDebugPanel::OpenChannel(FName ChannelId) const
 	{
-		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
-		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
-
-		if (const AChannelStation* Station = Simulation && Progress ? Simulation->FindStation(ChannelId) : nullptr)
-		{
-			if (!Progress->ReopenChannel(*Station->GetDefinition()))
-			{
-				Progress->OpenChannel(*Station->GetDefinition());
-			}
-
-			//상점 화면은 돈 알림을 받을 때 항목을 갱신
-			Progress->AddMoney(0.0);
-		}
+		ExecuteCommand(*FString::Printf(TEXT("Stream.Channel %s Open"), *ChannelId.ToString()));
 	}
 
 	int32 SStreamDebugPanel::GetChopCount(FName ChannelId) const
 	{
 		const UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
-		const FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
+		const FChannelState* State = Progress ? Progress->FindOpenOrClosedChannel(ChannelId) : nullptr;
 		return State ? State->ActionCounts.FindRef(UFirewoodBlockDefinition::ChopActionName) : 0;
 	}
 
@@ -1219,10 +1238,31 @@ namespace
 	{
 		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
 
-		if (FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr)
+		if (FChannelState* State = Progress ? Progress->FindOpenOrClosedChannel(ChannelId) : nullptr)
 		{
 			State->ActionCounts.Add(UFirewoodBlockDefinition::ChopActionName, Count);
 			Progress->AddMoney(0.0);
+		}
+	}
+
+	void SStreamDebugPanel::MakeSubscriberTrend(FName ChannelId, int32 Days, double DailyChange) const
+	{
+		if (FChannelState* State = FindChannelState(ChannelId))
+		{
+			const UGameClockSubsystem* Clock = FindSubsystem<UGameClockSubsystem>();
+			const int32 ClockDay = Clock ? static_cast<int32>(Clock->GetTotalMinutes() / GameTime::MinutesPerDay) + 1 : 1;
+			State->PastDays.Reset();
+
+			//아직 지나지 않은 날 수라도 그래프의 날짜가 겹치지 않게 1일차부터 셈
+			const int32 Today = FMath::Max(ClockDay, Days + 1);
+
+			//수익과 시청자는 분석 화면을 보기 위한 값으로, 구독자 수에 비례하게만 채움
+			for (int32 Day = Days; Day > 0; --Day)
+			{
+				const double Subscribers = FMath::Max(State->Subscribers - DailyChange * Day, 0.0);
+				const double Viewers = Subscribers * 0.05;
+				State->PastDays.Add({ Today - Day, Subscribers, Viewers * 0.5, Viewers * GameTime::MinutesPerDay, GameTime::MinutesPerDay });
+			}
 		}
 	}
 
@@ -1231,7 +1271,7 @@ namespace
 		const UBroadcastSimSubsystem* Simulation = FindSubsystem<UBroadcastSimSubsystem>();
 		UStreamProgressSubsystem* Progress = FindSubsystem<UStreamProgressSubsystem>();
 		const AChannelStation* Station = Simulation ? Simulation->FindStation(ChannelId) : nullptr;
-		FChannelState* State = Progress ? Progress->FindChannel(ChannelId) : nullptr;
+		FChannelState* State = Progress ? Progress->FindOpenOrClosedChannel(ChannelId) : nullptr;
 
 		if (!Station || !State)
 		{

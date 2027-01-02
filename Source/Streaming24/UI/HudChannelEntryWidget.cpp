@@ -14,17 +14,15 @@
 #define DEBUG_LOG(Format, ...)
 #endif
 
-void UHudChannelEntryWidget::SetChannel(FName InChannelId)
+namespace
 {
-	ChannelId = InChannelId;
-
-	//전용 아이콘이 없는 채널은 방송 아이콘으로 대신함
-	const FName IconName(TEXT("Channel_") + ChannelId.ToString());
-	ChannelIcon->SetIcon(UStreamUITheme::Get()->FindIcon(IconName) ? IconName : FName(TEXT("Live")));
+	//방송을 끈 채널의 아이콘
+	constexpr float OfflineOpacity = 0.45f;
 }
 
 void UHudChannelEntryWidget::SetState(const FChannelState& InState)
 {
-	ChannelIcon->SetColorRole(InState.BroadcastState == EBroadcastState::Offline ? EStreamUIColor::TextDisabled : EStreamUIColor::Text);
+	ChannelIcon->SetChannelIcon(InState.ChannelId, InState.Icon);
+	ChannelIcon->SetRenderOpacity(InState.BroadcastState == EBroadcastState::Offline ? OfflineOpacity : 1.f);
 	StateBadge->SetState(InState.BroadcastState);
 }

@@ -27,8 +27,11 @@ public:
 	//없으면 nullptr
 	const UShopItemDefinition* FindItem(FName ItemId) const;
 
-	//채널을 여는 초기 세트. 처음부터 열려 있어 팔지 않는 채널이면 nullptr
+	//채널의 시작 장비를 파는 세트. 장비를 처음부터 가져 팔지 않는 채널이면 nullptr
 	const UChannelShopItem* FindChannelSet(const UChannelDefinition& Channel) const;
+
+	//채널의 시작 장비를 가졌는지 여부. 샀거나 처음부터 있는 채널이면 true
+	bool HasChannelSet(const UChannelDefinition& Channel) const;
 
 	//튜토리얼 동안의 제한도 포함
 	EPurchaseResult CheckPurchase(const UShopItemDefinition& Item) const;

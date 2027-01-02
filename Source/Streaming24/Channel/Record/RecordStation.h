@@ -212,7 +212,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	//지금 틀고 있는 판. 멈췄거나 개설되지 않았으면 nullptr. 화면 강제 값은 반영하지 않음
+	//지금 틀고 있는 판. 멈췄거나 장비가 없으면 nullptr. 화면 강제 값은 반영하지 않음
 	const URecordDefinition* FindPlayingRecord() const;
 
 	virtual bool UseMaterialItem(AChannelMaterialItem& Item) override;

@@ -19,6 +19,38 @@ namespace ChannelState
 	STREAMING24_API FText GetBroadcastStateName(int32 Index);
 }
 
+//하루 동안의 기록. 자정에 끝난 날과 아직 지나는 중인 오늘에 함께 씀
+USTRUCT(BlueprintType)
+struct FChannelDayRecord
+{
+	GENERATED_BODY()
+
+	//몇 일차인지. 오늘의 기록에서는 아직 0
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	int32 Day = 0;
+
+	//하루가 끝난 0시의 구독자 수. 오늘의 기록에서는 아직 0
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	double Subscribers = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	double Revenue = 0.0;
+
+	//매 분의 시청자 수를 더한 값
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	double ViewerMinutes = 0.0;
+
+	//채널이 열려 있던 시간 (게임 분). 방송을 끈 시간까지 포함
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	int32 Minutes = 0;
+
+	//방송 사고가 나 있던 시간 (게임 분)
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	int32 AccidentMinutes = 0;
+
+	double GetAverageViewers() const { return Minutes > 0 ? ViewerMinutes / Minutes : 0.0; }
+};
+
 //방송 화면에 나타나 있는 클립 이벤트. 계산은 ClipEvents가 담당
 USTRUCT(BlueprintType)
 struct FActiveClipEvent
@@ -145,7 +177,24 @@ struct FCampfireState
 	float Dampness = 0.f;
 };
 
-//개설한 채널 하나의 진행 상태. 값의 계산은 BroadcastSimulation과 ClipEvents가 담당
+//플레이어가 고른 채널 아이콘. 고르지 않은 값은 None이고 UStreamUITheme가 채널의 기본 아이콘으로 채움
+USTRUCT(BlueprintType)
+struct FChannelIcon
+{
+	GENERATED_BODY()
+
+	//UStreamUITheme::ChannelPictures의 이름
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FName Picture;
+
+	//UStreamUITheme::ChannelIconColors의 이름
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FName Color;
+
+	bool operator==(const FChannelIcon& Other) const = default;
+};
+
+//채널 하나의 장비와 방송 진행 상태. 시작 장비를 들이면 생기고 폐쇄해도 남음. 값의 계산은 BroadcastSimulation과 ClipEvents가 담당
 USTRUCT(BlueprintType)
 struct FChannelState
 {
@@ -154,8 +203,23 @@ struct FChannelState
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	FName ChannelId;
 
+	//플레이어가 지은 채널 이름. 비어 있으면 채널 정의의 기본 이름을 씀
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FString ChannelName;
+
+	//플레이어가 지은 방송 이름. 비어 있으면 채널 정의의 기본 방송 제목을 씀
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FString BroadcastTitle;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FChannelIcon Icon;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	EBroadcastState BroadcastState = EBroadcastState::Offline;
+
+	//장비만 들이고 아직 한 번도 개설하지 않은 채널인지 여부. 폐쇄한 채널은 false
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	bool bNeverOpened = false;
 
 	//게이지별 남은 비율(0~1). 게이지가 없는 채널은 비어 있음
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
@@ -182,6 +246,14 @@ struct FChannelState
 
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")
 	double Subscribers = 0.0;
+
+	//최근 며칠의 기록. 오래된 것부터이며 ChannelTrend가 기록하고 읽음
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	TArray<FChannelDayRecord> PastDays;
+
+	//오늘 0시부터 쌓는 기록
+	UPROPERTY(BlueprintReadOnly, Category = "Channel")
+	FChannelDayRecord Today;
 
 	//채널의 신선도(0~1). 클립·업그레이드로 오르고 시간이 지나며 내려감. 플레이어에게는 숫자로 보이지 않는 값
 	UPROPERTY(BlueprintReadOnly, Category = "Channel")

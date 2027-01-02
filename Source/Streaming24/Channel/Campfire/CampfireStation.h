@@ -324,6 +324,9 @@ private:
 	//연료가 남은 채 꺼졌는지 여부. 이때는 숯불이 빨리 식음
 	bool bDoused = false;
 
+	//열려 있지 않은 채널의 불이 자는 동안 비에 꺼졌는지 여부. 수면 리포트에 나오지 않아 리포트를 닫을 때 알림
+	bool bRainedOutAsleep = false;
+
 	//연료가 남은 채 꺼진 직후 1에서 0으로 줄어드는 값
 	float DouseSmoke = 0.f;
 
@@ -389,6 +392,10 @@ private:
 	void HandleTutorialFinished() { AnnounceFirewood(false); }
 
 	void ShowMessage(const FText& Text) const;
+
+	void ShowRainedOutMessage() const;
+
+	void HandleSleepEnded();
 
 	const UCampfireBehavior& GetCampfireBehavior() const;
 

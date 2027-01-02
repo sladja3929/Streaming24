@@ -39,9 +39,6 @@ struct FSleepChannelReport
 	//방송 사고가 처음 기록된 시각. 없었으면 INDEX_NONE
 	int32 FirstAccidentMinutes = INDEX_NONE;
 
-	TArray<float> StartGauges;
-	TArray<float> EndGauges;
-
 	TArray<FSleepMissedEvent> MissedEvents;
 };
 

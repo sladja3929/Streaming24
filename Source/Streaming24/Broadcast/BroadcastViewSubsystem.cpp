@@ -5,19 +5,19 @@
 #include "Broadcast/BroadcastViewPlan.h"
 #include "Channel/BroadcastCameraComponent.h"
 #include "Channel/ChannelStation.h"
-#include "Clock/GameClockSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "ContentStreaming.h"
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
 #include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Player/StreamLocalPlayer.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "UObject/UObjectIterator.h"
 
@@ -38,10 +38,6 @@ namespace
 	//휴대 화면을 열 때 이동 평균의 시작값. 여는 순간의 끊김을 느린 PC로 보지 않게 함
 	constexpr float InitialFrameSeconds = 1.f / 60.f;
 
-	//환경광은 본 화면을 그릴 때만 16프레임에 나눠 갱신됨(ReflectionEnvironmentRealTimeCapture.cpp. 하늘 3, 구름 3, 나머지 10)
-	//가려질 때 하다 만 갱신은 옛 하늘로 끝나므로 그다음 한 바퀴까지 그림
-	constexpr int32 AmbientRefreshFrameCount = 34;
-
 	//방송 카메라 위치를 텍스처 스트리밍에 남겨 두는 시간. 화면 여러 개를 번갈아 찍는 간격보다 길게 둠
 	constexpr float StreamingViewSeconds = 2.f;
 
@@ -58,7 +54,7 @@ namespace
 	TAutoConsoleVariable<float> CVarRateScale(
 		TEXT("Stream.BroadcastView.RateScale"),
 		1.f,
-		TEXT("방송 화면을 새로 찍는 빈도 비율(0.1~1). 본 화면을 가리는 PC 전체 화면에는 적용하지 않음"),
+		TEXT("방송 화면을 새로 찍는 빈도 비율(0.1~1). PC 방송 탭에는 적용하지 않음"),
 		ECVF_Scalability);
 
 	TAutoConsoleVariable<int32> CVarShadows(
@@ -76,7 +72,13 @@ namespace
 	TAutoConsoleVariable<int32> CVarFullDetail(
 		TEXT("Stream.BroadcastView.FullDetail"),
 		1,
-		TEXT("0이면 방송 화면에서 블룸, 먼 숲, 튜닝 데이터의 SkippedFoliage에 적은 식생을 뺌. 본 화면과 PC 전체 화면에는 적용하지 않음"),
+		TEXT("0이면 방송 화면에서 블룸, 먼 숲, 튜닝 데이터의 SkippedFoliage에 적은 식생을 뺌. 본 화면과 PC 방송 탭에는 적용하지 않음"),
+		ECVF_Scalability);
+
+	TAutoConsoleVariable<float> CVarPCResolutionScale(
+		TEXT("Stream.BroadcastView.PCResolutionScale"),
+		1.5f,
+		TEXT("PC 방송 탭의 영상을 그릴 때 본 화면 렌더 배율에 곱하는 값(0.5~2). 곱한 결과는 100%를 넘지 않음"),
 		ECVF_Scalability);
 
 	FIntPoint GetTargetSize(const FBroadcastViewTuning& Tuning)
@@ -92,7 +94,6 @@ void UBroadcastViewSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	Simulation = Collection.InitializeDependency<UBroadcastSimSubsystem>();
 	Progress = Collection.InitializeDependency<UStreamProgressSubsystem>();
-	Clock = Collection.InitializeDependency<UGameClockSubsystem>();
 	FWorldDelegates::LevelAddedToWorld.AddUObject(this, &UBroadcastViewSubsystem::HandleLevelAdded);
 }
 
@@ -103,7 +104,7 @@ bool UBroadcastViewSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
 
 bool UBroadcastViewSubsystem::IsTickable() const
 {
-	return IsInitialized() && bWatching;
+	return IsInitialized() && (bWatching || bOnMainView);
 }
 
 TStatId UBroadcastViewSubsystem::GetStatId() const
@@ -115,7 +116,17 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	//Release 없이 사라진 위젯이 본 화면을 꺼 둔 채로 남지 않게 함
+	//HideFromMainView 없이 사라진 위젯이 본 화면을 방송 카메라에 둔 채로 남지 않게 함
+	if (bOnMainView && !MainViewer.IsValid())
+	{
+		StopMainView();
+	}
+
+	if (!bWatching)
+	{
+		return;
+	}
+
 	if (!Viewer.IsValid())
 	{
 		StopWatching();
@@ -123,14 +134,13 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 	}
 
 	const FBroadcastViewTuning& Tuning = UStreamTuningData::Get()->BroadcastView;
-	//본 화면을 그리지 않는 동안에는 GPU가 비므로 단계와 상관없이 원래 빈도로 찍음
-	const float RateScale = bWorldViewCovered ? 1.f : FMath::Clamp(CVarRateScale.GetValueOnGameThread(), 0.1f, 1.f);
+	const float RateScale = FMath::Clamp(CVarRateScale.GetValueOnGameThread(), 0.1f, 1.f);
 	SmoothedFrameSeconds = SmoothedFrameSeconds > 0.f ? SmoothedFrameSeconds : FMath::Min(DeltaTime, InitialFrameSeconds);
 	//저장·로딩 같은 한 번의 멈춤을 느린 PC로 보지 않게 평균의 두 배까지만 반영
 	const float FrameSample = FMath::Min(DeltaTime, SmoothedFrameSeconds * 2.f);
 	SmoothedFrameSeconds = FMath::Lerp(SmoothedFrameSeconds, FrameSample, 1.f - FMath::Exp(-FrameSample / FrameSmoothSeconds));
 	//본 화면을 먼저 지키려고, 프레임이 모자란 만큼 겹쳐 찍는 빈도를 줄임
-	const float Slowdown = bWorldViewCovered ? 1.f : BroadcastViewPlan::GetSlowdown(SmoothedFrameSeconds, GEngine ? GEngine->GetMaxFPS() : 0.f);
+	const float Slowdown = BroadcastViewPlan::GetSlowdown(SmoothedFrameSeconds, GEngine ? GEngine->GetMaxFPS() : 0.f);
 	TArray<const AChannelStation*, TInlineAllocator<8>> Stations;
 	TArray<FBroadcastFeedTiming, TInlineAllocator<8>> Timings;
 
@@ -154,24 +164,15 @@ void UBroadcastViewSubsystem::Tick(float DeltaTime)
 	}
 
 	//본 화면과 겹쳐 그릴 때는 찍은 다음 프레임을 비워, 느린 PC나 화면이 여러 개일 때도 매 프레임 찍지 않게 함
-	const bool bSkipFrame = bCapturedLastFrame && !bWorldViewCovered;
-	bCapturedLastFrame = false;
-
-	if (bSkipFrame)
+	if (bCapturedLastFrame)
 	{
+		bCapturedLastFrame = false;
 		return;
 	}
 
 	const int32 Picked = BroadcastViewPlan::PickNext(Timings);
-	const bool bCaptureWaiting = Feeds.IsValidIndex(Picked);
 
-	//가려진 본 화면을 그리는 프레임에는 캡처를 겹치지 않음
-	if (bWorldViewCovered && UpdateCoveredWorldView(DeltaTime, bCaptureWaiting))
-	{
-		return;
-	}
-
-	if (bCaptureWaiting)
+	if (Feeds.IsValidIndex(Picked))
 	{
 		CaptureFeed(*Stations[Picked], Feeds[Picked]);
 		bCapturedLastFrame = true;
@@ -210,58 +211,62 @@ void UBroadcastViewSubsystem::Watch(const UObject& InViewer, TConstArrayView<FNa
 	DEBUG_LOG(TEXT("방송 화면 %d개 보기: %s"), Feeds.Num(), *GetNameSafe(&InViewer));
 }
 
-void UBroadcastViewSubsystem::SetWorldViewCovered(const UObject& InViewer, bool bCovered)
+bool UBroadcastViewSubsystem::ShowOnMainView(const UObject& InViewer, FName ChannelId, const FIntRect& PixelRect)
 {
-	if (!bWatching || Viewer != &InViewer || bWorldViewCovered == bCovered)
+	const AChannelStation* Station = FindOpenedStation(ChannelId);
+	const UBroadcastCameraComponent* Camera = Station && Station->IsBroadcasting() ? Station->GetBroadcastCamera() : nullptr;
+	UStreamLocalPlayer* Player = GetStreamPlayer();
+
+	if (!Camera || !Player || PixelRect.Area() <= 0)
 	{
-		return;
+		HideFromMainView(InViewer);
+		return false;
 	}
 
-	bWorldViewCovered = bCovered;
-	bCoveredWorldDrawn = false;
-	WorldHiddenSeconds = 0.f;
-	WorldRefreshedMinutes = Clock->GetSmoothTotalMinutes();
-	WorldRefreshFrames = 0;
-	SmoothedFrameSeconds = 0.f;
-	SetWorldRendering(!bCovered);
+	FBroadcastWorldView WorldView;
+	WorldView.Location = Camera->GetComponentLocation();
+	WorldView.Rotation = Camera->GetComponentRotation();
+	WorldView.FieldOfView = Camera->GetFieldOfView();
+	WorldView.PixelRect = PixelRect;
+	WorldView.ResolutionScale = FMath::Clamp(CVarPCResolutionScale.GetValueOnGameThread(), 0.5f, 2.f);
+	WorldView.ViewActor = Station;
+	//카메라 자신의 메시가 렌즈 앞을 가리지 않게 함
+	WorldView.HiddenComponents.Add(Station->GetBroadcastCamera());
+
+	for (UPrimitiveComponent* Part : Station->GetCameraParts())
+	{
+		WorldView.HiddenComponents.Add(Part);
+	}
+
+	MainViewer = &InViewer;
+	bOnMainView = true;
+	Player->SetBroadcastView(WorldView);
+	return Player->IsBroadcastViewDrawn();
 }
 
-bool UBroadcastViewSubsystem::UpdateCoveredWorldView(float DeltaTime, bool bCaptureWaiting)
+void UBroadcastViewSubsystem::HideFromMainView(const UObject& InViewer)
 {
-	const FBroadcastViewTuning& Tuning = UStreamTuningData::Get()->BroadcastView;
-
-	if (WorldRefreshFrames <= 0 && Tuning.AmbientRefreshInterval > 0.f)
+	if (bOnMainView && MainViewer == &InViewer)
 	{
-		const double GameMinutes = Clock->GetSmoothTotalMinutes();
-		WorldHiddenSeconds += DeltaTime;
-
-		//저장을 불러오면 시각이 뒤로 갈 수도 있음
-		if (WorldHiddenSeconds >= Tuning.AmbientRefreshInterval || FMath::Abs(GameMinutes - WorldRefreshedMinutes) >= Tuning.AmbientRefreshGameMinutes)
-		{
-			WorldHiddenSeconds = 0.f;
-			WorldRefreshedMinutes = GameMinutes;
-			WorldRefreshFrames = AmbientRefreshFrameCount;
-		}
+		StopMainView();
 	}
-
-	//찍을 채널이 밀려 있으면 번갈아 그려 방송 화면이 멈추지 않게 함
-	bCoveredWorldDrawn = WorldRefreshFrames > 0 && !(bCaptureWaiting && bCoveredWorldDrawn);
-
-	if (bCoveredWorldDrawn)
-	{
-		--WorldRefreshFrames;
-	}
-
-	SetWorldRendering(bCoveredWorldDrawn);
-	return bCoveredWorldDrawn;
 }
 
-void UBroadcastViewSubsystem::SetWorldRendering(bool bEnabled) const
+void UBroadcastViewSubsystem::StopMainView()
 {
-	if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+	bOnMainView = false;
+	MainViewer.Reset();
+
+	if (UStreamLocalPlayer* Player = GetStreamPlayer())
 	{
-		Viewport->bDisableWorldRendering = !bEnabled;
+		Player->ClearBroadcastView();
 	}
+}
+
+UStreamLocalPlayer* UBroadcastViewSubsystem::GetStreamPlayer() const
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	return Controller ? Cast<UStreamLocalPlayer>(Controller->Player) : nullptr;
 }
 
 UTexture* UBroadcastViewSubsystem::GetPicture(FName ChannelId) const
@@ -346,8 +351,7 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 	Component->LODDistanceFactor = FMath::Max(CVarLODScale.GetValueOnGameThread(), 0.1f);
 	Component->ShowFlags.SetDynamicShadows(CVarShadows.GetValueOnGameThread() >= (Camera->NeedsShadows() ? 1 : 2));
 
-	//PC 전체 화면은 본 화면을 그리지 않아 여유가 있고 화면도 크므로 빼지 않음
-	const bool bFullDetail = bWorldViewCovered || CVarFullDetail.GetValueOnGameThread() != 0;
+	const bool bFullDetail = CVarFullDetail.GetValueOnGameThread() != 0;
 	Component->ShowFlags.SetBloom(bFullDetail);
 
 	//식생은 월드 파티션 구역과 함께 들어오므로 레벨이 더해지면 숨길 목록을 다시 만듦
@@ -375,16 +379,7 @@ void UBroadcastViewSubsystem::CaptureFeed(const AChannelStation& Station, FBroad
 	const float HalfFOV = FMath::DegreesToRadians(FMath::Clamp(Component->FOVAngle, 1.f, 170.f) * 0.5f);
 	IStreamingManager::Get().AddViewInformation(Camera->GetComponentLocation(), Size.X, Size.X / FMath::Tan(HalfFOV), 1.f, false, StreamingViewSeconds, nullptr, GetWorld());
 
-	//예약한 캡처는 본 화면을 그릴 때 처리되므로, 본 화면을 그리지 않는 동안에는 바로 찍음
-	if (bWorldViewCovered)
-	{
-		Component->CaptureScene();
-	}
-	else
-	{
-		Component->CaptureSceneDeferred();
-	}
-
+	Component->CaptureSceneDeferred();
 	Feed.ElapsedSeconds = 0.f;
 	Feed.bHasPicture = true;
 }
@@ -449,12 +444,6 @@ void UBroadcastViewSubsystem::Release(const UObject& InViewer)
 
 void UBroadcastViewSubsystem::StopWatching()
 {
-	if (bWorldViewCovered)
-	{
-		bWorldViewCovered = false;
-		SetWorldRendering(true);
-	}
-
 	DestroyCaptures(Feeds);
 	Feeds.Reset();
 	Viewer.Reset();
@@ -478,6 +467,11 @@ void UBroadcastViewSubsystem::DestroyCaptures(TConstArrayView<FBroadcastFeed> Ol
 
 void UBroadcastViewSubsystem::Deinitialize()
 {
+	if (bOnMainView)
+	{
+		StopMainView();
+	}
+
 	if (bWatching)
 	{
 		StopWatching();

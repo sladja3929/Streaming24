@@ -30,7 +30,7 @@ void UBroadcastSimSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	Clock->OnMinuteStep.AddUObject(this, &UBroadcastSimSubsystem::HandleMinuteStep);
 	Progress->OnProgressLoaded.AddUObject(this, &UBroadcastSimSubsystem::HandleProgressLoaded);
-	Progress->OnChannelOpened.AddUObject(this, &UBroadcastSimSubsystem::HandleChannelOpened);
+	Progress->OnEquipmentAdded.AddUObject(this, &UBroadcastSimSubsystem::HandleEquipmentAdded);
 	Progress->OnChannelClosed.AddUObject(this, &UBroadcastSimSubsystem::HandleChannelClosed);
 }
 
@@ -56,12 +56,7 @@ bool UBroadcastSimSubsystem::RegisterStation(AChannelStation* Station)
 	}
 
 	Stations.Add(Station);
-
-	if (Definition->bOpenAtNewGame)
-	{
-		Progress->OpenChannel(*Definition);
-	}
-
+	EnsureEquipment(*Definition);
 	return true;
 }
 
@@ -146,7 +141,7 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 	for (const AChannelStation* Station : Stations)
 	{
 		const UChannelDefinition& Definition = *Station->GetDefinition();
-		FChannelState* FoundState = Progress->FindChannel(Definition.ChannelId);
+		FChannelState* FoundState = Progress->FindOpenOrClosedChannel(Definition.ChannelId);
 
 		if (!FoundState)
 		{
@@ -158,6 +153,14 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 		Definition.PrepareState(State);
 		const EBroadcastState Previous = State.BroadcastState;
 		const FChannelContext Context = MakeContext(Definition);
+
+		//열려 있지 않은 채널은 방송 계산 없이 장비만 돌아감
+		if (!Station->IsOpened())
+		{
+			Definition.GetBehavior().AdvanceMinute(Context, State);
+			continue;
+		}
+
 		Revenue += BroadcastSimulation::AdvanceMinute(Context, Clock->GetTuning(), State);
 		ClipEvents::AdvanceMinute(Context, Clock->GetTuning().Clip, Progress->GetWeatherSeed(), State);
 
@@ -172,6 +175,7 @@ void UBroadcastSimSubsystem::HandleMinuteStep(int32 TotalMinutes)
 	//방금 계산한 1분은 끝난 날에 속하므로 더한 뒤 정산
 	if (TotalMinutes % GameTime::MinutesPerDay == 0)
 	{
+		Progress->RecordDay(TotalMinutes / GameTime::MinutesPerDay);
 		Progress->Settle(TotalMinutes);
 	}
 
@@ -199,14 +203,12 @@ void UBroadcastSimSubsystem::HandleProgressLoaded()
 	{
 		const UChannelDefinition& Definition = *Station->GetDefinition();
 
-		//저장 시점에 없던 기본 채널·게이지·재료를 채움
-		if (FChannelState* State = Progress->FindChannel(Definition.ChannelId))
+		//저장 시점에 없던 기본 채널·장비·게이지·재료를 채움
+		EnsureEquipment(Definition);
+
+		if (FChannelState* State = Progress->FindOpenOrClosedChannel(Definition.ChannelId))
 		{
 			Definition.PrepareState(*State);
-		}
-		else if (Definition.bOpenAtNewGame)
-		{
-			Progress->OpenChannel(Definition);
 		}
 
 		ResetStation(*Station);
@@ -218,11 +220,28 @@ void UBroadcastSimSubsystem::HandleProgressLoaded()
 void UBroadcastSimSubsystem::ResetStation(AChannelStation& Station)
 {
 	Station.DiscardTakenMaterials();
-	Station.RefreshOpened();
+	Station.RefreshShown();
 	Station.NotifyProgressLoaded();
 }
 
-void UBroadcastSimSubsystem::HandleChannelOpened(FName ChannelId)
+void UBroadcastSimSubsystem::EnsureEquipment(const UChannelDefinition& Definition)
+{
+	if (Progress->FindOpenOrClosedChannel(Definition.ChannelId))
+	{
+		return;
+	}
+
+	if (Definition.bOpenAtNewGame)
+	{
+		Progress->OpenChannel(Definition);
+	}
+	else if (Shop->HasChannelSet(Definition))
+	{
+		Progress->AddEquipment(Definition);
+	}
+}
+
+void UBroadcastSimSubsystem::HandleEquipmentAdded(FName ChannelId)
 {
 	if (AChannelStation* Station = FindStation(ChannelId))
 	{
@@ -234,7 +253,6 @@ void UBroadcastSimSubsystem::HandleChannelClosed(FName ChannelId)
 {
 	if (AChannelStation* Station = FindStation(ChannelId))
 	{
-		ResetStation(*Station);
 		Station->RefreshClipEvent();
 	}
 }

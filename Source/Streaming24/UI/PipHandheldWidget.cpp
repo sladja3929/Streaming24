@@ -59,6 +59,7 @@ void UPipHandheldWidget::NativeOnInitialized()
 	{
 		Progress->OnChannelOpened.AddUObject(this, &UPipHandheldWidget::HandleChannelChanged);
 		Progress->OnChannelClosed.AddUObject(this, &UPipHandheldWidget::HandleChannelChanged);
+		Progress->OnChannelProfileChanged.AddUObject(this, &UPipHandheldWidget::HandleChannelChanged);
 		Progress->OnProgressLoaded.AddUObject(this, &UPipHandheldWidget::HandleProgressLoaded);
 	}
 }
@@ -225,6 +226,7 @@ void UPipHandheldWidget::NativeDestruct()
 	{
 		Progress->OnChannelOpened.RemoveAll(this);
 		Progress->OnChannelClosed.RemoveAll(this);
+		Progress->OnChannelProfileChanged.RemoveAll(this);
 		Progress->OnProgressLoaded.RemoveAll(this);
 	}
 

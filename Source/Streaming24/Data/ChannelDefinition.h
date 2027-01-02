@@ -7,6 +7,7 @@
 #include "Curves/CurveFloat.h"
 #include "Data/ClipEventDefinition.h"
 #include "Data/DayPhaseMultipliers.h"
+#include "Data/LiveChatData.h"
 #include "Engine/DataAsset.h"
 #include "Weather/StreamWeather.h"
 #include "ChannelDefinition.generated.h"
@@ -79,10 +80,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
 	FName ChannelId;
 
+	//채널의 종류를 부르는 말. 아직 개설하지 않은 채널은 이 이름으로 보임
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
 	FText DisplayName;
 
-	//새 게임부터 운영하는 채널 여부. false면 PC에서 장비를 사서 개설
+	//플레이어가 이름을 짓지 않고 개설한 채널의 이름. 비우면 DisplayName을 씀
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
+	FText DefaultChannelName;
+
+	//시청 화면에서 영상 아래에 보이는 방송 제목. 비우면 DisplayName을 씀
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
+	FText BroadcastTitle;
+
+	//시작 장비를 처음부터 가지고 새 게임부터 운영하는 채널 여부. false면 상점에서 장비를 산 뒤 개설
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Channel")
 	bool bOpenAtNewGame = false;
 
@@ -135,6 +145,10 @@ public:
 	//조건이 맞는 이벤트가 항상 있을 때의 하루 평균 횟수. 최소 간격은 튜닝 데이터에서 지정
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Clip", meta = (ClampMin = "0"))
 	float ClipEventsPerDay = 1.5f;
+
+	//이 채널에서만 나오는 채팅 문구. 공통 문구는 튜닝 데이터에 있음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chat")
+	TArray<FChatLineSet> ChatLines;
 #pragma endregion
 
 #pragma region "Public Functions"

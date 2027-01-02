@@ -5,6 +5,7 @@
 #include "Data/ChannelDefinition.h"
 #include "Data/StreamTuningData.h"
 #include "Progress/ChannelState.h"
+#include "Progress/ChannelTrend.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -144,11 +145,17 @@ double BroadcastSimulation::AdvanceMinute(const FChannelContext& Context, const 
 	State.RevenuePerHour = State.Viewers * Tuning.RevenuePerViewerHour;
 	const double Revenue = State.RevenuePerHour / GameTime::MinutesPerHour;
 	State.TotalRevenue += Revenue;
+	ChannelTrend::RecordMinute(State, Revenue);
 
 	return Revenue;
 }
 
+bool BroadcastSimulation::IsStale(const UStreamTuningData& Tuning, const FChannelState& State)
+{
+	return State.Freshness < Tuning.StaleNoticeFreshness;
+}
+
 bool BroadcastSimulation::IsGoingStale(const UStreamTuningData& Tuning, const FChannelState& State)
 {
-	return State.Freshness < Tuning.StaleNoticeFreshness && State.Freshness > CalculateEstablishment(Tuning, State.Subscribers) + FreshnessSettledRange;
+	return IsStale(Tuning, State) && State.Freshness > CalculateEstablishment(Tuning, State.Subscribers) + FreshnessSettledRange;
 }

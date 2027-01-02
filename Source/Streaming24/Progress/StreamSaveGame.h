@@ -46,7 +46,7 @@ public:
 	UPROPERTY()
 	TArray<FChannelState> Channels;
 
-	//폐쇄된 채널. 장비와 재고를 유지
+	//장비는 있지만 열려 있지 않은 채널. 아직 개설하지 않았거나 폐쇄한 경우
 	UPROPERTY()
 	TArray<FChannelState> ClosedChannels;
 

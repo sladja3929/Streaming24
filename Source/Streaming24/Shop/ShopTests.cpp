@@ -68,32 +68,42 @@ bool FShopPurchaseTest::RunTest(const FString& Parameters)
 	Wood->Quantity = 5;
 
 	Progress.AddMoney(90.0);
-	TestTrue(TEXT("개설 전에는 재료 구매 불가"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::NotUsable);
+	TestTrue(TEXT("시작 장비가 없으면 재료 구매 불가"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::NotUsable);
 	TestTrue(TEXT("돈 부족"), ShopTransaction::Purchase(*Equipment, Progress) == EPurchaseResult::NotEnoughMoney);
 	TestEqual(TEXT("실패하면 돈 유지"), Progress.GetMoney(), 90.0);
 	TestEqual(TEXT("실패하면 기록 없음"), Progress.GetPurchaseCount(TEXT("Equipment")), 0);
 
 	Progress.AddMoney(50.0);
-	TestTrue(TEXT("채널 개설"), ShopTransaction::Purchase(*Equipment, Progress) == EPurchaseResult::Available);
+	TestTrue(TEXT("시작 장비 구매"), ShopTransaction::Purchase(*Equipment, Progress) == EPurchaseResult::Available);
 	TestEqual(TEXT("차감"), Progress.GetMoney(), 40.0);
 	TestTrue(TEXT("한 번만 구매 가능"), ShopTransaction::Check(*Equipment, Progress) == EPurchaseResult::SoldOut);
+	TestTrue(TEXT("구매 기록이 없어도 이미 있는 장비는 다시 팔지 않음"), ShopTransaction::Check(*Fixture.MakeItem<UChannelShopItem>(TEXT("Unrecorded"), 10.0), Progress) == EPurchaseResult::SoldOut);
+	TestNull(TEXT("시작 장비를 사도 채널은 열리지 않음"), Progress.FindChannel(TEXT("Test")));
+	TestTrue(TEXT("개설할 수 있다고 안내"), Equipment->IsOwnedTextNextStep(Progress) && !Equipment->GetOwnedText(Progress).IsEmpty());
 
-	const FChannelState* State = Progress.FindChannel(TEXT("Test"));
+	const FChannelState* State = Progress.FindOpenOrClosedChannel(TEXT("Test"));
 
-	if (!TestNotNull(TEXT("개설된 상태"), State))
+	if (!TestNotNull(TEXT("사자마자 쓸 수 있는 장비"), State))
 	{
 		return false;
 	}
 
 	TestEqual(TEXT("초기 재고"), State->MaterialStock.FindRef(TEXT("Wood")), 2);
 	TestEqual(TEXT("초기 게이지"), State->Gauges, TArray<float>({ 1.f }));
-	TestTrue(TEXT("재료 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available);
-	TestEqual(TEXT("재고 추가"), Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 7);
+	TestTrue(TEXT("개설하지 않아도 재료 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available);
+	TestEqual(TEXT("재고 추가"), Progress.FindOpenOrClosedChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 7);
 	UMaterialShopItem* Unknown = Fixture.MakeItem<UMaterialShopItem>(TEXT("Unknown"), 1.0);
 	Unknown->Material = NewObject<UChannelMaterialDefinition>();
 	TestTrue(TEXT("채널에서 쓰지 않는 재료는 구매 불가"), ShopTransaction::Purchase(*Unknown, Progress) == EPurchaseResult::NotUsable);
 	TestEqual(TEXT("효과 없는 항목에 돈을 쓰지 않음"), Progress.GetMoney(), 10.0);
 	TestTrue(TEXT("잔액 부족"), ShopTransaction::Check(*Wood, Progress) == EPurchaseResult::NotEnoughMoney);
+
+	TestTrue(TEXT("개설은 무료이고 사 둔 재료가 이어짐"), Progress.OpenChannel(*Fixture.Channel) && Progress.GetMoney() == 10.0 && Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")) == 7);
+	TestTrue(TEXT("폐쇄"), Progress.CloseChannel(TEXT("Test")));
+	Progress.AddMoney(20.0);
+	TestTrue(TEXT("폐쇄 중에도 재료 구매"), ShopTransaction::Purchase(*Wood, Progress) == EPurchaseResult::Available && Progress.FindOpenOrClosedChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")) == 12);
+	TestTrue(TEXT("폐쇄한 뒤에는 개설 안내를 띄우지 않음"), Equipment->GetOwnedText(Progress).IsEmpty());
+	TestTrue(TEXT("폐쇄해도 시작 장비는 가진 그대로"), ShopTransaction::Check(*Equipment, Progress) == EPurchaseResult::SoldOut);
 	return true;
 }
 
@@ -110,7 +120,7 @@ bool FShopReusableMaterialTest::RunTest(const FString& Parameters)
 	Record->Quantity = 5;
 	Progress.AddMoney(100.0);
 
-	TestTrue(TEXT("개설 전에는 구매 불가"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::NotUsable);
+	TestTrue(TEXT("시작 장비가 없으면 구매 불가"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::NotUsable);
 	Progress.OpenChannel(*Fixture.Channel);
 	TestTrue(TEXT("구매"), ShopTransaction::Purchase(*Record, Progress) == EPurchaseResult::Available);
 	TestEqual(TEXT("수량과 관계없이 하나"), Progress.FindChannel(TEXT("Test"))->MaterialStock.FindRef(TEXT("Wood")), 1);
@@ -185,7 +195,7 @@ bool FShopRequiredItemTest::RunTest(const FString& Parameters)
 	UModifierShopItem* Third = Fixture.MakeItem<UModifierShopItem>(TEXT("Third"), 20.0);
 	Third->RequiredItem = Second;
 
-	TestTrue(TEXT("채널이 없으면 채널부터 안내"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::NotUsable);
+	TestTrue(TEXT("시작 장비가 없으면 장비부터 안내"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::NotUsable);
 	Progress.OpenChannel(*Fixture.Channel);
 	TestTrue(TEXT("돈이 없어도 앞 단계부터 안내"), ShopTransaction::Check(*Third, Progress) == EPurchaseResult::RequiredItemMissing);
 
@@ -310,9 +320,13 @@ bool FShopDecorTest::RunTest(const FString& Parameters)
 	Candle->SetPlaced(Progress, false);
 	TestTrue(TEXT("사지 않은 물건은 놓거나 치울 수 없음"), !Candle->IsPlaced(Progress) && Progress.FindChannel(TEXT("Test"))->HiddenDecor.IsEmpty());
 
+	TArray<FName> Purchased;
+	Progress.OnItemPurchased.AddLambda([&Purchased](FName ItemId) { Purchased.Add(ItemId); });
 	TestTrue(TEXT("캔들 구매"), ShopTransaction::Purchase(*Candle, Progress) == EPurchaseResult::Available);
+	TestTrue(TEXT("구매 알림은 한 번"), Purchased.Num() == 1 && Purchased[0] == Candle->ItemId);
 	TestTrue(TEXT("사면 바로 놓임"), Candle->IsPlaced(Progress));
 	TestTrue(TEXT("한 번만 구매 가능"), ShopTransaction::Purchase(*Candle, Progress) == EPurchaseResult::SoldOut);
+	TestEqual(TEXT("사지 못하면 알리지 않음"), Purchased.Num(), 1);
 
 	const FChannelModifiers CandleModifiers = ShopTransaction::CollectModifiers(Items, Progress, TEXT("Test"));
 	TestEqual(TEXT("산 물건의 유입"), CandleModifiers.BaseInflowBonus, 5.f);
@@ -338,6 +352,12 @@ bool FShopDecorTest::RunTest(const FString& Parameters)
 
 	Candle->SetPlaced(Progress, true);
 	TestTrue(TEXT("다시 놓기"), Candle->IsPlaced(Progress));
+
+	Progress.GetMissions().bTutorial = false;
+	TestTrue(TEXT("폐쇄해도 놓인 그대로"), Progress.CloseChannel(TEXT("Test")) && Candle->IsPlaced(Progress));
+	Candle->SetPlaced(Progress, false);
+	TestFalse(TEXT("폐쇄한 동안에도 치울 수 있음"), Candle->IsPlaced(Progress));
+	TestTrue(TEXT("재개설해도 치운 그대로"), Progress.OpenChannel(*Fixture.Channel) && !Candle->IsPlaced(Progress));
 	return true;
 }
 

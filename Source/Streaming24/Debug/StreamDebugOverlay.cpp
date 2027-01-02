@@ -128,7 +128,7 @@ void StreamDebugOverlay::Draw(UCanvas& Canvas, const UWorld& World)
 
 	for (const FChannelState& Channel : Progress->GetClosedChannels())
 	{
-		Lines.Add(FString::Printf(TEXT("%s [폐쇄됨]"), *Channel.ChannelId.ToString()));
+		Lines.Add(FString::Printf(TEXT("%s [%s]"), *Channel.ChannelId.ToString(), Channel.bNeverOpened ? TEXT("개설 전") : TEXT("폐쇄됨")));
 	}
 
 	if (Progress->GetChannels().IsEmpty())

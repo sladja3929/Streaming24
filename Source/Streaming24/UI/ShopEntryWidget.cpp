@@ -1,14 +1,16 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "UI/ShopEntryWidget.h"
-#include "Components/Button.h"
-#include "Components/TextBlock.h"
+#include "Components/Image.h"
 #include "Data/ChannelDefinition.h"
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/DecorShopItem.h"
 #include "Shop/ShopSubsystem.h"
+#include "Shop/ShopTransaction.h"
 #include "UI/MoneyFormat.h"
+#include "UI/PurchaseText.h"
+#include "UI/Theme/ThemeWidgets.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -35,6 +37,14 @@ void UShopEntryWidget::SetItem(const UShopItemDefinition& InItem)
 	Item = &InItem;
 	NameText->SetText(InItem.DisplayName);
 	DescriptionText->SetText(InItem.Description);
+	PriceText->SetText(MoneyFormat::Text(InItem.Price));
+	PhotoImage->SetVisibility(InItem.Photo.IsNull() ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+
+	if (!InItem.Photo.IsNull())
+	{
+		PhotoImage->SetBrushFromSoftTexture(InItem.Photo);
+	}
+
 	Refresh();
 }
 
@@ -45,60 +55,63 @@ void UShopEntryWidget::Refresh()
 		return;
 	}
 
+	ChannelText->SetText(Item->Channel ? Progress->GetChannelName(*Item->Channel) : FText::GetEmpty());
 	OwnedText->SetText(Item->GetOwnedText(*Progress));
+	OwnedText->SetColorRole(Item->IsOwnedTextNextStep(*Progress) ? EStreamUIColor::ShopAccent : EStreamUIColor::SiteTextMuted);
 
 	//산 꾸미기는 구매 버튼으로 놓거나 치움
 	if (const UDecorShopItem* Decor = Cast<UDecorShopItem>(Item); Decor && Decor->IsOwned(*Progress))
 	{
-		BuyButton->SetIsEnabled(true);
-		BuyText->SetText(Decor->IsPlaced(*Progress) ? LOCTEXT("Hide", "치우기") : LOCTEXT("Place", "놓기"));
+		SetBuyButton(Decor->IsPlaced(*Progress) ? LOCTEXT("Hide", "치우기") : LOCTEXT("Place", "놓기"), EStreamButtonStyle::SiteSecondary, true);
 		return;
 	}
 
 	const EPurchaseResult Result = Shop->CheckPurchase(*Item);
-	BuyButton->SetIsEnabled(Result == EPurchaseResult::Available);
+
+	if (const FText Reason = PurchaseText::Reason(*Item, Result, *Shop, *Progress); !Reason.IsEmpty())
+	{
+		OwnedText->SetText(Reason);
+		OwnedText->SetColorRole(EStreamUIColor::ShopAccent);
+	}
+
+	FText Label;
 
 	switch (Result)
 	{
+	case EPurchaseResult::NotEnoughMoney:
+		Label = LOCTEXT("NotEnoughMoney", "잔액 부족");
+		break;
 	case EPurchaseResult::SoldOut:
-		BuyText->SetText(LOCTEXT("SoldOut", "구매 완료"));
+		Label = LOCTEXT("SoldOut", "구매 완료");
 		break;
 	case EPurchaseResult::RequiredItemMissing:
-		OwnedText->SetText(FText::Format(LOCTEXT("RequiredItem", "{0}|hpp(을,를) 먼저 구매해 주세요"), Item->RequiredItem->DisplayName));
-		BuyText->SetText(LOCTEXT("RequiredItemMissing", "앞 단계 필요"));
+		Label = LOCTEXT("RequiredItemMissing", "앞 단계 필요");
 		break;
 	case EPurchaseResult::RequiredActionMissing:
-		OwnedText->SetText(FText::Format(LOCTEXT("RequiredAction", "{0} {1}/{2}"), Item->RequiredActionName, Item->GetActionCount(*Progress), Item->RequiredActionCount));
-		BuyText->SetText(LOCTEXT("RequiredActionMissing", "잠김"));
+	case EPurchaseResult::TutorialLocked:
+		Label = LOCTEXT("Locked", "잠김");
 		break;
 	case EPurchaseResult::StorageFull:
-		BuyText->SetText(LOCTEXT("StorageFull", "자리 부족"));
-		break;
-	case EPurchaseResult::TutorialLocked:
-		OwnedText->SetText(LOCTEXT("TutorialLockedReason", "튜토리얼을 마치면 살 수 있습니다"));
-		BuyText->SetText(LOCTEXT("TutorialLocked", "잠김"));
-		break;
-	case EPurchaseResult::MoneyReserved:
-		OwnedText->SetText(FText::Format(LOCTEXT("MoneyReservedReason", "{0} 살 돈을 남겨 주세요"), Shop->GetReservedItem()->DisplayName));
-		BuyText->SetText(MoneyFormat::Text(Item->Price));
+		Label = LOCTEXT("StorageFull", "자리 부족");
 		break;
 	case EPurchaseResult::NotUsable:
-		if (Item->Channel && Progress->IsChannelClosed(Item->Channel->ChannelId))
-		{
-			OwnedText->SetText(LOCTEXT("ClosedReason", "방송 화면에서 채널을 다시 열면 살 수 있습니다"));
-		}
-		//채널을 여는 세트를 사야 그 채널의 나머지 항목이 풀림
-		else if (const UChannelShopItem* Set = Item->Channel ? Shop->FindChannelSet(*Item->Channel) : nullptr; Set && Set != Item)
-		{
-			OwnedText->SetText(FText::Format(LOCTEXT("RequiredSet", "{0}|hpp(을,를) 먼저 구매해 주세요"), Set->DisplayName));
-		}
-
-		BuyText->SetText(LOCTEXT("NotUsable", "채널 필요"));
+		Label = LOCTEXT("NotUsable", "세트 필요");
 		break;
-	default:
-		BuyText->SetText(MoneyFormat::Text(Item->Price));
+	case EPurchaseResult::Available:
+	case EPurchaseResult::MoneyReserved:
+		Label = LOCTEXT("Buy", "구매하기");
 		break;
 	}
+
+	SetBuyButton(Label, EStreamButtonStyle::ShopPrimary, Result == EPurchaseResult::Available);
+}
+
+void UShopEntryWidget::SetBuyButton(const FText& Label, EStreamButtonStyle Style, bool bEnabled)
+{
+	BuyText->SetText(Label);
+	BuyText->SetColorRole(bEnabled ? UStreamUITheme::GetContentColor(Style) : EStreamUIColor::SiteTextMuted);
+	BuyButton->SetButtonStyle(Style);
+	BuyButton->SetIsEnabled(bEnabled);
 }
 
 void UShopEntryWidget::HandleBuyClicked()

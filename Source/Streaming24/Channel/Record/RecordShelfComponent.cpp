@@ -35,7 +35,7 @@ bool URecordShelfComponent::CanInteract_Implementation(const AStreamPlayerCharac
 {
 	const ARecordStation* Station = GetStation();
 
-	if (!Interactor || !ScreenClass || !Station || !Station->IsOpened())
+	if (!Interactor || !ScreenClass || !Station || !Station->CanOperate())
 	{
 		return false;
 	}

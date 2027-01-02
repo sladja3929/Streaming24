@@ -7,6 +7,8 @@
 #include "Data/StreamTuningData.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Progress/ChannelNames.h"
+#include "Progress/ChannelTrend.h"
 #include "Progress/StreamSaveGame.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -67,6 +69,14 @@ void UStreamProgressSubsystem::AddMoney(double Amount)
 FLoanPayment UStreamProgressSubsystem::GetNextPayment() const
 {
 	return LoanRules::GetNextPayment(GetLoanTerms(), Loan);
+}
+
+void UStreamProgressSubsystem::RecordDay(int32 FinishedDay)
+{
+	for (FChannelState& Channel : Channels)
+	{
+		ChannelTrend::RecordMidnight(Channel, FinishedDay);
+	}
 }
 
 void UStreamProgressSubsystem::Settle(int32 TotalMinutes)
@@ -138,26 +148,112 @@ FChannelState* UStreamProgressSubsystem::FindChannel(FName ChannelId)
 	return Channels.FindByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
 }
 
-bool UStreamProgressSubsystem::OpenChannel(const UChannelDefinition& Definition)
+bool UStreamProgressSubsystem::AddEquipment(const UChannelDefinition& Definition)
 {
-	if (Definition.ChannelId.IsNone() || FindChannel(Definition.ChannelId) || IsChannelClosed(Definition.ChannelId))
+	if (Definition.ChannelId.IsNone() || FindOpenOrClosedChannel(Definition.ChannelId))
 	{
 		return false;
 	}
 
-	FChannelState& Added = Channels.AddDefaulted_GetRef();
+	FChannelState& Added = ClosedChannels.AddDefaulted_GetRef();
 	Added.ChannelId = Definition.ChannelId;
-	Added.LaunchEndMinutes = CalculateLaunchEnd(Definition);
+	Added.bNeverOpened = true;
 	Definition.PrepareState(Added);
 
-	DEBUG_LOG(TEXT("채널 개설: %s"), *Definition.ChannelId.ToString());
-	OnChannelOpened.Broadcast(Definition.ChannelId);
+	DEBUG_LOG(TEXT("장비 들임: %s"), *Definition.ChannelId.ToString());
+	OnEquipmentAdded.Broadcast(Definition.ChannelId);
+	return true;
+}
+
+bool UStreamProgressSubsystem::OpenChannel(const UChannelDefinition& Definition)
+{
+	const FName ChannelId = Definition.ChannelId;
+
+	if (ChannelId.IsNone() || FindChannel(ChannelId) || IsGameOver())
+	{
+		return false;
+	}
+
+	AddEquipment(Definition);
+	const int32 Index = ClosedChannels.IndexOfByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
+	FChannelState& State = Channels.Add_GetRef(MoveTemp(ClosedChannels[Index]));
+	ClosedChannels.RemoveAt(Index);
+	//폐쇄했던 채널도 이름과 아이콘까지 처음 개설할 때처럼 기본값에서 시작
+	State.ChannelName.Reset();
+	State.BroadcastTitle.Reset();
+	State.Icon = FChannelIcon();
+	State.Subscribers = 0.0;
+	ChannelTrend::Reset(State);
+	State.LaunchEndMinutes = CalculateLaunchEnd(Definition);
+	State.LaunchScale = State.bNeverOpened ? 1.0 : UStreamTuningData::Get()->ReopenLaunchScale;
+	State.bNeverOpened = false;
+	State.Freshness = 1.0;
+	Definition.PrepareState(State);
+
+	DEBUG_LOG(TEXT("채널 개설: %s, 초반 유입 %.2f"), *ChannelId.ToString(), State.LaunchScale);
+	OnChannelOpened.Broadcast(ChannelId);
 	return true;
 }
 
 bool UStreamProgressSubsystem::IsChannelClosed(FName ChannelId) const
 {
 	return ClosedChannels.ContainsByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
+}
+
+const FChannelState* UStreamProgressSubsystem::FindOpenOrClosedChannel(FName ChannelId) const
+{
+	const FChannelState* Opened = FindChannel(ChannelId);
+	return Opened ? Opened : ClosedChannels.FindByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
+}
+
+FChannelState* UStreamProgressSubsystem::FindOpenOrClosedChannel(FName ChannelId)
+{
+	return const_cast<FChannelState*>(AsConst(*this).FindOpenOrClosedChannel(ChannelId));
+}
+
+bool UStreamProgressSubsystem::NameChannel(FName ChannelId, const FString& Name)
+{
+	FChannelState* State = FindChannel(ChannelId);
+
+	if (!State)
+	{
+		return false;
+	}
+
+	State->ChannelName = ChannelNames::Clean(Name, ChannelNames::MaxNameLength);
+	OnChannelProfileChanged.Broadcast(ChannelId);
+	return true;
+}
+
+bool UStreamProgressSubsystem::SetChannelProfile(FName ChannelId, const FString& Title, const FChannelIcon& Icon)
+{
+	FChannelState* State = FindChannel(ChannelId);
+
+	if (!State)
+	{
+		return false;
+	}
+
+	State->BroadcastTitle = ChannelNames::Clean(Title, ChannelNames::MaxTitleLength);
+	State->Icon = Icon;
+	OnChannelProfileChanged.Broadcast(ChannelId);
+	return true;
+}
+
+FText UStreamProgressSubsystem::GetChannelName(const UChannelDefinition& Definition) const
+{
+	return ChannelNames::GetName(Definition, FindChannel(Definition.ChannelId));
+}
+
+FText UStreamProgressSubsystem::GetBroadcastTitle(const UChannelDefinition& Definition) const
+{
+	return ChannelNames::GetTitle(Definition, FindChannel(Definition.ChannelId));
+}
+
+FChannelIcon UStreamProgressSubsystem::GetChannelIcon(FName ChannelId) const
+{
+	const FChannelState* State = FindChannel(ChannelId);
+	return State ? State->Icon : FChannelIcon();
 }
 
 bool UStreamProgressSubsystem::CloseChannel(FName ChannelId)
@@ -181,32 +277,10 @@ bool UStreamProgressSubsystem::CloseChannel(FName ChannelId)
 	return true;
 }
 
-bool UStreamProgressSubsystem::ReopenChannel(const UChannelDefinition& Definition)
-{
-	const FName ChannelId = Definition.ChannelId;
-	const int32 Index = ClosedChannels.IndexOfByPredicate([ChannelId](const FChannelState& State) { return State.ChannelId == ChannelId; });
-
-	if (Index == INDEX_NONE || IsGameOver())
-	{
-		return false;
-	}
-
-	FChannelState& State = Channels.Add_GetRef(MoveTemp(ClosedChannels[Index]));
-	ClosedChannels.RemoveAt(Index);
-	State.Subscribers = 0.0;
-	State.LaunchEndMinutes = CalculateLaunchEnd(Definition);
-	State.LaunchScale = UStreamTuningData::Get()->ReopenLaunchScale;
-	State.Freshness = 1.0;
-	Definition.PrepareState(State);
-
-	DEBUG_LOG(TEXT("채널 재개설: %s"), *ChannelId.ToString());
-	OnChannelOpened.Broadcast(ChannelId);
-	return true;
-}
-
 void UStreamProgressSubsystem::AddPurchase(FName ItemId)
 {
 	++Purchases.FindOrAdd(ItemId);
+	OnItemPurchased.Broadcast(ItemId);
 }
 
 double UStreamProgressSubsystem::GetTotalRevenue() const

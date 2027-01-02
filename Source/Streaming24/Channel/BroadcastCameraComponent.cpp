@@ -22,13 +22,19 @@ UBroadcastCameraComponent::UBroadcastCameraComponent()
 bool UBroadcastCameraComponent::CanInteract_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	const AChannelStation* Station = GetStation();
-	return Station && Station->IsOpened();
+	return Station && Station->CanOperate();
 }
 
 FText UBroadcastCameraComponent::GetInteractionPrompt_Implementation(const AStreamPlayerCharacter* Interactor) const
 {
 	const AChannelStation* Station = GetStation();
 	return Station && Station->IsBroadcasting() ? TurnOffPrompt : TurnOnPrompt;
+}
+
+FText UBroadcastCameraComponent::GetInteractionBlockReason_Implementation(const AStreamPlayerCharacter* Interactor) const
+{
+	const AChannelStation* Station = GetStation();
+	return Station && Station->IsOpened() ? FText::GetEmpty() : NSLOCTEXT("BroadcastCamera", "NotOpened", "PC에서 먼저 채널을 개설해 주세요");
 }
 
 float UBroadcastCameraComponent::GetInteractionHoldTime_Implementation(const AStreamPlayerCharacter* Interactor) const

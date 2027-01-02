@@ -48,6 +48,9 @@ namespace BroadcastSimulation
 	//게임 1분 진행. 이번 1분의 수익 반환
 	STREAMING24_API double AdvanceMinute(const FChannelContext& Context, const UStreamTuningData& Tuning, FChannelState& State);
 
+	//신선도가 알릴 만큼 낮은지 여부. 더 내려가지 않고 멈춘 채널도 포함
+	STREAMING24_API bool IsStale(const UStreamTuningData& Tuning, const FChannelState& State);
+
 	//새로운 것이 없어 신선도가 알릴 만큼 낮고 더 내려가는 중인지 여부
 	STREAMING24_API bool IsGoingStale(const UStreamTuningData& Tuning, const FChannelState& State);
 }

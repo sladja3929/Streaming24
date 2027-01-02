@@ -65,6 +65,12 @@ const UChannelShopItem* UShopSubsystem::FindChannelSet(const UChannelDefinition&
 	return nullptr;
 }
 
+bool UShopSubsystem::HasChannelSet(const UChannelDefinition& Channel) const
+{
+	const UChannelShopItem* Set = FindChannelSet(Channel);
+	return Set ? Set->IsSoldOut(*Progress) : Channel.bOpenAtNewGame;
+}
+
 EPurchaseResult UShopSubsystem::CheckPurchase(const UShopItemDefinition& Item) const
 {
 	//레벨에 채널 공간이 없으면 사도 쓸 수 없으므로 판매하지 않음

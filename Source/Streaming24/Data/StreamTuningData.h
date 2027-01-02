@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Clock/DayPhase.h"
 #include "Data/ClipEventDefinition.h"
+#include "Data/LiveChatData.h"
 #include "Engine/DataAsset.h"
 #include "Weather/StreamWeather.h"
 #include "StreamTuningData.generated.h"
@@ -31,7 +32,7 @@ struct FDayPhaseLook
 	float FogDensity = 0.04f;
 };
 
-//방송 화면(PIP) 구성과 캡처 비용. 그래픽 단계별 축소는 Stream.BroadcastView.* 콘솔 변수가 여기에 곱함
+//휴대 화면(PIP) 구성과 캡처 비용. PC 방송 탭은 본 화면 렌더러로 그려 여기에 해당하지 않음. 그래픽 단계별 축소는 Stream.BroadcastView.* 콘솔 변수가 여기에 곱함
 USTRUCT(BlueprintType)
 struct FBroadcastViewTuning
 {
@@ -41,7 +42,7 @@ struct FBroadcastViewTuning
 	FIntPoint Resolution = FIntPoint(640, 360);
 
 	//조작 중인 화면을 새로 찍는 간격. 게임 시계 배속과 무관하고, 게임을 일시정지하면 함께 멈춤
-	//60fps에서 낮음 15, 중간 20, 높음 30fps로 나옴. 본 화면을 가리는 PC 전체 화면은 단계와 무관하게 30fps
+	//60fps에서 낮음 15, 중간 20, 높음 30fps로 나옴
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.016", Units = "s"))
 	float CaptureInterval = 1.f / 30.f;
 
@@ -52,14 +53,6 @@ struct FBroadcastViewTuning
 	//본 화면이 느려서 휴대 화면을 덜 찍을 때 조작 중인 화면의 가장 긴 간격. 조작 중이 아닌 화면은 이 두 배까지
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0.016", Units = "s"))
 	float SlowestCaptureInterval = 0.2f;
-
-	//방송 화면이 본 화면을 가린 동안 환경광을 갱신하는 간격. 0이면 갱신하지 않음
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "0", Units = "s"))
-	float AmbientRefreshInterval = 15.f;
-
-	//위 간격 전이라도 게임 시각이 이만큼 바뀌면 환경광을 갱신. 시각 이동·고배속에서 옛 밝기가 남지 않게 함
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "1", Units = "min"))
-	float AmbientRefreshGameMinutes = 20.f;
 
 	//들고 다니며 보는 휴대 화면의 개수
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "View", meta = (ClampMin = "1", ClampMax = "2"))
@@ -225,6 +218,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "BroadcastView")
 	FBroadcastViewTuning BroadcastView;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "LiveChat")
+	FLiveChatTuning LiveChat;
 #pragma endregion
 
 #pragma region "Public Functions"

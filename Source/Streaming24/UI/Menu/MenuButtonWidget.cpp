@@ -44,8 +44,7 @@ void UMenuButtonWidget::Refresh()
 		return;
 	}
 
-	//고른 항목은 바탕이 밝아 글을 어둡게 함
-	const EStreamUIColor ContentColor = ButtonStyle == EStreamButtonStyle::Selected ? EStreamUIColor::TextInverse : EStreamUIColor::Text;
+	const EStreamUIColor ContentColor = UStreamUITheme::GetContentColor(ButtonStyle);
 	Button->SetButtonStyle(ButtonStyle);
 	LabelText->SetText(Label);
 	LabelText->SetVisibility(Label.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);

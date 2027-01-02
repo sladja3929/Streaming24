@@ -64,10 +64,19 @@ namespace
 		return false;
 	}
 
-	//폐쇄된 채널의 일이 든 묶음인지 여부. 다시 열기 전에는 할 수 없음
+	//방송해야 하는 일인지 여부. 나머지는 장비만 있으면 할 수 있음
+	bool NeedsBroadcast(EMissionConditionType Type)
+	{
+		return Type == EMissionConditionType::Broadcasting || Type == EMissionConditionType::Viewers || Type == EMissionConditionType::ClipSaved;
+	}
+
+	//열려 있지 않은 채널로 방송해야 하는 묶음인지 여부. 장비가 없거나 개설하기 전에는 할 수 없음
 	bool NeedsClosedChannel(const FMissionGroupDefinition& Group, const FMissionContext& Context)
 	{
-		return Algo::AnyOf(Group.Lines, [&Context](const FMissionLineDefinition& Line) { return Context.Progress.IsChannelClosed(Line.Condition.ChannelId); });
+		return Algo::AnyOf(Group.Lines, [&Context](const FMissionLineDefinition& Line)
+		{
+			return NeedsBroadcast(Line.Condition.Type) && !Context.Progress.FindChannel(Line.Condition.ChannelId);
+		});
 	}
 
 	void Close(FMissionProgress& Missions, bool bCompleted)
@@ -121,7 +130,8 @@ namespace
 
 int32 MissionRules::GetCount(const FMissionCondition& Condition, const FMissionContext& Context)
 {
-	const FChannelState* State = Context.Progress.FindChannel(Condition.ChannelId);
+	//장비로 하는 일은 채널을 열지 않아도 셈
+	const FChannelState* State = Context.Progress.FindOpenOrClosedChannel(Condition.ChannelId);
 
 	switch (Condition.Type)
 	{
@@ -144,8 +154,9 @@ int32 MissionRules::GetCount(const FMissionCondition& Condition, const FMissionC
 		break;
 	}
 
-	//아래는 모두 개설한 채널의 상태
-	if (!State)
+	const bool bNeedsOpened = Condition.Type == EMissionConditionType::ChannelOpened || NeedsBroadcast(Condition.Type);
+
+	if (!State || (bNeedsOpened && !Context.Progress.FindChannel(Condition.ChannelId)))
 	{
 		return 0;
 	}
@@ -252,7 +263,7 @@ void MissionRules::Advance(const UMissionCatalog& Catalog, const FMissionContext
 			UpdateLines(*Active, Context, Missions);
 
 			//한 번만 뜨는 묶음은 손대기 전에 까닭이 없어지거나 앞선 묶음이 뜰 때가 되면 거두고 다음 기회에 다시 띄움
-			//채널이 폐쇄되면 하던 중이라도 거둠
+			//방송할 채널이 폐쇄되면 하던 중이라도 거둠
 			const bool bKeep = HasProgress(*Active, Missions) && !NeedsClosedChannel(*Active, Context);
 
 			if (Missions.bTutorial || IsAllDone(Missions) || bKeep || FindNext(Catalog, Context, Missions) == Active)

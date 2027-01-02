@@ -25,6 +25,7 @@
 #include "Progress/StreamProgressSubsystem.h"
 #include "Shop/ShopItemDefinition.h"
 #include "Shop/ShopSubsystem.h"
+#include "Sleep/SleepSubsystem.h"
 #include "UI/StreamInteractionHUD.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -206,6 +207,11 @@ void ACampfireStation::BeginPlay()
 		Missions->OnTutorialFinished.AddUObject(this, &ACampfireStation::HandleTutorialFinished);
 	}
 
+	if (USleepSubsystem* Sleep = GetWorld()->GetSubsystem<USleepSubsystem>())
+	{
+		Sleep->OnSleepEnded.AddUObject(this, &ACampfireStation::HandleSleepEnded);
+	}
+
 	BaseCameraHeight = BroadcastCamera->GetRelativeLocation().Z;
 	BaseLightRadius = FireLight->AttenuationRadius;
 	LogMeshes.Reserve(LogSlots.Num());
@@ -238,7 +244,7 @@ void ACampfireStation::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	FChannelState* State = FindState();
+	const FChannelState* State = GetChannelState();
 
 	if (!State)
 	{
@@ -533,6 +539,7 @@ void ACampfireStation::OnProgressLoaded()
 	SparkScale = 1.f;
 	RefillBurst = 0.f;
 	DouseSmoke = 0.f;
+	bRainedOutAsleep = false;
 	ShownFuel = -1.f;
 	LastGauge = -1.f;
 	LogsOnWay.Reset();
@@ -682,7 +689,11 @@ void ACampfireStation::UpdateOut(bool bOut, bool bFirst)
 		//자는 동안의 사고는 기상 뒤 리포트로 알림
 		if (!MakeContext().IsAsleep())
 		{
-			ShowMessage(NSLOCTEXT("CampfireStation", "RainedOut", "비에 젖어 모닥불이 꺼졌습니다"));
+			ShowRainedOutMessage();
+		}
+		else
+		{
+			bRainedOutAsleep = !GetProgress()->FindChannel(Definition->ChannelId);
 		}
 	}
 }
@@ -784,6 +795,23 @@ void ACampfireStation::AnnounceFirewood(bool bReachedNow) const
 			return;
 		}
 	}
+}
+
+void ACampfireStation::ShowRainedOutMessage() const
+{
+	ShowMessage(NSLOCTEXT("CampfireStation", "RainedOut", "비에 젖어 모닥불이 꺼졌습니다"));
+}
+
+void ACampfireStation::HandleSleepEnded()
+{
+	const FChannelState* State = GetChannelState();
+
+	if (bRainedOutAsleep && State && State->Campfire.bOut)
+	{
+		ShowRainedOutMessage();
+	}
+
+	bRainedOutAsleep = false;
 }
 
 void ACampfireStation::ShowMessage(const FText& Text) const

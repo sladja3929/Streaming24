@@ -39,6 +39,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weather")
 	EStreamSeason GetSeason() const;
 
+	//예보처럼 지금이 아닌 시각의 계절
+	EStreamSeason GetSeasonAt(int32 TotalMinutes) const;
+
 	//화면 표현용. 스텝 사이 진행분까지 포함
 	FWeatherWeights GetWeatherWeights() const;
 

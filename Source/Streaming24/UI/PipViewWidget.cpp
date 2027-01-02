@@ -7,7 +7,6 @@
 #include "Channel/ChannelStation.h"
 #include "Components/Button.h"
 #include "Components/Image.h"
-#include "Components/PanelWidget.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Data/ChannelDefinition.h"
@@ -15,7 +14,6 @@
 #include "Engine/World.h"
 #include "Progress/StreamProgressSubsystem.h"
 #include "UI/BroadcastBadgeWidget.h"
-#include "UI/PipGaugeWidget.h"
 
 #define ENABLE_DEBUG_LOG 1
 
@@ -39,7 +37,6 @@ void UPipViewWidget::NativeOnInitialized()
 	//짧은 순간을 잡는 조작이므로 떼는 순간이 아니라 누르는 순간에 반응
 	ViewButton->SetClickMethod(EButtonClickMethod::MouseDown);
 	ViewButton->OnClicked.AddDynamic(this, &UPipViewWidget::HandleClicked);
-	ViewButton->OnHovered.AddDynamic(this, &UPipViewWidget::HandleHovered);
 	SetHighlighted(false);
 	ShowMessage(FText::GetEmpty());
 }
@@ -68,27 +65,7 @@ void UPipViewWidget::SetChannel(FName InChannelId)
 
 	const AChannelStation* Station = Simulation ? Simulation->FindStation(ChannelId) : nullptr;
 	const UChannelDefinition* Definition = Station ? Station->GetDefinition() : nullptr;
-	NameText->SetText(Definition ? Definition->DisplayName : LOCTEXT("NoChannel", "채널 없음"));
-	Gauges.Reset();
-
-	if (GaugeList)
-	{
-		GaugeList->ClearChildren();
-
-		if (Definition && GaugeClass)
-		{
-			for (const FChannelGaugeDefinition& GaugeDefinition : Definition->Gauges)
-			{
-				if (UPipGaugeWidget* Gauge = CreateWidget<UPipGaugeWidget>(this, GaugeClass))
-				{
-					Gauge->SetGaugeName(GaugeDefinition.DisplayName);
-					GaugeList->AddChild(Gauge);
-					Gauges.Add(Gauge);
-				}
-			}
-		}
-	}
-
+	NameText->SetText(Definition && Progress ? Progress->GetChannelName(*Definition) : LOCTEXT("NoChannel", "채널 없음"));
 	Refresh();
 }
 
@@ -145,14 +122,6 @@ void UPipViewWidget::Refresh()
 
 		ClipCountText->SetText(State ? FText::Format(LOCTEXT("ClipCount", "클립 {0}개"), Total) : FText::GetEmpty());
 	}
-
-	if (State)
-	{
-		for (int32 Index = 0; Index < FMath::Min(Gauges.Num(), State->Gauges.Num()); ++Index)
-		{
-			Gauges[Index]->SetRatio(State->Gauges[Index]);
-		}
-	}
 }
 
 EClipResult UPipViewWidget::SaveClip()
@@ -162,20 +131,24 @@ EClipResult UPipViewWidget::SaveClip()
 
 void UPipViewWidget::ShowClipResult(EClipResult Result)
 {
+	if (const FText Text = GetClipResultText(Result); !Text.IsEmpty())
+	{
+		ShowMessage(Text);
+	}
+}
+
+FText UPipViewWidget::GetClipResultText(EClipResult Result)
+{
 	switch (Result)
 	{
 	case EClipResult::Saved:
-		ShowMessage(LOCTEXT("Saved", "클립을 저장했습니다"));
-		break;
+		return LOCTEXT("Saved", "클립을 저장했습니다");
 	case EClipResult::AlreadySaved:
-		ShowMessage(LOCTEXT("AlreadySaved", "이미 저장한 장면입니다"));
-		break;
+		return LOCTEXT("AlreadySaved", "이미 저장한 장면입니다");
 	case EClipResult::NoEvent:
-		ShowMessage(LOCTEXT("NoEvent", "담을 장면이 없습니다"));
-		break;
-	case EClipResult::Offline:
-		//꺼진 화면을 덮는 안내가 이미 이유를 보여 줌
-		break;
+		return LOCTEXT("NoEvent", "담을 장면이 없습니다");
+	default:
+		return FText::GetEmpty();
 	}
 }
 
@@ -193,11 +166,6 @@ void UPipViewWidget::ShowMessage(const FText& Message)
 void UPipViewWidget::HandleClicked()
 {
 	ShowClipResult(SaveClip());
-}
-
-void UPipViewWidget::HandleHovered()
-{
-	OnViewHovered.ExecuteIfBound(ChannelId);
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -11,16 +11,12 @@ class UBroadcastSimSubsystem;
 class UBroadcastViewSubsystem;
 class UButton;
 class UImage;
-class UPanelWidget;
-class UPipGaugeWidget;
 class USizeBox;
 class UStreamProgressSubsystem;
 class UTextBlock;
 enum class EClipResult : uint8;
 
-DECLARE_DELEGATE_OneParam(FOnPipViewHovered, FName /*ChannelId*/);
-
-//채널 하나의 방송 화면. 방송 카메라의 화면·상태·게이지를 보여 주고 클립을 저장. 휴대 화면과 PC 화면이 함께 사용
+//채널 하나의 방송 화면. 방송 카메라의 화면·상태를 보여 주고 클립을 저장. 휴대 화면에서 사용
 //이벤트가 나타난 것은 글이나 표시로 알리지 않음. 화면을 보고 알아채는 것이 놀이이므로 결과만 알림
 UCLASS(Abstract)
 class STREAMING24_API UPipViewWidget : public UUserWidget
@@ -28,16 +24,9 @@ class STREAMING24_API UPipViewWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-#pragma region "Public Variables"
-	//마우스를 쓸 수 있는 화면에서만 발생
-	FOnPipViewHovered OnViewHovered;
-#pragma endregion
-
 #pragma region "Public Functions"
 	//개설된 채널이 없으면 NAME_None
 	void SetChannel(FName InChannelId);
-
-	FName GetChannelId() const { return ChannelId; }
 
 	//높이는 16:9로 맞춤
 	void SetViewWidth(float Width);
@@ -48,13 +37,13 @@ public:
 	EClipResult SaveClip();
 
 	void ShowClipResult(EClipResult Result);
+
+	//저장 결과 안내. 꺼진 방송처럼 화면이 이미 이유를 보여 주면 빈 문구
+	static FText GetClipResultText(EClipResult Result);
 #pragma endregion
 
 protected:
 #pragma region "Protected Variables"
-	UPROPERTY(EditDefaultsOnly, Category = "Pip")
-	TSubclassOf<UPipGaugeWidget> GaugeClass;
-
 	//클립 결과 안내가 떠 있는 시간
 	UPROPERTY(EditDefaultsOnly, Category = "Pip", meta = (ClampMin = "0", Units = "s"))
 	float MessageSeconds = 2.5f;
@@ -75,9 +64,6 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UBroadcastBadgeWidget> StateBadge;
-
-	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UPanelWidget> GaugeList;
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ViewersText;
@@ -114,10 +100,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStreamProgressSubsystem> Progress;
 
-	//게이지 정의 순서와 같음
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UPipGaugeWidget>> Gauges;
-
 	FName ChannelId;
 
 	float MessageRemaining = 0.f;
@@ -130,8 +112,5 @@ private:
 
 	UFUNCTION()
 	void HandleClicked();
-
-	UFUNCTION()
-	void HandleHovered();
 #pragma endregion
 };

@@ -4,6 +4,8 @@
 #include "Broadcast/ClipEvents.h"
 #include "Components/TextBlock.h"
 #include "Data/ChannelDefinition.h"
+#include "Engine/World.h"
+#include "Progress/StreamProgressSubsystem.h"
 #include "Sleep/SleepReport.h"
 #include "UI/GameTimeText.h"
 #include "UI/MoneyFormat.h"
@@ -36,7 +38,8 @@ namespace
 
 void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, const FSleepChannelReport& Report, bool bStale)
 {
-	NameText->SetText(Definition.DisplayName);
+	const UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>();
+	NameText->SetText(Progress ? Progress->GetChannelName(Definition) : Definition.DisplayName);
 	RevenueText->SetText(FText::Format(LOCTEXT("Revenue", "수익 {0}"), MoneyFormat::Text(Report.Revenue)));
 	ViewersText->SetText(FText::Format(LOCTEXT("Viewers", "시청자 {0} → {1} (평균 {2})"), CountText(Report.StartViewers), CountText(Report.EndViewers), CountText(Report.AverageViewers)));
 
@@ -46,22 +49,9 @@ void USleepReportEntryWidget::SetReport(const UChannelDefinition& Definition, co
 	SubscribersText->SetText(FText::Format(LOCTEXT("Subscribers", "구독자 {0} → {1} ({2})"), CountText(Report.StartSubscribers), CountText(Report.EndSubscribers), Change));
 
 	SetTextOrHide(*NoticeText, bStale ? SettlementText::Stale() : FText::GetEmpty());
-	SetTextOrHide(*GaugeText, DescribeGauges(Definition, Report));
 	BroadcastText->SetText(DescribeBroadcast(Report));
 	BroadcastText->SetColorAndOpacity(UStreamUITheme::Get()->GetColor(Report.AccidentMinutes > 0 ? AccidentColor : NormalColor));
 	SetTextOrHide(*MissedText, DescribeMissedEvents(Definition, Report));
-}
-
-FText USleepReportEntryWidget::DescribeGauges(const UChannelDefinition& Definition, const FSleepChannelReport& Report)
-{
-	TArray<FText> Lines;
-
-	for (int32 Index = 0; Index < FMath::Min3(Definition.Gauges.Num(), Report.StartGauges.Num(), Report.EndGauges.Num()); ++Index)
-	{
-		Lines.Add(FText::Format(LOCTEXT("Gauge", "{0} {1} → {2}"), Definition.Gauges[Index].DisplayName, FText::AsPercent(Report.StartGauges[Index]), FText::AsPercent(Report.EndGauges[Index])));
-	}
-
-	return FText::Join(LOCTEXT("GaugeSeparator", ", "), Lines);
 }
 
 FText USleepReportEntryWidget::DescribeBroadcast(const FSleepChannelReport& Report)

@@ -69,3 +69,7 @@ metadata:
 2026-12-31 불 붙이기(FFireKindling) 검수에서 추가 (이후 고쳐졌을 수 있음):
 - 순수 규칙의 자동화 테스트가 "실행 안 함"으로 넘어오면 기본값으로 손계산하거나 node로 재현한다. 도우미가 행동이 끝난 뒤에도 남은 시간을 계속 흘려보내면(식기 등) 기대값이 어긋난다
 - 시작 함수가 갱신 함수를 먼저 부른 뒤 `SetVisibility(true)`를 하면, 갱신이 취소하고 숨긴 것을 다시 켜서 계속 남는다
+
+2027-01-02 폐쇄 중 불·음악 유지 검수에서 추가 (이후 고쳐졌을 수 있음):
+- 스테이션의 `FindState`·`GetChannelState`는 폐쇄한 채널도 돌려주지만 상점·임무·디버그 패널은 `Progress->FindChannel`(열린 채널만)을 쓴다. 스테이션에서 상점 안내를 띄우는 곳(`AnnounceFirewood`)처럼 두 기준이 만나는 자리를 본다
+- 폐쇄한 채널은 `UBroadcastSimSubsystem::HandleMinuteStep`에서 `Behavior.AdvanceMinute`만 돈다. 채널 규칙을 `BroadcastSimulation::AdvanceMinute`에 넣으면 폐쇄 중에는 빠진다

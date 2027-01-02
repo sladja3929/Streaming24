@@ -2,6 +2,7 @@
 
 #include "Clock/DayPhase.h"
 #include "Misc/AutomationTest.h"
+#include "Weather/ForecastSummary.h"
 #include "Weather/WeatherSchedule.h"
 
 #define ENABLE_DEBUG_LOG 1
@@ -247,6 +248,45 @@ bool FWeatherSurfaceTest::RunTest(const FString& Parameters)
 	const FWeatherSurface Restored = Schedule.CalculateSurface(Until);
 	TestEqual(TEXT("젖음 복원"), Restored.Wetness, Stepped.Wetness, 0.01f);
 	TestEqual(TEXT("눈 덮임 복원"), Restored.SnowCover, Stepped.SnowCover, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FForecastSummaryTest, "Streaming24.Weather.ForecastSummary", TestFlags)
+
+bool FForecastSummaryTest::RunTest(const FString& Parameters)
+{
+	const TArray<FWeatherPeriod> Periods = {
+		{ EStreamWeather::Clear, 100, 240 },
+		{ EStreamWeather::Cloudy, 240, 480 },
+		{ EStreamWeather::Rain, 480, 720 },
+		{ EStreamWeather::Snow, 720, 960 }
+	};
+
+	TestTrue(TEXT("진행 중인 칸은 남은 시간의 기후"), ForecastSummary::GetSlotWeather(Periods, 100, 0, 240) == EStreamWeather::Clear);
+	TestTrue(TEXT("한 칸에 섞여 있으면 비를 먼저 표시"), ForecastSummary::GetSlotWeather(Periods, 100, 240, 600) == EStreamWeather::Rain);
+	TestTrue(TEXT("비와 눈이 섞이면 먼저 오는 것"), ForecastSummary::GetSlotWeather(Periods, 100, 600, 960) == EStreamWeather::Rain);
+	TestFalse(TEXT("지난 칸은 비어 있음"), ForecastSummary::GetSlotWeather(Periods, 300, 0, 240).IsSet());
+	TestFalse(TEXT("예보 밖은 비어 있음"), ForecastSummary::GetSlotWeather(Periods, 100, 960, 1200).IsSet());
+
+	const TOptional<FWetSpell> Rain = ForecastSummary::FindWetSpell(Periods, 100);
+
+	if (TestTrue(TEXT("비 소식 있음"), Rain.IsSet()))
+	{
+		TestTrue(TEXT("가장 먼저 오는 비"), Rain->Weather == EStreamWeather::Rain);
+		TestEqual(TEXT("비가 시작하는 시각"), Rain->StartMinutes, 480);
+		TestTrue(TEXT("비가 그치는 시각"), Rain->EndMinutes == 720);
+		TestTrue(TEXT("그치지 않고 눈으로 바뀜"), Rain->NextWet == EStreamWeather::Snow);
+	}
+
+	const TOptional<FWetSpell> Snow = ForecastSummary::FindWetSpell(Periods, 720);
+
+	if (TestTrue(TEXT("눈 소식 있음"), Snow.IsSet()))
+	{
+		TestTrue(TEXT("지난 비는 제외"), Snow->Weather == EStreamWeather::Snow);
+		TestFalse(TEXT("예보 끝까지 이어지면 그치는 시각을 모름"), Snow->EndMinutes.IsSet());
+	}
+
+	TestFalse(TEXT("비·눈이 없으면 비어 있음"), ForecastSummary::FindWetSpell(MakeArrayView(Periods.GetData(), 2), 100).IsSet());
 	return true;
 }
 

@@ -134,7 +134,8 @@ void AChannelStation::BeginPlay()
 	Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>();
 	Simulation = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
 	bRegistered = Progress && Simulation && Simulation->RegisterStation(this);
-	RefreshOpened();
+
+	RefreshShown();
 	CheckDecorSlots();
 
 	//공용 카메라를 쓰지 않는 채널(망원경)은 메시를 비워 둠
@@ -186,14 +187,14 @@ void AChannelStation::RefreshCameraTally()
 
 bool AChannelStation::IsOpened() const
 {
-	return FindState() != nullptr;
+	return bRegistered && Progress->FindChannel(Definition->ChannelId);
 }
 
-void AChannelStation::RefreshOpened()
+void AChannelStation::RefreshShown()
 {
-	const bool bOpened = IsOpened();
-	SetActorHiddenInGame(!bOpened);
-	SetActorEnableCollision(bOpened);
+	const bool bShown = CanOperate();
+	SetActorHiddenInGame(!bShown);
+	SetActorEnableCollision(bShown);
 }
 
 void AChannelStation::RefreshClipEvent()
@@ -255,13 +256,19 @@ void AChannelStation::SetBroadcasting(bool bOn)
 {
 	FChannelState* State = FindState();
 
-	if (!State)
+	if (!State || !IsOpened())
 	{
 		return;
 	}
 
+	const bool bWasOffline = State->BroadcastState == EBroadcastState::Offline;
 	BroadcastSimulation::SetBroadcasting(Simulation->MakeContext(*Definition), *State, bOn);
 	DEBUG_LOG(TEXT("%s 방송 상태: %s"), *Definition->ChannelId.ToString(), *UEnum::GetValueAsString(State->BroadcastState));
+
+	if (bWasOffline && State->BroadcastState != EBroadcastState::Offline)
+	{
+		Simulation->OnBroadcastStarted.Broadcast(Definition->ChannelId);
+	}
 }
 
 bool AChannelStation::Refill(int32 GaugeIndex, float Amount)
@@ -287,7 +294,7 @@ bool AChannelStation::Refill(int32 GaugeIndex, float Amount)
 
 int32 AChannelStation::GetTotalStock(const UChannelMaterialDefinition& Material) const
 {
-	const FChannelState* State = FindState();
+	const FChannelState* State = GetChannelState();
 	return State ? State->MaterialStock.FindRef(Material.MaterialId) : 0;
 }
 
@@ -329,7 +336,7 @@ int32 AChannelStation::GetTakenCount() const
 
 const UChannelMaterialDefinition* AChannelStation::FindLoadedMaterial() const
 {
-	const FChannelState* State = FindState();
+	const FChannelState* State = GetChannelState();
 
 	if (!State || State->LoadedMaterialId.IsNone())
 	{
@@ -503,7 +510,7 @@ void AChannelStation::DiscardTakenMaterials()
 
 FChannelState* AChannelStation::FindState() const
 {
-	return bRegistered ? Progress->FindChannel(Definition->ChannelId) : nullptr;
+	return bRegistered ? Progress->FindOpenOrClosedChannel(Definition->ChannelId) : nullptr;
 }
 
 FChannelContext AChannelStation::MakeContext() const

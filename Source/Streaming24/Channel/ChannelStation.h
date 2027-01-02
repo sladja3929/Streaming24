@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Progress/ChannelState.h"
 #include "ChannelStation.generated.h"
 
 class AChannelMaterialItem;
@@ -19,10 +20,10 @@ class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStreamProgressSubsystem;
 struct FChannelContext;
-struct FChannelState;
 
 //월드에 놓인 채널 공간 1곳. 채널 상태를 바꾸는 입구이며, 상태 값은 UStreamProgressSubsystem에만 보관
-//채널별 외형과 정의는 BP에서 지정. 위치는 레벨 배치만으로 결정. 개설 전에는 숨겨지고 상호작용할 수 없음
+//채널별 외형과 정의는 BP에서 지정. 위치는 레벨 배치만으로 결정
+//장비와 채널은 따로임. 시작 장비를 사면 나타나 바로 조작할 수 있고, 채널을 개설한 동안에만 방송할 수 있음
 UCLASS()
 class STREAMING24_API AChannelStation : public AActor
 {
@@ -37,10 +38,13 @@ public:
 	//방송 시뮬레이션에 등록되었고 채널이 개설된 상태인지 여부
 	bool IsOpened() const;
 
-	//개설 여부에 맞춰 표시와 콜리전 전환. 개설·로드 뒤 시뮬레이션이 호출
-	void RefreshOpened();
+	//장비를 가져 조작할 수 있는지 여부. 채널을 열지 않아도 true
+	bool CanOperate() const { return FindState() != nullptr; }
 
-	//저장을 불러온 뒤 시뮬레이션이 호출. 상태는 이미 불러온 값
+	//장비를 가졌는지에 맞춰 표시와 콜리전 전환. 구매·로드 뒤 시뮬레이션이 호출
+	void RefreshShown();
+
+	//장비를 들이거나 저장을 불러온 뒤 시뮬레이션이 호출. 상태는 이미 준비된 값
 	void NotifyProgressLoaded() { OnProgressLoaded(); }
 
 	//저장된 재고와 어긋나지 않도록 꺼내 든 재료를 모두 제거
@@ -117,7 +121,7 @@ public:
 
 	virtual void InteractBareHand(AStreamPlayerCharacter& Interactor) {}
 
-	//이 채널에서 한 행동을 셈 (StreamAction의 이름). 개설되지 않았으면 무시
+	//이 채널에서 한 행동을 셈 (StreamAction의 이름). 장비가 없으면 무시
 	void RecordAction(FName Action);
 #pragma endregion
 
@@ -180,13 +184,13 @@ protected:
 	//게임 안에서 저장을 불러온 직후 호출 (레벨은 다시 열리지 않음). 저장하지 않는 채널별 연출 값을 되돌리는 용도
 	virtual void OnProgressLoaded() {}
 
-	//개설되지 않았으면 nullptr. 포인터는 보관하지 않고 쓸 때마다 다시 얻음
+	//채널이 열려 있지 않아도 장비의 상태를 돌려주고, 장비가 없으면 nullptr. 포인터는 보관하지 않고 쓸 때마다 다시 얻음
 	const FChannelState* GetChannelState() const { return FindState(); }
 
-	//채널별 조작이 상태를 바꿀 때 사용. 개설되지 않았으면 nullptr
+	//채널별 조작이 상태를 바꿀 때 사용. 장비가 없으면 nullptr
 	FChannelState* FindState() const;
 
-	//개설된 뒤에만 호출
+	//장비가 있을 때만 호출
 	FChannelContext MakeContext() const;
 
 	//상태를 바꾼 뒤 다음 스텝을 기다리지 않고 방송 상태에 반영

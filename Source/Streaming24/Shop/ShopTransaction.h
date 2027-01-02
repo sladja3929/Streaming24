@@ -19,7 +19,7 @@ enum class EPurchaseResult : uint8
 	RequiredActionMissing,
 	//산 것을 모두 넣을 자리가 없는 경우
 	StorageFull,
-	//채널이 개설되지 않았거나 데이터·레벨 구성이 맞지 않아 효과를 낼 수 없는 경우
+	//채널의 시작 장비가 없거나 데이터·레벨 구성이 맞지 않아 효과를 낼 수 없는 경우
 	NotUsable,
 	//튜토리얼 동안 팔지 않는 경우
 	TutorialLocked,

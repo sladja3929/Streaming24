@@ -28,7 +28,6 @@ namespace
 		State.Viewers = 100.0;
 		State.Subscribers = 50.0;
 		State.TotalRevenue = 1000.0;
-		State.Gauges = { 0.8f };
 		return State;
 	}
 }
@@ -52,7 +51,6 @@ bool FSleepReportTotalsTest::RunTest(const FString& Parameters)
 		Channels[0].Viewers = bLive ? 100.0 : 50.0;
 		Channels[0].TotalRevenue += 2.0;
 		Channels[0].Subscribers += 1.0;
-		Channels[0].Gauges[0] = bLive ? 0.5f : 0.f;
 		Recorder.Record(SleepStart + Minute, Minute < 4 ? EStreamWeather::Clear : EStreamWeather::Rain, Channels);
 	}
 
@@ -76,8 +74,6 @@ bool FSleepReportTotalsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("방송 시간"), Channel.LiveMinutes, 6);
 	TestEqual(TEXT("방송 사고 시간"), Channel.AccidentMinutes, 4);
 	TestEqual(TEXT("첫 방송 사고"), Channel.FirstAccidentMinutes, SleepStart + 7);
-	TestEqual(TEXT("시작 게이지"), Channel.StartGauges, TArray<float>({ 0.8f }));
-	TestEqual(TEXT("끝 게이지"), Channel.EndGauges, TArray<float>({ 0.f }));
 
 	const FSleepChannelReport& Offline = Report.Channels[1];
 	TestEqual(TEXT("꺼진 채널 방송 시간"), Offline.LiveMinutes, 0);

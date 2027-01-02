@@ -182,11 +182,6 @@ void UStreamHudWidget::RefreshChannels()
 			ChannelEntries.Add(Entry);
 		}
 
-		if (ChannelEntries[Index]->GetChannelId() != Channels[Index].ChannelId)
-		{
-			ChannelEntries[Index]->SetChannel(Channels[Index].ChannelId);
-		}
-
 		ChannelEntries[Index]->SetState(Channels[Index]);
 	}
 }

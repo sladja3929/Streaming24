@@ -49,7 +49,12 @@ EStreamWeather UWeatherSubsystem::GetWeather() const
 
 EStreamSeason UWeatherSubsystem::GetSeason() const
 {
-	return MakeSchedule().GetSeason(Clock->GetTotalMinutes());
+	return GetSeasonAt(Clock->GetTotalMinutes());
+}
+
+EStreamSeason UWeatherSubsystem::GetSeasonAt(int32 TotalMinutes) const
+{
+	return MakeSchedule().GetSeason(TotalMinutes);
 }
 
 FWeatherWeights UWeatherSubsystem::GetWeatherWeights() const

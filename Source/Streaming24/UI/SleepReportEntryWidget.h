@@ -37,10 +37,6 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> SubscribersText;
 
-	//게이지가 없는 채널에서는 숨김
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> GaugeText;
-
 	//방송 사고 시간 또는 방송을 끄고 잔 사실
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> BroadcastText;
@@ -63,7 +59,6 @@ protected:
 
 private:
 #pragma region "Private Functions"
-	static FText DescribeGauges(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
 	static FText DescribeBroadcast(const FSleepChannelReport& Report);
 	static FText DescribeMissedEvents(const UChannelDefinition& Definition, const FSleepChannelReport& Report);
 #pragma endregion

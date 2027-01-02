@@ -107,12 +107,13 @@ void AStreamInteractionHUD::HandleSettled(const FDailySettlement& Settlement)
 	}
 
 	const UBroadcastSimSubsystem* Simulation = GetWorld()->GetSubsystem<UBroadcastSimSubsystem>();
+	const UStreamProgressSubsystem* Progress = GetWorld()->GetSubsystem<UStreamProgressSubsystem>();
 
 	for (const FName ChannelId : Settlement.StaleChannels)
 	{
 		if (const AChannelStation* Station = Simulation->FindStation(ChannelId))
 		{
-			QueueMessage(FText::Format(LOCTEXT("ChannelNotice", "{0}: {1}"), Station->GetDefinition()->DisplayName, SettlementText::Stale()));
+			QueueMessage(FText::Format(LOCTEXT("ChannelNotice", "{0}: {1}"), Progress->GetChannelName(*Station->GetDefinition()), SettlementText::Stale()));
 		}
 	}
 }

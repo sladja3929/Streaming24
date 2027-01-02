@@ -23,13 +23,13 @@ bool UDecorShopItem::IsOwned(const UStreamProgressSubsystem& Progress) const
 
 bool UDecorShopItem::IsPlaced(const UStreamProgressSubsystem& Progress) const
 {
-	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 	return State && IsOwned(Progress) && !State->HiddenDecor.Contains(ItemId);
 }
 
 void UDecorShopItem::SetPlaced(UStreamProgressSubsystem& Progress, bool bPlaced) const
 {
-	FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 
 	if (!State || !IsOwned(Progress))
 	{

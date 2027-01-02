@@ -36,7 +36,7 @@ bool UShopItemDefinition::IsSoldOut(const UStreamProgressSubsystem& Progress) co
 
 bool UShopItemDefinition::IsUsable(const UStreamProgressSubsystem& Progress) const
 {
-	return Channel && Progress.FindChannel(Channel->ChannelId);
+	return Channel && Progress.FindOpenOrClosedChannel(Channel->ChannelId);
 }
 
 bool UShopItemDefinition::HasRequiredItem(const UStreamProgressSubsystem& Progress) const
@@ -46,7 +46,7 @@ bool UShopItemDefinition::HasRequiredItem(const UStreamProgressSubsystem& Progre
 
 int32 UShopItemDefinition::GetActionCount(const UStreamProgressSubsystem& Progress) const
 {
-	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 	return State ? State->ActionCounts.FindRef(RequiredAction) : 0;
 }
 
@@ -111,7 +111,7 @@ bool UMaterialShopItem::IsSoldOut(const UStreamProgressSubsystem& Progress) cons
 	}
 
 	//산 횟수가 아니라 지금 가졌는지로 판단해, 처음부터 가진 재료도 다시 팔지 않음
-	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 	return State && State->MaterialStock.FindRef(Material->MaterialId) > 0;
 }
 
@@ -123,13 +123,13 @@ bool UMaterialShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
 
 bool UMaterialShopItem::HasStorageRoom(const UStreamProgressSubsystem& Progress) const
 {
-	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 	return !State || !Material || Material->bReusable || Material->HasRoom(State->MaterialStock.FindRef(Material->MaterialId), Quantity);
 }
 
 void UMaterialShopItem::Apply(UStreamProgressSubsystem& Progress) const
 {
-	FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 
 	if (State && Material)
 	{
@@ -140,7 +140,7 @@ void UMaterialShopItem::Apply(UStreamProgressSubsystem& Progress) const
 
 FText UMaterialShopItem::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
-	const FChannelState* State = Channel ? Progress.FindChannel(Channel->ChannelId) : nullptr;
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
 
 	if (!State || !Material || Material->bReusable)
 	{
@@ -174,8 +174,7 @@ EDataValidationResult UMaterialShopItem::IsDataValid(FDataValidationContext& Con
 
 bool UChannelShopItem::IsSoldOut(const UStreamProgressSubsystem& Progress) const
 {
-	//폐쇄된 채널은 장비가 남아 있어 다시 사지 않고 재개설함
-	return Channel && (Progress.FindChannel(Channel->ChannelId) || Progress.IsChannelClosed(Channel->ChannelId));
+	return Super::IsSoldOut(Progress) || (Channel && Progress.FindOpenOrClosedChannel(Channel->ChannelId));
 }
 
 bool UChannelShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
@@ -185,21 +184,36 @@ bool UChannelShopItem::IsUsable(const UStreamProgressSubsystem& Progress) const
 
 void UChannelShopItem::Apply(UStreamProgressSubsystem& Progress) const
 {
-	if (Channel)
-	{
-		Progress.OpenChannel(*Channel);
-	}
+	Progress.AddEquipment(*Channel);
 }
 
 FText UChannelShopItem::GetOwnedText(const UStreamProgressSubsystem& Progress) const
 {
-	if (Channel && Progress.IsChannelClosed(Channel->ChannelId))
+	return IsOwnedTextNextStep(Progress) ? LOCTEXT("ReadyToOpen", "방송 화면에서 채널을 개설할 수 있습니다") : FText::GetEmpty();
+}
+
+bool UChannelShopItem::IsOwnedTextNextStep(const UStreamProgressSubsystem& Progress) const
+{
+	//장비는 채널과 따로이므로 한 번 개설한 뒤에는 폐쇄해도 다시 알리지 않음
+	const FChannelState* State = Channel ? Progress.FindOpenOrClosedChannel(Channel->ChannelId) : nullptr;
+	return State && State->bNeverOpened;
+}
+
+#if WITH_EDITOR
+EDataValidationResult UChannelShopItem::IsDataValid(FDataValidationContext& Context) const
+{
+	EDataValidationResult Result = Super::IsDataValid(Context);
+
+	//장비를 가졌는지는 세트를 다 샀는지로 판단
+	if (MaxPurchases != 1)
 	{
-		return LOCTEXT("Closed", "폐쇄됨");
+		Context.AddError(FText::FromString(TEXT("채널 세트는 한 번만 사므로 MaxPurchases는 1이어야 함")));
+		Result = EDataValidationResult::Invalid;
 	}
 
-	return Channel && Progress.FindChannel(Channel->ChannelId) ? LOCTEXT("Opened", "개설됨") : FText::GetEmpty();
+	return Result;
 }
+#endif
 
 void UModifierShopItem::Apply(UStreamProgressSubsystem& Progress) const
 {

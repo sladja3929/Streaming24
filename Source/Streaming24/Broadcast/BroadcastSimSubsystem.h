@@ -16,6 +16,8 @@ class UShopSubsystem;
 class UStreamProgressSubsystem;
 class UWeatherSubsystem;
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnBroadcastStarted, FName /*ChannelId*/);
+
 //등록된 스테이션 전체를 시계 스텝마다 한 번씩 계산하고 수익을 모아 매일 0시에 정산
 UCLASS()
 class STREAMING24_API UBroadcastSimSubsystem : public UWorldSubsystem
@@ -26,6 +28,9 @@ public:
 #pragma region "Public Variables"
 	//1분 스텝마다 모든 채널의 계산이 끝난 뒤 발행. 계산 결과를 집계하는 쪽은 시계 대신 이 신호를 사용
 	FOnMinuteStep OnMinuteSimulated;
+
+	//꺼져 있던 방송을 켠 순간. 카메라·PC·디버그 패널이 모두 같은 경로로 알림
+	FOnBroadcastStarted OnBroadcastStarted;
 #pragma endregion
 
 #pragma region "Public Functions"
@@ -91,9 +96,11 @@ private:
 	void RefreshClipEvents();
 
 	void HandleProgressLoaded();
-	void HandleChannelOpened(FName ChannelId);
-
+	void HandleEquipmentAdded(FName ChannelId);
 	void HandleChannelClosed(FName ChannelId);
+
+	//처음부터 있는 채널을 열고, 시작 장비를 산 기록만 있으면 장비를 들임. 이미 있으면 아무것도 하지 않음
+	void EnsureEquipment(const UChannelDefinition& Definition);
 
 	//들고 있던 재료와 연출을 정리하고 지금 상태에서 다시 시작
 	static void ResetStation(AChannelStation& Station);

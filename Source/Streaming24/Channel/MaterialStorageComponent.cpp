@@ -30,7 +30,7 @@ bool UMaterialStorageComponent::CanInteract_Implementation(const AStreamPlayerCh
 {
 	const AChannelStation* Station = GetStation();
 
-	if (!Interactor || !Material || !Station || !Station->IsOpened())
+	if (!Interactor || !Material || !Station || !Station->CanOperate())
 	{
 		return false;
 	}

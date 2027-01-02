@@ -26,3 +26,4 @@
 - [UI·설정 검수 점검점](ui-settings-review-checks.md) — 첫 실행 그래픽 단계 미적용, GC로 사라지는 테마 에셋, 패키지에서만 드러나는 문제
 - [안내·패널 검수 점검점](interaction-prompt-review-checks.md) — 매 프레임 색 역할 뒤집기, 시험 스크립트의 저장 파일 덮어쓰기
 - [임무·정산 검수 점검점](mission-settlement-review-checks.md) — 리포트를 닫기 전의 자동 저장, 튜토리얼 상점 제한과 다른 안내의 어긋남, 1회성 묶음의 막힘, 0시 정산과 강제 수면의 겹침
+- [PC 방송 탭 검수 점검점](pc-broadcast-tab-review-checks.md) — 안내의 원인 오판, 안 보는 동안의 채팅, 확인을 마친 엔진 동작

@@ -113,7 +113,7 @@ bool UChoppingBlockComponent::CanInteract_Implementation(const AStreamPlayerChar
 {
 	const ACampfireStation* Station = GetStation();
 
-	if (!Interactor || !Station || !Station->IsOpened())
+	if (!Interactor || !Station || !Station->CanOperate())
 	{
 		return false;
 	}

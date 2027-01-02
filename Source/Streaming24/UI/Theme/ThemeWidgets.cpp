@@ -23,6 +23,9 @@
 
 namespace
 {
+	//채널 아이콘의 지름에 대한 그림의 크기
+	constexpr float ChannelPictureScale = 0.62f;
+
 	FLinearColor GetThemeColor(EStreamUIColor Role, float Opacity = 1.f)
 	{
 		return UStreamUITheme::Get()->GetColor(Role).CopyWithNewOpacity(Opacity);
@@ -101,7 +104,8 @@ void UThemeBorder::ApplyTheme()
 {
 	//Custom이면 코드가 SetBrushColor로 바꾸는 색을 그대로 보여 주도록 흰 바탕을 씀
 	const FLinearColor Fill = GetThemeColor(FillRole, FillOpacity);
-	SetBrush(MakeRoundedBrush(Fill, CornerRadius, GetThemeColor(OutlineRole, OutlineWidth > 0.f ? 1.f : 0.f), OutlineWidth));
+	//테두리가 없어도 모서리의 계단 지우기에 테두리색이 섞이므로 바탕색으로 둠
+	SetBrush(MakeRoundedBrush(Fill, CornerRadius, OutlineWidth > 0.f ? GetThemeColor(OutlineRole, 1.f) : Fill, OutlineWidth));
 
 	if (FillRole != EStreamUIColor::Custom)
 	{
@@ -150,6 +154,52 @@ void UThemeIcon::ApplyTheme()
 	SetColorAndOpacity(ColorRole == EStreamUIColor::Custom ? Icon->Tint : GetThemeColor(ColorRole));
 }
 
+void UThemeChannelIcon::SetIcon(const FChannelIcon& InIcon)
+{
+	ShownChannelId = NAME_None;
+
+	if (!Picture)
+	{
+		Picture = NewObject<UThemeIcon>(this);
+		Picture->IconSize = Diameter * ChannelPictureScale;
+		SetContent(Picture);
+	}
+	else if (Icon == InIcon)
+	{
+		return;
+	}
+
+	Icon = InIcon;
+	Picture->SetIcon(Icon.Picture);
+	ApplyTheme();
+}
+
+void UThemeChannelIcon::SetChannelIcon(FName ChannelId, const FChannelIcon& Chosen)
+{
+	if (ShownChannelId == ChannelId && ShownChoice == Chosen)
+	{
+		return;
+	}
+
+	SetIcon(UStreamUITheme::Get()->ResolveChannelIcon(ChannelId, Chosen));
+	ShownChannelId = ChannelId;
+	ShownChoice = Chosen;
+}
+
+void UThemeChannelIcon::SynchronizeProperties()
+{
+	ApplyTheme();
+	Super::SynchronizeProperties();
+}
+
+void UThemeChannelIcon::ApplyTheme()
+{
+	const FLinearColor* Color = UStreamUITheme::Get()->ChannelIconColors.Find(Icon.Color);
+	const FLinearColor Fill = Color ? *Color : GetThemeColor(EStreamUIColor::SurfaceRaised);
+	SetBrush(MakeRoundedBrush(Fill, -1.f, Fill));
+	SetPadding(FMargin(Diameter * (1.f - ChannelPictureScale) * 0.5f));
+}
+
 UThemeButton::UThemeButton()
 {
 	//눌러도 포커스가 화면에 남아 닫기 키(ESC)를 계속 화면이 받음
@@ -177,6 +227,7 @@ void UThemeButton::ApplyTheme()
 	FLinearColor Hovered = GetThemeColor(EStreamUIColor::SurfaceRaised);
 	FLinearColor Pressed = GetThemeColor(EStreamUIColor::Panel);
 	FLinearColor Disabled = GetThemeColor(EStreamUIColor::SurfaceRaised, 0.6f);
+	FLinearColor Outline = FLinearColor::Transparent;
 
 	switch (ButtonStyle)
 	{
@@ -196,15 +247,50 @@ void UThemeButton::ApplyTheme()
 		//글이 어두운색이라 못 쓰는 동안에도 바탕을 밝게 둠
 		Disabled = GetThemeColor(EStreamUIColor::TextMuted);
 		break;
+	case EStreamButtonStyle::ShopPrimary:
+		Normal = GetThemeColor(EStreamUIColor::ShopAccent);
+		Hovered = GetThemeColor(EStreamUIColor::ShopAccentHover);
+		Pressed = GetThemeColor(EStreamUIColor::ShopAccentPressed);
+		Disabled = GetThemeColor(EStreamUIColor::SiteLine);
+		break;
+	case EStreamButtonStyle::SiteSecondary:
+		Normal = GetThemeColor(EStreamUIColor::SiteCard);
+		Hovered = GetThemeColor(EStreamUIColor::SiteLine, 0.5f);
+		Pressed = GetThemeColor(EStreamUIColor::SiteLine);
+		Disabled = GetThemeColor(EStreamUIColor::SiteLine);
+		Outline = Pressed;
+		break;
+	case EStreamButtonStyle::SiteGhost:
+		Normal = FLinearColor::Transparent;
+		Hovered = GetThemeColor(EStreamUIColor::SiteText, 0.08f);
+		Pressed = GetThemeColor(EStreamUIColor::SiteText, 0.16f);
+		Disabled = Normal;
+		break;
+	case EStreamButtonStyle::SiteSelected:
+		Normal = GetThemeColor(EStreamUIColor::SiteText);
+		Hovered = Normal;
+		Pressed = Normal;
+		Disabled = Normal;
+		break;
+	case EStreamButtonStyle::Danger:
+		Normal = GetThemeColor(EStreamUIColor::Brand, 0.12f);
+		Hovered = GetThemeColor(EStreamUIColor::Brand, 0.28f);
+		Pressed = GetThemeColor(EStreamUIColor::Brand, 0.4f);
+		Outline = GetThemeColor(EStreamUIColor::BrandText, 0.7f);
+		break;
 	case EStreamButtonStyle::Secondary:
 		break;
 	}
 
+	//못 쓰는 동안에는 위험 표시가 아니라 다른 회색 버튼과 같은 모습
+	const FLinearColor DisabledOutline = ButtonStyle == EStreamButtonStyle::Danger ? FLinearColor::Transparent : Outline;
+	const float OutlineWidth = Outline.A > 0.f ? 1.5f : 0.f;
+
 	FButtonStyle NewStyle;
-	NewStyle.SetNormal(MakeRoundedBrush(Normal, CornerRadius));
-	NewStyle.SetHovered(MakeRoundedBrush(Hovered, CornerRadius));
-	NewStyle.SetPressed(MakeRoundedBrush(Pressed, CornerRadius));
-	NewStyle.SetDisabled(MakeRoundedBrush(Disabled, CornerRadius));
+	NewStyle.SetNormal(MakeRoundedBrush(Normal, CornerRadius, Outline, OutlineWidth));
+	NewStyle.SetHovered(MakeRoundedBrush(Hovered, CornerRadius, Outline, OutlineWidth));
+	NewStyle.SetPressed(MakeRoundedBrush(Pressed, CornerRadius, Outline, OutlineWidth));
+	NewStyle.SetDisabled(MakeRoundedBrush(Disabled, CornerRadius, DisabledOutline, OutlineWidth));
 	//글 색은 안에 든 위젯이 직접 정함
 	NewStyle.SetNormalForeground(FSlateColor::UseForeground());
 	NewStyle.SetHoveredForeground(FSlateColor::UseForeground());
@@ -215,6 +301,36 @@ void UThemeButton::ApplyTheme()
 	SetStyle(NewStyle);
 	SetBackgroundColor(FLinearColor::White);
 	SetColorAndOpacity(FLinearColor::White);
+}
+
+void UThemeEditableTextBox::SynchronizeProperties()
+{
+	FEditableTextBoxStyle NewStyle = GetWidgetStyle();
+
+	if (const FSlateFontInfo* ThemeFont = UStreamUITheme::Get()->Fonts.Find(EStreamTextStyle::Body))
+	{
+		FSlateFontInfo NewFont = *ThemeFont;
+
+		if (SizeOverride > 0.f)
+		{
+			NewFont.Size = SizeOverride;
+		}
+
+		NewStyle.SetFont(NewFont);
+	}
+
+	const FLinearColor Fill = GetThemeColor(EStreamUIColor::Background);
+	const FLinearColor TextColor = GetThemeColor(EStreamUIColor::Text);
+	NewStyle.SetBackgroundImageNormal(MakeRoundedBrush(Fill, CornerRadius, GetThemeColor(EStreamUIColor::SurfaceRaised), 2.f));
+	NewStyle.SetBackgroundImageHovered(MakeRoundedBrush(Fill, CornerRadius, GetThemeColor(EStreamUIColor::TextDisabled), 2.f));
+	NewStyle.SetBackgroundImageFocused(MakeRoundedBrush(Fill, CornerRadius, TextColor, 2.f));
+	NewStyle.SetBackgroundImageReadOnly(MakeRoundedBrush(Fill, CornerRadius));
+	NewStyle.SetBackgroundColor(FLinearColor::White);
+	NewStyle.SetForegroundColor(TextColor);
+	NewStyle.SetFocusedForegroundColor(TextColor);
+	NewStyle.SetPadding(FMargin(16.f, 12.f));
+	SetWidgetStyle(NewStyle);
+	Super::SynchronizeProperties();
 }
 
 void UThemeProgressBar::SetFillRole(EStreamUIColor InFillRole)

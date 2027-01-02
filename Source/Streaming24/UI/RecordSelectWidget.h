@@ -40,8 +40,6 @@ protected:
 #pragma endregion
 
 #pragma region "Protected Functions"
-	virtual void NativeConstruct() override;
-	virtual void NativeDestruct() override;
 	virtual void RequestClose() override;
 #pragma endregion
 
@@ -65,9 +63,6 @@ private:
 #pragma region "Private Functions"
 	//고른 판을 다시 누르면 고르지 않은 상태로 되돌림
 	void HandleRecordClicked(const URecordDefinition& Record);
-
-	//고르던 채널이 폐쇄되면 아무것도 꺼내지 않고 닫음
-	void HandleChannelClosed(FName ChannelId);
 
 	void Refresh();
 

@@ -58,7 +58,7 @@ public:
 	//채널을 처음 열거나 저장을 읽은 뒤 채널 고유 상태의 빈 값을 채움. 이미 있는 값은 바꾸지 않음
 	virtual void PrepareState(const UChannelDefinition& Definition, FChannelState& State) const;
 
-	//게임 1분만큼 게이지와 채널 고유 상태 갱신. 방송 상태와 관계없이 호출
+	//게임 1분만큼 게이지와 채널 고유 상태 갱신. 방송 상태나 개설 여부와 관계없이 호출
 	virtual void AdvanceMinute(const FChannelContext& Context, FChannelState& State) const;
 
 	//메인이 꺼진 상태인지 여부. 방송을 켜 둔 채 true면 방송 사고

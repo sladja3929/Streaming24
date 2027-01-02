@@ -1,4 +1,4 @@
-"""가구와 마당 울타리(YardPole)의 메시와 UV는 두고 텍스처만 다시 굽기 (Blender 4.5 헤드리스).
+"""가구와 마당 울타리(YardPole), 주크박스(RecordJukebox)의 메시와 UV는 두고 텍스처만 다시 굽기 (Blender 4.5 헤드리스).
 
     blender.exe -b --python ArtSource/Blender/scripts/furniture_retex.py -- [에셋 이름...] [--size=1024] [--preview]
 
@@ -15,11 +15,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import furniture_rest                                    #BUILDERS에 나머지 가구를 등록
 import furniture_living as fl
 import furniture_mats as fm
+import record_machines
 import yard_props
 from furniture_living import k
 
 #마당 울타리도 같은 방법으로. 형태는 두고 재질만 부름
 fl.BUILDERS["YardPole"] = (yard_props.mats, (0.5, -1.0, 0.3))
+#주크박스도 같음. 발광 마스크(_Mask)는 재질과 무관해 다시 굽지 않음
+fl.BUILDERS["RecordJukebox"] = (record_machines.jukebox_mats, (-0.5, -1.0, 0.45))
+#scan_layers 뒤에 scan 층을 고치는 함수 (만들 때와 같은 것)
+WRAP = {"RecordJukebox": record_machines.wrap_arch}
 
 
 def matched(src, old):
@@ -70,6 +75,7 @@ def retex(name, size, preview):
     export = k.EXPORT_DIR
     old, src = bpy.data.objects[name], bpy.data.objects[name + "_src"]
     lc = bpy.context.view_layer.layer_collection.children.get("_src")
+    was = {o: o.hide_render for o in bpy.data.objects}                            #나눠 내보낸 조각(SM_*)과 함께 든 .blend는 본래 상태로 되돌려 저장
 
     if lc:
         lc.exclude = False
@@ -82,6 +88,10 @@ def retex(name, size, preview):
         bpy.data.objects.remove(o, do_unlink=True)
 
     fm.scan_layers(src)
+
+    if name in WRAP:
+        WRAP[name](src)
+
     tri = matched(src, old)
     src.name, old.name = name + "_keep", name + "_old"
     old.hide_render = True
@@ -97,13 +107,24 @@ def retex(name, size, preview):
     bpy.data.objects.remove(bpy.data.objects[name + "_src"], do_unlink=True)
     bpy.data.objects.remove(tri, do_unlink=True)
     src.name, old.name = name + "_src", name
-    old.hide_render, src.hide_render = False, True
-
     if lc:
         lc.exclude = True
 
+    #미리보기 조명과 바닥이 .blend에 남지 않게 먼저 저장
+    if not preview:
+        for img in bpy.data.images:
+            if img.packed_file and img.filepath:
+                img.unpack(method="REMOVE")
+
+        for o, hidden in was.items():
+            o.hide_render = hidden
+
+        bpy.ops.wm.save_mainfile()
+
+    old.hide_render, src.hide_render = False, True
+
     for o in list(bpy.data.objects):
-        if o.name.startswith("UCX_"):
+        if o.name.startswith(("UCX_", "SM_")):
             o.hide_render = True
 
     k.studio()
@@ -112,14 +133,6 @@ def retex(name, size, preview):
     sc.render.resolution_x, sc.render.resolution_y = 1280, 960
     sc.render.filepath = f"{'D:/unreal/Streaming24/WorkData/House/retex/preview' if preview else fl.PREVIEW_DIR}/{name}.png"
     bpy.ops.render.render(write_still=True)
-
-    if not preview:
-        for img in bpy.data.images:
-            if img.packed_file and img.filepath:
-                img.unpack(method="REMOVE")
-
-        bpy.ops.wm.save_mainfile()
-
     print(f"DONE {name} {size}")
 
 

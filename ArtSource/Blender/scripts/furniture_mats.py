@@ -31,6 +31,8 @@ OUTDOOR = ("P_GBench_",)
 OUTDOOR_GAIN = (0.216, 0.209, 0.209)                                           #옥외 나무의 전체 밝기. 처음 색 그대로는(1.124, 1.087, 1.083) 햇빛에서 하얗게 뜸. 0.55배도 희게 보여 약 0.19배로 낮춤
 TITLES = "D:/unreal/Streaming24/ArtSource/Blender/textures/book_titles.png"    #book_titles.py가 만드는 책등 제목
 TITLE_COLS, TITLE_ROWS, TITLE_CELL = 18, 3, (0.022, 0.134)
+#둥근 모서리 노멀을 굽지 않는 재질 이름의 앞부분. 주크박스는 나무까지 전부. 모서리 반경이 텍셀(2K 기계에서 약 1 mm)과 비슷하거나 작으면 좁은 테두리를 따라 톱니가 생김. 모서리는 형태의 베벨로 냄
+SHARP = ("P_RJ_",)
 
 
 # ------------------------------------------------------------------ 메시에 넣는 좌표와 속성
@@ -222,15 +224,16 @@ def clamp01(N, v):
     return N.math("MINIMUM", N.math("MAXIMUM", v, 0.0), 1.0)
 
 
-def edge_normal(N, radius):
-    """(둥근 모서리 노멀, 모서리 정도 0~1)"""
+def edge_normal(N, radius, name=""):
+    """(둥근 모서리 노멀, 모서리 정도 0~1). name이 SHARP에 들면 노멀은 형태 그대로"""
     bev = N.n("ShaderNodeBevel", Radius=max(radius, 0.0005))
     bev.samples = 8
     dot = N.n("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
     N.l(bev.outputs["Normal"], dot.inputs[0])
-    N.l(N.n("ShaderNodeNewGeometry").outputs["Normal"], dot.inputs[1])
-    return bev.outputs["Normal"], N.maprange(dot.outputs["Value"], 0.995, 0.8, 0.0, 1.0)
+    flat = N.n("ShaderNodeNewGeometry").outputs["Normal"]
+    N.l(flat, dot.inputs[1])
+    return flat if name.startswith(SHARP) else bev.outputs["Normal"], N.maprange(dot.outputs["Value"], 0.995, 0.8, 0.0, 1.0)
 
 
 def cavity(N, vec, grime, dist=0.05):
@@ -366,7 +369,7 @@ def wood(name, color, color2, r0, axis, wear, grime, edge):
     if joint is not None:
         col = N.mix(mk.mul(N, joint, 0.55), col, mk.scale_col(target, 0.3))
 
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     chip = N.maprange(mk.mul(N, em, N.maprange(N.noise(38.0, 7, vec, 0.7).outputs["Fac"], 0.35, 0.62, 0.0, 2.0 * wear)), 0.3, 0.62, 0.0, 1.0)
     bare = mk.scale_col(target, 1.35) if not outdoor else (0.27, 0.245, 0.21)
     col = N.mix(mk.mul(N, chip, 0.5), col, bare)
@@ -441,7 +444,7 @@ def fabric(name, color, r0, grime, edge):
     welt = mk.mul(N, N.maprange(dist, 0.05, 0.10, 0.0, 1.0), N.maprange(dist, 0.12, 0.24, 1.0, 0.0))
 
     #앉고 쓸린 자리는 보풀로 옅어지고, 모서리는 닳음
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     pill = mk.mul(N, N.maprange(N.noise(5.0, 6, vec, 0.6).outputs["Fac"], 0.45, 0.72, 0.0, 1.0), N.maprange(mk.normal_z(N), 0.2, 0.95, 0.15, 1.0))
     col = N.mix(mk.mul(N, pill, 0.22), col, tuple(min(1.0, c * 1.25 + 0.02) for c in color))
     col = N.mix(1.0, col, N.maprange(folds, 0.0, 1.0, 0.95, 1.04), "MULTIPLY")
@@ -468,7 +471,7 @@ def painted(name, color, color2, r0, wear, grime, edge, scale, strength):
     peel = N.noise(260.0, 2, vec).outputs["Fac"]                                #분무 도장의 오렌지 껍질 결
     cast = N.noise(90.0 * scale, 6, vec, 0.65).outputs["Fac"]
     col = N.ramp(big, mk.scale_col(color, 0.91), mk.scale_col(color, 1.05), 0.3, 0.7)
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     sm = smudge(N, vec)
     rough = N.math("ADD", r0 - 0.04, mk.mul(N, sm, 0.13))
     metal = 0.0
@@ -536,7 +539,7 @@ def book(name, color, edge):
     weave = mk.tex(N, mk.load_scan("rough_linen", "color"), scan_uv(N, 0.27, 0.27))
     col = mk.tint_scan(N, weave, mk.scan_mean("rough_linen"), color, 0.6)
     col = N.mix(1.0, col, grey(N, rnd, 0.72, 1.12), "MULTIPLY")
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     col = N.mix(mk.mul(N, em, N.maprange(N.noise(60.0, 5, vec).outputs["Fac"], 0.4, 0.65, 0.0, 0.55)), col, tuple(min(1.0, c * 1.7 + 0.06) for c in color))
 
     def band(v, lo, hi, soft=0.004):
@@ -595,7 +598,7 @@ def metal(name, color, r0, wear, grime, edge):
     m, N, b, vec = mk.new_mat(name)
     mirror = r0 < 0.1
     brassy = color[0] > color[2] * 1.6
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     #여러 방향의 가는 닦임 자국
     s1 = N.noise(1.0, 3, mk.mapping(N, vec, (8.0, 500.0, 500.0))).outputs["Fac"]
     s2 = N.noise(1.0, 3, mk.mapping(N, vec, (500.0, 500.0, 8.0))).outputs["Fac"]
@@ -625,7 +628,7 @@ def metal(name, color, r0, wear, grime, edge):
 
 def plastic(name, color, r0, wear, grime, edge, rubber=False):
     m, N, b, vec = mk.new_mat(name)
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     grain = N.noise(700.0, 2, vec).outputs["Fac"]                              #사출 표면의 잔 부식 무늬
     col = N.ramp(N.noise(6.0, 5, vec).outputs["Fac"], mk.scale_col(color, 0.92), mk.scale_col(color, 1.06), 0.3, 0.7)
     col = N.mix(mk.mul(N, em, N.maprange(N.noise(40.0, 6, vec).outputs["Fac"], 0.4, 0.65, 0.0, wear)), col, tuple(min(1.0, c * 1.5 + 0.02) for c in color))
@@ -644,7 +647,7 @@ def plastic(name, color, r0, wear, grime, edge, rubber=False):
 
 def ceramic(name, color, r0, grime, edge):
     m, N, b, vec = mk.new_mat(name)
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
 
     if name.endswith("Glass"):
         soot = N.math("SUBTRACT", 1.0, cavity(N, vec, 1.0, 0.06))
@@ -678,12 +681,91 @@ def stone(name, color, r0, grime, edge):
     col = N.mix(mk.mul(N, vein, 0.28), col, (0.30, 0.29, 0.27))
     ash = dust(N, vec, 0.35)
     col = N.mix(ash, col, (0.26, 0.25, 0.235))
-    nrm, em = edge_normal(N, edge)
+    nrm, em = edge_normal(N, edge, name)
     col = N.mix(1.0, col, cavity(N, vec, grime), "MULTIPLY")
     h = mk.channels(N, mk.tex(N, mk.load_scan(asset, "height"), at, 0.2))[0]
     height = N.math("ADD", mk.mul(N, h, 1.5), mk.mul(N, layer, 1.0))
     rough = N.math("ADD", r0 - 0.08, N.math("ADD", mk.mul(N, layer, 0.12), mk.mul(N, ash, 0.25)))
     set_out(N, b, col, rough, 0.0, bump(N, height, 0.0014, nrm))
+    m.diffuse_color = (*color[:3], 1)
+    return m
+
+
+# ------------------------------------------------------------------ 가까이서 보는 기계의 금속·플라스틱 (스캔 흠집과 손자국)
+def scan_mask(N, vec, asset, kind, size, lo, hi):
+    """스캔의 한 채널을 0~1로. size: 무늬 한 장의 실제 길이(m)"""
+    raw = mk.channels(N, mk.tex(N, mk.load_scan(asset, kind), mk.mapping(N, vec, (1.0 / size,) * 3), 0.2))[0]
+    return N.maprange(raw, lo, hi, 0.0, 1.0)
+
+
+def convex(N, dist=0.0025):
+    """볼록한 모서리 0~1. 안쪽으로 쏜 AO라 오목한 구석에는 나오지 않음 (edge_normal의 모서리 정도는 둘을 가리지 못함)"""
+    ao = N.n("ShaderNodeAmbientOcclusion", Distance=dist)
+    ao.only_local = ao.inside = True
+    ao.samples = 8
+    return N.maprange(ao.outputs["AO"], 0.92, 0.45, 0.0, 1.0)
+
+
+def wear_marks(N, vec):
+    """(긁힘, 손자국, 잔 알갱이) 0~1. 긁힘은 1 mm 텍셀에서 점선처럼 끊기지 않게 무늬를 크게 씀"""
+    scr = mk.mul(N, scan_mask(N, vec, "Scratches003", "opacity", 1.10, 0.02, 0.22), N.maprange(N.noise(8.0, 4, vec).outputs["Fac"], 0.35, 0.6, 0.25, 1.0))
+    touch = N.maprange(N.noise(5.0, 4, vec, 0.55).outputs["Fac"], 0.42, 0.60, 0.15, 1.0)
+    prints = mk.mul(N, scan_mask(N, vec, "Fingerprints006", "height", 0.22, 0.10, 0.62), touch)
+    return scr, prints, scan_mask(N, vec, "SurfaceImperfections013", "opacity", 0.30, 0.14, 0.55)
+
+
+def add_all(N, *vals):
+    out = vals[0]
+
+    for v in vals[1:]:
+        out = N.math("ADD", out, v)
+
+    return out
+
+
+def worn_metal(name, color, rough, grime, edge, brushed=0.0):
+    """metal()보다 얼룩이 또렷한 금속. 손자국은 거칠기에, 녹 점은 때가 끼는 구석에만. brushed: 한 방향 닦임 자국의 세기"""
+    m, N, b, vec = mk.new_mat(name)
+    nrm, _ = edge_normal(N, edge, name)
+    scr, prints, speck = wear_marks(N, vec)
+    dirt = N.maprange(N.math("SUBTRACT", 1.0, cavity(N, vec, grime, 0.03)), 0.04, 0.30, 0.0, 1.0)
+    pit, cvx = mk.mul(N, speck, dirt), convex(N)
+    col = N.mix(mk.mul(N, dirt, 0.45), color, tuple(c * t for c, t in zip(color, (0.50, 0.42, 0.33))))
+    col = N.mix(mk.mul(N, pit, 0.75), col, (0.115, 0.070, 0.040))
+    col = N.mix(mk.mul(N, prints, 0.10), col, mk.scale_col(color, 0.72))
+    col = N.mix(mk.mul(N, cvx, 0.30), col, mk.scale_col(color, 1.12))
+    r = add_all(N, rough - 0.04, mk.mul(N, prints, 0.17), mk.mul(N, scr, 0.10), mk.mul(N, dirt, 0.16), mk.mul(N, pit, 0.25), mk.mul(N, cvx, -0.04))
+    height = mk.mul(N, scr, -0.25)
+
+    if brushed:
+        line = scan_mask(N, vec, "Scratches004", "opacity", 0.30, 0.0, 0.30)
+        r = N.math("ADD", r, mk.mul(N, line, 0.16 * brushed))
+        height = N.math("SUBTRACT", height, mk.mul(N, line, 0.6 * brushed))
+
+    set_out(N, b, col, N.math("MAXIMUM", r, 0.05), 1.0, bump(N, height, 0.00005, nrm))
+    m.diffuse_color = (*color[:3], 1)
+    return m
+
+
+def worn_plastic(name, color, rough, wear, grime, edge, coat=False):
+    """plastic()에 스캔 흠집·손자국·먼지와 볼록한 모서리의 닳음을 더한 것. coat: 사출 결이 없는 도장면"""
+    m, N, b, vec = mk.new_mat(name)
+    nrm, _ = edge_normal(N, edge, name)
+    scr, prints, speck = wear_marks(N, vec)
+    cav = cavity(N, vec, grime, 0.03)
+    dirt = N.maprange(N.math("SUBTRACT", 1.0, cav), 0.05, 0.35, 0.0, 1.0)
+    lint = N.math("MAXIMUM", mk.mul(N, speck, N.math("ADD", mk.mul(N, dirt, 0.5), 0.10)), dust(N, vec, 0.09))
+    rub = mk.mul(N, convex(N), N.maprange(N.math("ADD", speck, N.noise(38.0, 6, vec).outputs["Fac"]), 0.38, 0.75, 0.15, 1.0))
+    light = tuple(min(1.0, c * 1.45 + 0.022) for c in color)
+    col = N.ramp(N.noise(6.0, 5, vec).outputs["Fac"], mk.scale_col(color, 0.93), mk.scale_col(color, 1.05), 0.3, 0.7)
+    col = N.mix(mk.mul(N, rub, wear), col, light)
+    col = N.mix(mk.mul(N, scr, 0.35), col, light)
+    col = N.mix(1.0, col, cav, "MULTIPLY")
+    col = N.mix(lint, col, (0.28, 0.26, 0.235))
+    r = add_all(N, rough - 0.03, mk.mul(N, prints, 0.17), mk.mul(N, scr, 0.13), mk.mul(N, dirt, 0.18), mk.mul(N, lint, 0.6), mk.mul(N, rub, -0.07))
+    grain = N.noise(260.0 if coat else 700.0, 2, vec).outputs["Fac"]
+    height = N.math("SUBTRACT", mk.mul(N, grain, 0.7 if coat else 1.0), mk.mul(N, scr, 0.5))
+    set_out(N, b, col, N.math("MAXIMUM", r, 0.05), 0.0, bump(N, height, 0.00012, nrm))
     m.diffuse_color = (*color[:3], 1)
     return m
 

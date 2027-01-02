@@ -15,6 +15,7 @@ description: 소품의 텍스처와 머티리얼을 만드는 절차와 도구(m
 | `scripts/ue_import.py` | UE 에디터 | 텍스처·메시 임포트, 머티리얼·MI 만들기 |
 | `ArtSource/Blender/scripts/furniture_mats.py`(아래 `fm`) | Blender | 스캔을 섞은 가구 재질. 인자는 `k.pbr`과 같다 |
 | `ArtSource/Blender/scripts/furniture_retex.py` | Blender | 이미 있는 메시·UV에 텍스처만 다시 굽기 |
+| `ArtSource/Blender/scripts/prop_detail.py` | Blender | 실금·손자국 타일 텍스처(`T_PropDetail_Mask`) |
 | `ArtSource/Blender/scripts/house_textures.py` | Blender | 타일링 텍스처(넘파이 계산 + 스캔 조각) |
 
 쓰는 법은 각 파일 머리말에 있다. 모닥불 전용 코드(숯 무늬, 장작 단면 등)는 `ArtSource/Blender/scripts/campfire_props.py`와 `campfire_char.py`에 있고, 비슷한 것을 만들 때 예로 본다.
@@ -23,6 +24,7 @@ description: 소품의 텍스처와 머티리얼을 만드는 절차와 도구(m
 | 표면 | 방식 |
 |---|---|
 | 금속, 도장, 플라스틱, 고무 | `k.pbr(name, kind, color, color2=, rough=, scale=, wear=, grime=, edge=, axis=)` |
+| 바로 앞에서 보는 기계의 금속·플라스틱 | `fm.worn_metal(...)`, `fm.worn_plastic(...)`. 스캔 긁힘·손자국과 볼록한 모서리의 닳음이 들어간다. 1 mm보다 가는 실금은 UE의 디테일 텍스처로 겹친다(ArtGuide "디테일 텍스처") |
 | 가공한 목재, 천, 책·상자 | `fm.pbr(...)`. 굽기 전에 `fm.scan_layers(obj)`, 뒤에 `fm.drop_layers(obj)`. `k.pbr`의 wood는 물결 줄무늬, fabric은 굵은 골로 보여 아주 작은 부분에만 쓴다 |
 | 껍질, 갈라진 나뭇결, 돌, 흙 | 스캔을 섞는다(`matkit`). 노이즈만으로 만들면 가까이서 가짜로 보인다 |
 | 구할 수 있는 스캔이 없는 무늬(숯의 갈라짐, 타 들어간 정도) | 직접 계산해 이미지로 만든 뒤 재질에 넣는다 |
@@ -30,6 +32,7 @@ description: 소품의 텍스처와 머티리얼을 만드는 절차와 도구(m
 
 `k.pbr`의 kind: `wood`(axis=결 방향) `metal` `painted`(color2=드러나는 금속) `plastic` `fabric` `ceramic` `rubber` `stone`.
 `edge`는 노멀 맵으로 굽는 둥근 모서리 반경(m). 소형 0.0005–0.001, 일반 0.002–0.004.
+반경이 텍셀과 비슷하거나 작으면 좁은 테두리를 따라 톱니가 생긴다(2K 주크박스는 1 px이 약 1 mm라 크롬 테두리가 톱니였다). 그런 물건은 모서리를 형태의 베벨로 내고, 재질 이름의 앞부분을 `furniture_mats.py`의 `SHARP`에 넣어 둥근 모서리 노멀을 굽지 않는다(`fm`의 재질에만 통하고 `k.pbr`에는 통하지 않는다).
 
 ## 2. 스캔 섞기 (matkit)
 1. **색 맞추기.** `tint_scan`으로 무늬는 두고 평균색만 목표색으로 옮긴다. 목표색은 실물 사진에서 정하고, 야외 물건은 ArtGuide의 밝기 범위를 지킨다. 절단면 스캔은 배경이 검어서 그대로 평균 내면 목표색보다 밝아진다. `scan_mean`은 거의 검은 픽셀을 빼고 평균을 낸다. 배경이 검지 않은 스캔이면 따로 거른다

@@ -295,16 +295,16 @@ def jukebox_mats():
     return dict(
         wood=fm.pbr("P_RJ_wood", "wood", (0.170, 0.070, 0.030), color2=(0.080, 0.032, 0.015), rough=0.24, wear=0.08, grime=0.25, edge=0.0015, axis="X"),
         side=fm.pbr("P_RJ_side", "wood", (0.170, 0.070, 0.030), color2=(0.080, 0.032, 0.015), rough=0.24, wear=0.08, grime=0.25, edge=0.0015, axis="Z"),
-        chrome=fm.pbr("P_RJ_chrome", "metal", (0.740, 0.735, 0.725), rough=0.13, wear=0.05, grime=0.35, edge=0.0006),
-        satin=fm.pbr("P_RJ_satin", "metal", (0.500, 0.495, 0.485), rough=0.32, wear=0.1, grime=0.35, edge=0.0005),
-        black=fm.pbr("P_RJ_black", "plastic", (0.018, 0.016, 0.016), rough=0.38, wear=0.1, grime=0.3, edge=0.0008),
-        vinyl=fm.pbr("P_RJ_vinyl", "plastic", (0.014, 0.014, 0.015), rough=0.28, wear=0.0, grime=0.2, edge=0.0002),
-        red=fm.pbr("P_RJ_red", "plastic", (0.330, 0.030, 0.026), rough=0.25, wear=0.05, grime=0.25, edge=0.0006),
-        cream=fm.pbr("P_RJ_cream", "plastic", (0.700, 0.600, 0.430), rough=0.34, wear=0.0, grime=0.3, edge=0.0005),
+        chrome=fm.worn_metal("P_RJ_chrome", (0.740, 0.735, 0.725), rough=0.13, grime=0.35, edge=0.0006),
+        satin=fm.worn_metal("P_RJ_satin", (0.500, 0.495, 0.485), rough=0.30, grime=0.35, edge=0.0005, brushed=1.0),
+        black=fm.worn_plastic("P_RJ_black", (0.018, 0.016, 0.016), rough=0.36, wear=0.45, grime=0.3, edge=0.0008),
+        vinyl=fm.worn_plastic("P_RJ_vinyl", (0.014, 0.014, 0.015), rough=0.28, wear=0.1, grime=0.2, edge=0.0002),
+        red=fm.worn_plastic("P_RJ_red", (0.330, 0.030, 0.026), rough=0.24, wear=0.35, grime=0.25, edge=0.0006),
+        cream=fm.worn_plastic("P_RJ_cream", (0.700, 0.600, 0.430), rough=0.33, wear=0.2, grime=0.3, edge=0.0005),
         title=fm.pbr("P_RJ_title", "plastic", (0.780, 0.690, 0.500), rough=0.45, wear=0.0, grime=0.1, edge=0.0003),
         ink=fm.pbr("P_RJ_ink", "plastic", (0.200, 0.050, 0.035), rough=0.6, wear=0.0, grime=0.0, edge=0.0002),
         cloth=fm.pbr("P_RJ_cloth", "fabric", (0.250, 0.130, 0.055), rough=0.95, wear=0.0, grime=0.3, edge=0.0005),
-        velvet=fm.pbr("P_RJ_velvet", "painted", (0.310, 0.055, 0.045), rough=0.55, wear=0.0, grime=0.35, edge=0.0005),
+        velvet=fm.worn_plastic("P_RJ_velvet", (0.310, 0.055, 0.045), rough=0.50, wear=0.25, grime=0.35, edge=0.0005, coat=True),
         rubber=fm.pbr("P_RJ_rubber", "rubber", (0.022, 0.022, 0.023), rough=0.8, wear=0.0, grime=0.2, edge=0.0005))
 
 

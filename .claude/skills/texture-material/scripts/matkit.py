@@ -123,7 +123,7 @@ def ao_mul(N, col, dist=0.05, lo=0.35):
 
 # ------------------------------------------------------------------ 스캔
 def scan_file(asset, kind):
-    """스캔 원본 경로. kind: color normal rough height ao (받은 곳에 따라 없는 것도 있음)"""
+    """스캔 원본 경로. kind: color normal rough height ao opacity (받은 곳에 따라 없는 것도 있음)"""
     folder = f"{SCAN_DIR}/{asset}"
 
     if os.path.exists(f"{folder}/diff.jpg"):                                    #Poly Haven 재질
@@ -136,7 +136,7 @@ def scan_file(asset, kind):
         return f"{folder}/textures/{asset}_" + dict(color="diff", normal="nor_gl", rough="rough")[kind] + "_2k.jpg"
 
     return f"{folder}/{asset}_2K-JPG_" + dict(color="Color", normal="NormalGL", rough="Roughness", height="Displacement",
-                                                  ao="AmbientOcclusion")[kind] + ".jpg"
+                                                  ao="AmbientOcclusion", opacity="Opacity")[kind] + ".jpg"
 
 
 def load_scan(asset, kind):

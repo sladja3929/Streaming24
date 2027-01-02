@@ -59,6 +59,9 @@ Poly Haven과 ambientCG의 에셋은 모두 CC0 1.0이다. 상업 이용·수정
 | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | 집 기초 콘크리트, 난로 받침 돌, 새 모이통의 지방 덩이 |
 | [rubberized_track](https://polyhaven.com/a/rubberized_track) | 지붕 싱글의 알갱이 |
 | [rough_linen](https://polyhaven.com/a/rough_linen) | 침구·쿠션, 책 표지의 짜임 |
+| [Scratches003](https://ambientcg.com/a/Scratches003), [Scratches004](https://ambientcg.com/a/Scratches004) | 주크박스 금속·플라스틱의 긁힘과 닦임 자국, 디테일 텍스처(`T_PropDetail_Mask`)의 실금(Scratches003) |
+| [Fingerprints006](https://ambientcg.com/a/Fingerprints006) | 주크박스의 손자국, 디테일 텍스처의 손자국 |
+| [SurfaceImperfections013](https://ambientcg.com/a/SurfaceImperfections013) | 주크박스의 먼지·녹 점 |
 | [Fabric030](https://ambientcg.com/a/Fabric030), [Fabric036](https://ambientcg.com/a/Fabric036) | 소파·안락의자·의자 천의 짜임 (Fabric036은 침구·쿠션에도 섞음), 레코드 2단계 기계의 펠트, 주크박스 스피커 천 |
 
 ### 음원 (레코드판 곡)
@@ -120,7 +123,7 @@ git에 있는 에셋 가운데 위 파일을 참조하는 것은 다음과 같�
 - 책장의 책 제목: 지어낸 제목을 `book_titles.py`로 그려 텍스처에 구움. 글꼴은 Windows에 설치된 것(Georgia, Times New Roman, Franklin Gothic Medium, Constantia)을 그림으로만 썼고 글꼴 파일은 넣지 않았다
 - 레코드 재킷 5종과 판 라벨: 지어낸 음반사·제목으로 `record_art.py`가 도형과 글자를 그려 구움. 글꼴은 Windows에 설치된 것(Segoe UI, Century, Trebuchet MS, Arial Narrow, Garamond)을 그림으로만 썼고 글꼴 파일은 넣지 않았다. 턴테이블·받침·칸막이의 나무는 위 CC0 스캔을 섞었다
 - 산세베리아 화분: `decor_props.py`가 잎·화분·흙의 형태와 무늬를 모두 계산해 구움. 사진과 스캔은 쓰지 않았다
-- 레코드 2단계 기계와 주크박스: `record_machines.py`가 형태를 만들고 텍스처를 구움. 나무와 천에만 위 CC0 스캔을 섞었다. 실물은 사진으로 비율과 부품만 참고했고 상표·로고는 넣지 않았다
+- 레코드 2단계 기계와 주크박스: `record_machines.py`가 형태를 만들고 텍스처를 구움. 나무와 천, 주크박스의 금속·플라스틱 흠집에 위 CC0 스캔을 섞었다. 실물은 사진으로 비율과 부품만 참고했고 상표·로고는 넣지 않았다
 - 레코드 자동 뒤집기 기계(`record_flipper.py`)와 재킷 3장 받침·판 닦는 솔(`record_props.py`): 형태를 만들고 텍스처를 구움. 나무와 천에만 위 CC0 스캔을 섞었다. 뒤집기 기계는 옛 특허의 작동 원리만 참고했고 상표·로고는 넣지 않았다
 - 캔들·향꽂이·스노글로브·고양이 어미와 새끼: `decor_small.py`, `decor_cat.py`가 형태와 무늬를 계산해 구움. 스노글로브의 나무 받침과 오두막, 캔들 심지에만 위 CC0 스캔을 섞었다
 - 장작과 화로 3단계: 형태와 숯 무늬는 스크립트로 만들고, 껍질·나뭇결·돌은 위 CC0 스캔을 섞어 구움
